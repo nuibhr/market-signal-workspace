@@ -67,11 +67,14 @@ export async function channelMessages(actor,{kind,id,page=1}) {
   const column=kind==='room'?'room_id':'thread_id';
   const total=(await storage.first(`SELECT COUNT(*) AS n FROM community_messages WHERE ${column}=?`,id)).n;
   const current=Math.min(pageNumber(page),Math.ceil(total/7)||1);
-  const rows=await storage.all(`SELECT x.id,x.seq,x.body,x.hidden,x.created_at,x.sender_kind,x.sender_id,m.display_name FROM community_messages x JOIN members m ON m.id=x.sender_id WHERE x.${column}=? ORDER BY x.seq DESC LIMIT 7 OFFSET ?`,id,(current-1)*7);
+  const rows=await storage.all(`SELECT x.id,x.seq,x.body,x.hidden,x.created_at,x.sender_kind,x.sender_id,m.display_name,
+    (SELECT COUNT(*) FROM community_message_reactions r WHERE r.message_id=x.id) AS likes,
+    EXISTS(SELECT 1 FROM community_message_reactions r WHERE r.message_id=x.id AND r.member_id=?) AS liked
+    FROM community_messages x JOIN members m ON m.id=x.sender_id WHERE x.${column}=? ORDER BY x.seq DESC LIMIT 7 OFFSET ?`,a.member.id,id,(current-1)*7);
   // Recheck rights before returning a private inbox if a transfer/revocation raced the read.
   if(kind==='thread')await threadAccess(await communityAccess(actor),id);
   else requireRoom(await communityAccess(actor));
-  return {channel:kind==='room'?{id:channel.id,name:channel.name,locked:!!channel.locked}:safeThread(channel),messages:rows.map(r=>({id:r.id,seq:r.seq,body:r.hidden?null:r.body,hidden:!!r.hidden,createdAt:r.created_at,author:r.hidden?'ข้อความถูกซ่อน':r.display_name,fromTeam:r.sender_kind==='team',own:r.sender_id===a.member.id})),total,page:current,pageSize:7,canManage:kind==='thread'&&teamAccess(a,channel.team),admin:a.admin};
+  return {channel:kind==='room'?{id:channel.id,name:channel.name,locked:!!channel.locked}:safeThread(channel),messages:rows.map(r=>({id:r.id,seq:r.seq,body:r.hidden?null:r.body,hidden:!!r.hidden,createdAt:r.created_at,author:r.hidden?'ข้อความถูกซ่อน':r.display_name,fromTeam:r.sender_kind==='team',own:r.sender_id===a.member.id,likes:Number(r.likes||0),liked:Boolean(r.liked)})),total,page:current,pageSize:7,canManage:kind==='thread'&&teamAccess(a,channel.team),admin:a.admin};
 }
 async function replay(a,id,payloadHash){const previous=await storage.first('SELECT actor_id,payload_hash,result_json FROM community_operations WHERE id=?',id);if(!previous)return null;if(previous.actor_id!==a.member.id||previous.payload_hash!==payloadHash)fail('OPERATION_CONFLICT',409);return {...JSON.parse(previous.result_json),replayed:true};}
 function operationRecord(a,body,digest,result,gate,params,normalized) {
@@ -99,6 +102,15 @@ export async function mutateCommunity(actor,body) {
       if(body.lastSeq>max)fail('INVALID_CURSOR');
       normalized={action:body.action,kind:body.kind,channelId:body.channelId,lastSeq:body.lastSeq};result={ok:true};
     }
+  } else if(body.action==='react-message') {
+    if(!validId(body.messageId))fail('MESSAGE_NOT_FOUND',404);
+    message=await storage.first('SELECT id,room_id,thread_id,hidden FROM community_messages WHERE id=?',body.messageId);
+    if(!message||message.hidden)fail('MESSAGE_NOT_FOUND',404);
+    if(message.room_id)await roomAccess(a,message.room_id);else await threadAccess(a,message.thread_id);
+    const existing=await storage.first('SELECT 1 AS ok FROM community_message_reactions WHERE message_id=? AND member_id=?',message.id,actorId);
+    if(existing)await storage.run('DELETE FROM community_message_reactions WHERE message_id=? AND member_id=?',message.id,actorId);
+    else await storage.run('INSERT INTO community_message_reactions(message_id,member_id,reaction,created_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING',message.id,actorId,'like',now);
+    return {ok:true,liked:!existing};
   } else if(body.action==='report'||body.action==='moderate') {
     if(!validId(body.messageId))fail('MESSAGE_NOT_FOUND',404);
     message=await storage.first('SELECT id,room_id,thread_id FROM community_messages WHERE id=?',body.messageId);

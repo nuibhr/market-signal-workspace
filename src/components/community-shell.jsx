@@ -1,5 +1,55 @@
 import Link from 'next/link';
 import Image from 'next/image';
-export default function CommunityShell({children,team=false}) {
-  return <div className="account-page community-page"><header className="account-topbar"><Link className="account-brand" href="/"><span><Image src="/nugaom-mascot.png" width={38} height={38} alt=""/></span><span><strong>Nugaom AI Pick</strong><small>พื้นที่สมาชิก</small></span></Link><Link className="account-back" href="/account">บัญชีของฉัน →</Link></header><div className="account-hero"><div className="account-hero-inner"><span className="account-kicker">NUGAOM COMMUNITY</span><h1>{team?'กล่องงานของทีม':'คุย แลกเปลี่ยน'} <em>{team?'ดูแลสมาชิกในที่เดียว':'และเรียนรู้ไปด้วยกัน'}</em></h1><p>{team?'รับเรื่อง ตอบกลับ และติดตามสถานะ โดยแยกหน้าที่ของแต่ละทีม':'ห้องสมาชิกตามตลาด และช่องคุยส่วนตัวกับทีม'}</p></div></div><main className="community-main"><nav className="community-tabs" aria-label="พื้นที่สมาชิก"><Link href="/community" className="account-secondary">ห้องสมาชิกและคุยกับทีม</Link><Link href="/markets" className="account-secondary">กลับหน้าตลาด</Link></nav>{children}</main><footer className="account-footer"><span>© 2026 Nugaom AI Pick</span><span>ความคิดเห็นของสมาชิกเป็นการแลกเปลี่ยนความรู้ คุณตัดสินใจลงทุนด้วยตัวเอง</span></footer></div>;
+import MarketNavigation from './market-navigation.jsx';
+
+export default function CommunityShell({ children, team = false }) {
+  return (
+    <div className="account-page community-page">
+      <header className="account-topbar">
+        <Link className="account-brand" href="/">
+          <span><Image src="/nugaom-mascot.png" width={38} height={38} alt="" /></span>
+          <span>
+            <strong>Nugaom AI Pick</strong>
+            <small>{team ? 'กล่องงานทีมและผู้ดูแล' : 'ชุมชนนักเทรด & TFEX'}</small>
+          </span>
+        </Link>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <Link className="account-back" href="/tfex">TFEX Desk →</Link>
+          <Link className="account-back" href="/account">บัญชีของฉัน →</Link>
+        </div>
+      </header>
+      <div className="account-hero">
+        <div className="account-hero-inner">
+          <span className="account-kicker">NUGAOM COMMUNITY</span>
+          <h1>
+            {team ? 'กล่องงานของทีม' : 'ฟีดไอเดียเทรด'}{' '}
+            <em>{team ? 'ดูแลสมาชิกในที่เดียว' : 'ห้องสมาชิก และ TFEX'}</em>
+          </h1>
+          <p>
+            {team
+              ? 'รับเรื่อง ตอบกลับ ส่งต่อเคส และดูแลความเรียบร้อยของชุมชนในหน้าเดียว'
+              : 'แชร์แผนเทรดพร้อมจุด Entry / SL / TP แลกเปลี่ยนในห้องแชทสดตามตลาด และคุยส่วนตัวกับทีม'}
+          </p>
+        </div>
+      </div>
+      <main className="community-main">
+        {!team && (
+          <div style={{ marginBottom: '18px' }}>
+            <MarketNavigation current="community" />
+          </div>
+        )}
+        {team && (
+          <nav className="community-tabs" aria-label="พื้นที่ทีมงาน">
+            <Link href="/community" className="account-secondary">ไปหน้าชุมชนสมาชิก</Link>
+            <Link href="/admin" className="account-secondary">กลับศูนย์ควบคุมแอดมิน</Link>
+          </nav>
+        )}
+        {children}
+      </main>
+      <footer className="account-footer">
+        <span>© 2026 Nugaom AI Pick</span>
+        <span>ความคิดเห็นของสมาชิกเป็นการแลกเปลี่ยนความรู้ คุณตัดสินใจลงทุนด้วยตัวเอง</span>
+      </footer>
+    </div>
+  );
 }

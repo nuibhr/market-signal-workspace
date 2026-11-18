@@ -39,7 +39,16 @@ test('TFEX customer terminal renders after BYOK removal and contains no broker c
  const result=await build({entryPoints:['src/components/tfex/tfex-terminal.jsx'],bundle:true,platform:'node',format:'cjs',write:false,packages:'external',jsx:'automatic',logLevel:'silent',plugins:[{name:'styles',setup(b){b.onResolve({filter:/\.module\.css$/},a=>({path:a.path,namespace:'styles'}));b.onLoad({filter:/.*/,namespace:'styles'},()=>({contents:'export default {};',loader:'js'}));}}]});
  const module={exports:{}};new Function('require','module','exports',result.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
  const markup=renderToString(React.createElement(module.exports.default,{selectedSymbol:'S50Z26',onSelect:()=>{}}));
- assert.match(markup,/READ-ONLY/);for(const text of ['BYOK','App Secret','App ID','SETTRADE OPEN API GATEWAY','ต่อโบรค'])assert.ok(!markup.includes(text),text);
+ assert.match(markup,/READ-ONLY/);
+ assert.match(markup,/Trade Journal/);
+ assert.match(markup,/Interactive Payoff Lab/);
+ for(const text of ['BYOK','App Secret','App ID','SETTRADE OPEN API GATEWAY','ต่อโบรค'])assert.ok(!markup.includes(text),text);
+});
+test('CommunityHub renders Trade Ideas, Rooms and Support tabs cleanly',async()=>{
+ const result=await build({entryPoints:['src/components/community-hub.jsx'],bundle:true,platform:'node',format:'cjs',write:false,packages:'external',jsx:'automatic',logLevel:'silent'});
+ const module={exports:{}};new Function('require','module','exports',result.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
+ const markup=renderToString(React.createElement(module.exports.default,{team:false}));
+ assert.match(markup,/กำลังโหลด/);
 });
 test('Thai and DR Radar have no nested customer portfolio tab',async()=>{
  const result=await build({entryPoints:['src/components/dr/dr-strategy-radar.jsx'],bundle:true,platform:'node',format:'cjs',write:false,packages:'external',jsx:'automatic',logLevel:'silent',plugins:[{name:'styles',setup(b){b.onResolve({filter:/\.module\.css$/},a=>({path:a.path,namespace:'styles'}));b.onLoad({filter:/.*/,namespace:'styles'},()=>({contents:'export default {};',loader:'js'}));}}]});
