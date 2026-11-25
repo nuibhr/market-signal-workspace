@@ -1,6 +1,7 @@
 import {storage} from '../storage/database.mjs';
 let initialized;
 async function ready(){
+ if(process.env.STORAGE_PROVIDER==='d1-http'||process.env.STORAGE_PROVIDER==='d1')return;
  if(!initialized)initialized=storage.run('CREATE TABLE IF NOT EXISTS telegram_delivery_log(id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,summary TEXT NOT NULL,created_at TEXT NOT NULL,status TEXT NOT NULL,message_id TEXT)').catch(e=>{initialized=null;throw e;});
  return initialized;
 }

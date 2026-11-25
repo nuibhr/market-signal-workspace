@@ -14,7 +14,7 @@ const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 
 let tablesInitialized = null;
 export async function ensureTelegramVipTables(db = storage) {
-  if (db !== storage) return;
+  if (db !== storage || ['d1', 'd1-http'].includes(process.env.STORAGE_PROVIDER)) return;
   if (!tablesInitialized) {
     tablesInitialized = (async () => {
       await db.run(`CREATE TABLE IF NOT EXISTS telegram_vip_invites (
