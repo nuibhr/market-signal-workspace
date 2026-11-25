@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import UsAssetTabs from '../us/us-asset-tabs.jsx';
 import { useMonitor } from '../monitor/monitor-provider.jsx';
 import { analyzeCandles } from '../../analysis/technical.mjs';
@@ -95,7 +96,8 @@ export function MarketScanner({ asset, market, favorites, timeframe, onSelect })
     const priorityAssets = priorityOrder.map(sym => list.find(item => item.symbol === sym)).filter(Boolean);
     const trimmed = query.trim().toLowerCase();
     const matched = trimmed ? list.filter(item => `${item.symbol} ${item.name}`.toLowerCase().includes(trimmed)) : [...priorityAssets, ...list];
-    const preferred = trimmed ? matched : [asset, ...ALL_ASSETS.filter(item => favorites.includes(item.symbol)), ...matched];
+    const focusAsset = list.find(item => item.symbol === asset?.symbol) ?? asset;
+    const preferred = trimmed ? matched : [focusAsset, ...ALL_ASSETS.filter(item => favorites.includes(item.symbol)), ...matched];
     const filtered = preferred
       .filter(item => item && item.id === category && ['settrade-daily','tfex-quote','fmp-quote'].includes(item.feed)
         && (category!=='us'||(item.sectionId==='US_ETFS'?'etf':'stock')===usKind)
@@ -185,7 +187,7 @@ export function MarketScanner({ asset, market, favorites, timeframe, onSelect })
     </div>
     <StatusNote>สแกนสูงสุด 6 ตัวต่อครั้งจากรายการที่เห็น · กรอบเวลา {effectiveTimeframe.toUpperCase()} สำหรับสไตล์ {currentStyleObj.label} · <a href="/risk" style={{color:'#0284c7',fontWeight:600}}>คำนวณขนาดไม้ &amp; Stop Loss ↗</a></StatusNote>
     {conditions.length > 0 && <div className="scanner-condition-chips"><strong>เงื่อนไขที่พบ</strong><button className={!conditionFilter ? 'selected' : ''} onClick={() => setConditionFilter('')}>ทั้งหมด {candidates.length}</button>{conditions.map(([label, count]) => <button key={label} className={conditionFilter === label ? 'selected' : ''} onClick={() => setConditionFilter(label)}>{label} <b>{count}</b></button>)}</div>}
-    <div className="scanner-table-wrap" aria-busy={state === 'loading'}><table className="scanner-table"><thead><tr><th>ASSET</th><th>STRUCTURE</th><th>RSI 14</th><th>PRICE</th><th>CONDITIONS</th><th aria-label="รายละเอียด" /></tr></thead><tbody>{state === 'loading' ? candidates.map(item => <tr className="scanner-skeleton-row" key={item.symbol}><td><strong>{item.symbol}</strong><i className="ui-skeleton-line" /></td><td><i className="ui-skeleton-line" /></td><td><i className="ui-skeleton-line" /></td><td><i className="ui-skeleton-line" /></td><td><i className="ui-skeleton-line" /></td><td /></tr>) : visibleCandidates.map(item => {
+    <div className="scanner-table-wrap" aria-busy={state === 'loading'}><table className="scanner-table"><thead><tr><th>ASSET</th><th>STRUCTURE</th><th>RSI 14</th><th>PRICE</th><th>CONDITIONS</th><th aria-label="รายละเอียด" /></tr></thead><tbody>{state === 'loading' ? candidates.map(item => <tr className="scanner-skeleton-row" key={item.symbol}><td><span className="scanner-symbol-identity"><InstrumentLogo asset={{ market: item.id, symbol: item.symbol }} /><span className="scanner-symbol-text"><strong>{item.symbol}</strong><i className="ui-skeleton-line" /></span></span></td><td><i className="ui-skeleton-line" /></td><td><i className="ui-skeleton-line" /></td><td><i className="ui-skeleton-line" /></td><td><i className="ui-skeleton-line" /></td><td /></tr>) : visibleCandidates.map(item => {
       const rawSeries = results[item.symbol];
       const series = rawSeries && !rawSeries.unavailable ? rawSeries : null;
       const errorCode = rawSeries?.unavailable ? rawSeries.code : null;
@@ -200,7 +202,7 @@ export function MarketScanner({ asset, market, favorites, timeframe, onSelect })
 
 function FragmentRow({ item, series, evidence, latestPrice, errorCode, trend, open, loading, onExpand, onSelect }) {
   return <>
-    <tr className={open ? 'scanner-row open' : 'scanner-row'}><td><button className="scanner-symbol" onClick={onSelect}><strong>{item.symbol} ↗</strong><small>{item.name}</small></button></td><td><span className={`trend-chip ${evidence?.trend ?? ''}`}>{trend}</span></td><td>{evidence ? number(evidence.rsi14, 1) : '—'}</td><td>{latestPrice != null ? number(latestPrice,priceDigits(item)) : '—'}</td><td>{evidence ? evidence.events.filter(event => event.tone !== 'flat').length : '—'}</td><td><button className="expand-button" aria-expanded={open} aria-label={`ดูรายละเอียด ${item.symbol}`} onClick={onExpand}>{open ? '⌃' : '⌄'}</button></td></tr>
+    <tr className={open ? 'scanner-row open' : 'scanner-row'}><td><button className="scanner-symbol" onClick={onSelect}><span className="scanner-symbol-identity"><InstrumentLogo asset={{ market: item.id, symbol: item.symbol }} /><span className="scanner-symbol-text"><strong>{item.symbol} ↗</strong><small>{item.name}</small></span></span></button></td><td><span className={`trend-chip ${evidence?.trend ?? ''}`}>{trend}</span></td><td>{evidence ? number(evidence.rsi14, 1) : '—'}</td><td>{latestPrice != null ? number(latestPrice,priceDigits(item)) : '—'}</td><td>{evidence ? evidence.events.filter(event => event.tone !== 'flat').length : '—'}</td><td><button className="expand-button" aria-expanded={open} aria-label={`ดูรายละเอียด ${item.symbol}`} onClick={onExpand}>{open ? '⌃' : '⌄'}</button></td></tr>
     {open && <tr className="scanner-detail-row"><td colSpan={6}><div className="scanner-evidence"><div className="scanner-evidence-head"><span>◈ {item.symbol} · {series ? `${series.source} ${series.timeframe?.toUpperCase()} · ${timeLabel(series)}` : loading ? 'กำลังอ่านข้อมูล…' : errorCode === 'MEMBERSHIP_REQUIRED' ? 'สิทธิปัจจุบันดูได้เฉพาะชุดหุ้นหลัก (อัปเกรด PRO VIP เพื่อสแกนทั้งตลาด)' : 'ยังไม่มีข้อมูลแท่งในกรอบเวลานี้'}</span><button onClick={onSelect}>เปิดกราฟ ↗</button></div>{evidence ? <><div className="scanner-metrics"><span>แนวรับ <b>{number(evidence.support,priceDigits(item))}</b></span><span>แนวต้าน <b>{number(evidence.resistance,priceDigits(item))}</b></span><span>EMA20 <b>{number(evidence.ema20,priceDigits(item))}</b></span><span>EMA50 <b>{number(evidence.ema50,priceDigits(item))}</b></span></div><div className="condition-list">{evidence.events.map(event => <span key={event.label} className={event.tone}>{event.label}</span>)}</div><p>{evidence.plan.rationale}</p></> : <p>{series?.bars?.length ? `พบข้อมูล ${series.bars.length} แท่ง (ราคาล่าสุด ${number(latestPrice, priceDigits(item))}) — ต้องใช้ครบ 50 แท่งเพื่อคำนวณ EMA50/RSI14` : errorCode === 'MEMBERSHIP_REQUIRED' ? 'บัญชีทดลองใช้/BASIC ดูสแกนเนอร์ได้เฉพาะหุ้นนำ 3 ตัวแรก · เข้าสู่ระบบ PRO VIP หรือพอร์ตพาร์ทเนอร์เพื่อสแกนได้ทุกตัวในตลาด' : 'เลือกดูสินทรัพย์นี้บนกราฟเพื่อเช็กข้อมูลราคาและสถานะฟีด'}</p>}</div></td></tr>}
   </>;
 }

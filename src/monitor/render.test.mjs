@@ -53,8 +53,10 @@ test('restored Radar renders only its market tools and one canonical ledger; the
   assert.ok(html.includes('สแกนตามสไตล์ (Swing/Scalp)'));
  }
  const html=renderToStaticMarkup(React.createElement(MarketScanner,{asset:{symbol:'PTT',id:'thai'},market:{id:'thai'},favorites:[]}));
- for(const text of ['เลือกสไตล์การสแกน','Swing Trading','Scalping / Daytrade','EOD / Position','4H','scanner-search-label','type="search"','CPALL','BDMS','ADVANC'])assert.ok(html.includes(text),text);
+ for(const text of ['เลือกสไตล์การสแกน','Swing Trading','Scalping / Daytrade','EOD / Position','4H','scanner-search-label','type="search"','CPALL','BDMS','ADVANC','/instrument-logos/thai/PTT.png'])assert.ok(html.includes(text),text);
  assert.ok(!html.includes('AAPL80'));
+ const drScannerHtml=renderToStaticMarkup(React.createElement(MarketScanner,{asset:{symbol:'NVDA80',id:'dr'},market:{id:'dr'},favorites:[]}));
+ for(const drImg of ['/instrument-logos/dr/NVDA80.png','/instrument-logos/dr/AAPL80.png','/instrument-logos/dr/TSLA80.png'])assert.ok(drScannerHtml.includes(drImg),drImg);
 });
 const now=Date.parse('2026-10-15T15:00:00Z');
 const row={symbol:'NTES',name:'NETEASE INC-ADR',kind:'stock_cfd',status:'READY',price:100,latestBar:now/1000-900,receivedAt:now,bars:100,stale:false,side:null,monitorPlan:{entry:100,side:'LONG',status:'WAITING'}};
@@ -93,9 +95,18 @@ test('MVP has explicit empty/loading/member states and no sample picks',()=>{
   const html=renderToStaticMarkup(React.createElement(Cards,props));assert.ok(html.includes(copy));assert.ok(!html.includes('/100'));assert.ok(!html.includes('<img'));
  }
 });
-test('unknown logo stays a local monogram and known logo uses no-referrer without secrets',()=>{
+test('unknown logo stays a local monogram and known logo uses no-referrer without secrets',async()=>{
+ const {existsSync}=await import('node:fs');
+ const {LOCAL_INSTRUMENT_LOGOS}=await import('../markets/local-logos.mjs');
  const unknown=renderToStaticMarkup(React.createElement(Logo,{asset:{market:'us',symbol:'UNKNOWN.a'}}));assert.ok(!unknown.includes('<img'));assert.ok(unknown.includes('UN'));
  const known=renderToStaticMarkup(React.createElement(Logo,{asset:{market:'thai',symbol:'PTT'}}));assert.ok(known.includes('/instrument-logos/thai/PTT.png'));assert.ok(known.includes('referrerPolicy="no-referrer"'));assert.ok(!known.includes('apikey'));
+ for(const sym of ['NVDA80','BYDCOM80','POPMART80','XIAOMI80','SONY80','SPACEX80','CBRS80','CNRE80','ZJINNO80']){
+  const drLogo=renderToStaticMarkup(React.createElement(Logo,{asset:{market:'dr',symbol:sym}}));
+  assert.ok(drLogo.includes(`/instrument-logos/dr/${sym}.png`),sym);
+ }
+ for(const [key,entry] of Object.entries(LOCAL_INSTRUMENT_LOGOS)){
+  assert.ok(existsSync(new URL(`../../public${entry.url}`,import.meta.url)),`Missing asset for ${key}: ${entry.url}`);
+ }
 });
 test('actual record details show entry, exit, timeline, counted state and same ledger summary',()=>{
   const t={id:'exact-record',market:'us',symbol:'NTES',side:'SHORT',status:'CLOSED',publishedAt:now,entryTime:now/1000+900,exitTime:now/1000+1800,trigger:100,stop:105,plan:{entry:100,stop:105,target:90},exit:90,reason:'TP',netR:2};
