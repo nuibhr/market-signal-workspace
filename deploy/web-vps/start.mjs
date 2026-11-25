@@ -1,7 +1,10 @@
 import http from 'node:http';
+import path from 'node:path';
 import {timingSafeEqual} from 'node:crypto';
 import next from 'next';
-if(process.env.STORAGE_PROVIDER!=='d1-http'||typeof process.env.VPS_ORIGIN_SECRET!=='string'||process.env.VPS_ORIGIN_SECRET.length<43)throw Error('VPS_WEB_CONFIGURATION_REQUIRED');
+const storageMode=process.env.STORAGE_PROVIDER;
+const storageOk=storageMode==='d1-http'||(storageMode==='sqlite'&&path.isAbsolute(process.env.DATABASE_PATH||''));
+if(!storageOk||typeof process.env.VPS_ORIGIN_SECRET!=='string'||process.env.VPS_ORIGIN_SECRET.length<43)throw Error('VPS_WEB_CONFIGURATION_REQUIRED');
 const origin=new URL(process.env.APP_ORIGIN);if(origin.protocol!=='https:')throw Error('HTTPS_ORIGIN_REQUIRED');
 const expected=Buffer.from(process.env.VPS_ORIGIN_SECRET);
 const app=next({dev:false,hostname:'0.0.0.0',port:3000});await app.prepare();const handle=app.getRequestHandler();

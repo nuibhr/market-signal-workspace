@@ -1,4 +1,10 @@
 export async function proxyRequest(request,env,fetcher=fetch){
+ if(env.REDIRECT_ORIGIN&&['GET','HEAD'].includes(request.method)){
+  try{
+   const dest=new URL(request.url),targetOrigin=new URL(env.REDIRECT_ORIGIN);
+   if(targetOrigin.protocol==='https:'){dest.protocol=targetOrigin.protocol;dest.host=targetOrigin.host;return new Response(null,{status:301,headers:{Location:dest.href,'Cache-Control':'public, max-age=300'}});}
+  }catch{}
+ }
  let target;
  try{target=new URL(env.VPS_ORIGIN);if(target.protocol!=='https:'||target.username||target.password||target.pathname!=='/'||target.search||target.hash||typeof env.VPS_ORIGIN_SECRET!=='string'||env.VPS_ORIGIN_SECRET.length<43)throw Error();}
  catch{return Response.json({code:'ORIGIN_NOT_CONFIGURED'},{status:503,headers:{'Cache-Control':'no-store'}});}

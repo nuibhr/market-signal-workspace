@@ -31,6 +31,8 @@ test('pure edge proxy overwrites forged forwarding headers and preserves cookies
  });
  assert.equal(seen.url,'https://origin.example/api/auth/line/callback?code=fixture');assert.equal(seen.headers.get('x-forwarded-host'),'web.example');assert.equal(seen.headers.get('x-nugaom-origin-secret'),secret);assert.equal(seen.headers.get('cookie'),'session=fixture');assert.equal(seen.redirect,'manual');
  assert.equal(r.status,302);assert.match(r.headers.get('set-cookie'),/HttpOnly/);
+ const redir=await proxyRequest(new Request('https://legacy.workers.dev/dr?symbol=NVDA80'),{VPS_ORIGIN:'https://origin.example',VPS_ORIGIN_SECRET:secret,REDIRECT_ORIGIN:'https://nugaom.io'});
+ assert.equal(redir.status,301);assert.equal(redir.headers.get('location'),'https://nugaom.io/dr?symbol=NVDA80');
 });
 test('native D1 gateway commits bound writes and rolls back an entire failing batch',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'web-d1-')),configPath=join(dir,'wrangler.json');

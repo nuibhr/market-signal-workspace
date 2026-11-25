@@ -105,6 +105,15 @@ function db() {
   database.exec('CREATE INDEX IF NOT EXISTS ai_questions_conversation ON ai_questions(member_id,conversation_id,created_at)');
   database.exec(BASE_SCHEMA);
   database.exec('CREATE TABLE IF NOT EXISTS storage_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL)');
+  const hasD1Migrations = database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='d1_migrations'").get();
+  if (hasD1Migrations) {
+    const appliedD1 = database.prepare('SELECT COUNT(*) AS n FROM d1_migrations').get()?.n ?? 0;
+    if (appliedD1 >= 24 && !database.prepare('SELECT 1 FROM storage_migrations WHERE version=24').get()) {
+      const importedAt = new Date().toISOString();
+      const mark = database.prepare('INSERT OR IGNORE INTO storage_migrations VALUES(?,?)');
+      for (let v = 2; v <= 24; v++) mark.run(v, importedAt);
+    }
+  }
   for (const [version,sql] of [[2,D1_SAFETY_SCHEMA],[3,D1_IMPORT_SAFETY],[4,ADMIN_OPERATIONS_SCHEMA],[5,CLOUD_SCANNER_SCHEMA],[6,CLOUD_SCANNER_PRIORITY_SCHEMA],[7,COACH_PORTFOLIO_SCHEMA],[8,COMMUNITY_SCHEMA],[9,SCAN_PROGRESS_SCHEMA],[10,SIGNAL_DESK_SCHEMA],[11,BILLING_SCHEMA],[12,AI_PLAN_CAPS_SCHEMA],[13,DEMO_SCHEMA],[14,SCANNER_BRIDGE_SCHEMA],[15,PARTNER_LEADS_SCHEMA],[16,TELEGRAM_VIP_SCHEMA],[17,BROKER_ACTIVITY_SCHEMA],[18,BROKER_VOLUME_MONITOR_SCHEMA],[19,BROKER_COMMISSION_TARGET_SCHEMA],[20,AFFILIATE_PROGRAM_SCHEMA],[21,TFEX_COMMUNITY_FULLSTACK_SCHEMA],[22,STRIPE_PAYMENT_LEDGER_SCHEMA],[23,ASL_SUBTEAMS_SCHEMA],[24,RESEARCH_CONSENSUS_SCHEMA]]) {
     if (database.prepare('SELECT version FROM storage_migrations WHERE version=?').get(version)) continue;
     database.exec('BEGIN IMMEDIATE');
@@ -131,4 +140,54 @@ export function sqliteDatabase() { return db(); }
 export function sharedDatabase() {
   if ((process.env.STORAGE_PROVIDER || 'sqlite') !== 'sqlite') throw new Error('SQLITE_MAINTENANCE_ONLY');
   return sqliteDatabase();
+}
+
+/** Wraps synchronous node:sqlite DatabaseSync into the async D1 binding interface used by scannerBridge. */
+export function createSqliteD1Compat(connection = sqliteDatabase()) {
+  const execOne = (sql, params) => {
+    const stmt = connection.prepare(sql);
+    const returnsRows = /^\s*(?:SELECT|PRAGMA)\b|\bRETURNING\b/i.test(sql);
+    if (returnsRows) {
+      const results = stmt.all(...params);
+      const changes = /^\s*(?:SELECT|PRAGMA)\b/i.test(sql) ? 0 : (connection.prepare('SELECT changes() AS n').get()?.n ?? 0);
+      return { success: true, results, meta: { changes } };
+    }
+    const info = stmt.run(...params);
+    return { success: true, results: [], meta: { changes: Number(info?.changes ?? 0) } };
+  };
+  return {
+    prepare(sql) {
+      return {
+        bind(...params) {
+          return {
+            _sql: sql,
+            _params: params,
+            async first() {
+              return connection.prepare(sql).get(...params) ?? null;
+            },
+            async all() {
+              const out = execOne(sql, params);
+              return { success: true, results: out.results, meta: out.meta };
+            },
+            async run() {
+              const out = execOne(sql, params);
+              return { success: true, results: [], meta: out.meta };
+            },
+          };
+        },
+      };
+    },
+    async batch(statements) {
+      if (!statements?.length) return [];
+      connection.exec('BEGIN IMMEDIATE');
+      try {
+        const out = statements.map((s) => execOne(s._sql, s._params));
+        connection.exec('COMMIT');
+        return out;
+      } catch (err) {
+        try { connection.exec('ROLLBACK'); } catch {}
+        throw err;
+      }
+    },
+  };
 }
