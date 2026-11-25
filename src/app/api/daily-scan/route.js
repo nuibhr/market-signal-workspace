@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { marketHandler, rightsEvidence } from '../../../market-data/contracts/v1/runtime.mjs';
 import { projectEnvelope } from '../../../market-data/contracts/v1/pipeline.mjs';
 import { compatibility } from '../../../market-data/contracts/v1/adapters.mjs';
@@ -14,10 +15,40 @@ export const GET = marketHandler('thai', 'results');
 
 const VIEW_BY_MARKET = { thai: 'thai', dr: 'radar', us: 'rows' };
 
+function validCronBearer(request) {
+  const expected = String(process.env.DAILY_SCAN_CRON_SECRET || process.env.AUTO_PICK_RUN_SECRET || '').trim();
+  if (expected.length < 32) return false;
+  const auth = request.headers.get('authorization') || '';
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  if (!m) return false;
+  const a = createHash('sha256').update(m[1].trim()).digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
+function defaultBangkokRound(now = Date.now()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Bangkok',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date(now));
+  const map = Object.fromEntries(parts.map((p) => [p.type, Number(p.value)]));
+  const mins = (map.hour || 0) * 60 + (map.minute || 0);
+  if (mins >= 16 * 60) return 'evening_1730';
+  if (mins >= 12 * 60 + 30) return 'afternoon_1330';
+  return 'morning_0930';
+}
+
 export async function POST(request) {
-  if (!sameOrigin(request)) return apiError('INVALID_ORIGIN');
-  const member = await currentMember(request);
-  if (!isAdmin(member)) return apiError('FORBIDDEN');
+  const isCron = validCronBearer(request);
+  let actorId = 'system-cron';
+  if (!isCron) {
+    if (!sameOrigin(request)) return apiError('INVALID_ORIGIN');
+    const member = await currentMember(request);
+    if (!isAdmin(member)) return apiError('FORBIDDEN');
+    actorId = member.id;
+  }
 
   let body;
   try {
@@ -34,10 +65,12 @@ export async function POST(request) {
   const markets = reqMarkets.filter((m) => ['thai', 'dr', 'us'].includes(m));
   if (!markets.length) return apiError('INVALID_MARKET');
 
-  const round = ['morning_0930', 'afternoon_1330', 'evening_1730'].includes(body?.round) ? body.round : 'morning_0930';
+  const now = Date.now();
+  const round = ['morning_0930', 'afternoon_1330', 'evening_1730'].includes(body?.round)
+    ? body.round
+    : defaultBangkokRound(now);
   const sendTelegram = body?.broadcastTelegram !== false;
   const force = body?.force === true;
-  const now = Date.now();
   const evidence = rightsEvidence();
 
   const results = [];
@@ -50,7 +83,7 @@ export async function POST(request) {
           round,
           compatPayload,
           force,
-          actorId: member.id,
+          actorId,
           now,
         })
       : { sent: false, reason: 'SKIPPED_BY_REQUEST' };

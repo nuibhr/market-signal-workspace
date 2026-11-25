@@ -8,13 +8,13 @@ import {
 import { telegramHistory } from './history.mjs';
 import { dayKeyForMarket } from '../market-data/contracts/v1/universe-scanner.mjs';
 
-export function extractPlaybookPicks(market, compatPayload, limit = 5) {
+export function extractPlaybookPicks(market, compatPayload, limit = 5, round = 'morning_0930') {
   const sourceRows =
     market === 'dr'
       ? compatPayload?.scoredDRs ?? []
       : compatPayload?.rows ?? [];
 
-  const picks = [];
+  const allPicks = [];
   for (const r of sourceRows) {
     let entry = null;
     let tp1 = null;
@@ -42,10 +42,12 @@ export function extractPlaybookPicks(market, compatPayload, limit = 5) {
     }
 
     if (!r.symbol || ![entry, tp1, sl].every((n) => Number.isFinite(n) && n > 0)) continue;
-    picks.push({ symbol: r.symbol, entry, tp1, sl, note });
-    if (picks.length >= limit) break;
+    allPicks.push({ symbol: r.symbol, entry, tp1, sl, note });
   }
-  return picks;
+  if (allPicks.length <= limit) return allPicks.slice(0, limit);
+  const start = round === 'evening_1730' ? 5 : round === 'afternoon_1330' ? 3 : 0;
+  const rotated = [...allPicks.slice(start % allPicks.length), ...allPicks.slice(0, start % allPicks.length)];
+  return rotated.slice(0, limit);
 }
 
 export async function broadcastMarketScanPlaybook(
@@ -72,7 +74,7 @@ export async function broadcastMarketScanPlaybook(
     return { ok: false, sent: false, market, reason: 'TELEGRAM_NOT_CONFIGURED' };
   }
 
-  const picks = extractPlaybookPicks(market, compatPayload);
+  const picks = extractPlaybookPicks(market, compatPayload, 5, round);
   if (!picks.length) {
     return { ok: false, sent: false, market, reason: 'NO_VALID_PICKS', picksCount: 0 };
   }
@@ -100,7 +102,7 @@ export async function broadcastMarketScanPlaybook(
     round,
     picks,
     regime: regime || defaultRegime,
-    appOrigin: env.APP_ORIGIN || 'http://localhost:3000',
+    appOrigin: env.APP_ORIGIN || 'https://nugaom.io',
   });
 
   try {

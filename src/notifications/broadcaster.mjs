@@ -3,7 +3,7 @@
  * Supports Telegram (Recommended: 100% Free, Unlimited Broadcasts) & LINE Messaging API.
  */
 
-const defaultAppOrigin = (env = process.env) => env?.APP_ORIGIN || 'https://nugaom-ai-pick.nuibhr1.workers.dev';
+const defaultAppOrigin = (env = process.env) => env?.APP_ORIGIN || 'https://nugaom.io';
 
 export function formatTelegramTradeMessage(signal, { appOrigin = defaultAppOrigin() } = {}) {
   const isLong = signal.side === 'LONG';

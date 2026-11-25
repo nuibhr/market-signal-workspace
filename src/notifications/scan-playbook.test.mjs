@@ -106,3 +106,19 @@ test('formatTelegramStockOrbSignalMessage formats US market signals with USD and
   assert.match(msg, /146\.00 USD/);
   assert.match(msg, /\/us\?symbol=NVDA/);
 });
+
+test('extractPlaybookPicks rotates distinct picks across morning, afternoon, and evening rounds', () => {
+  const rows = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF', 'GGG', 'HHH'].map((symbol, i) => ({
+    symbol,
+    price: 10 + i,
+    stage: 2,
+    score: 8 - (i % 3),
+    plan: { entry: 10 + i, minimumTarget: 12 + i, stopLoss: 9 + i },
+  }));
+  const morning = extractPlaybookPicks('thai', { rows }, 5, 'morning_0930').map((p) => p.symbol);
+  const afternoon = extractPlaybookPicks('thai', { rows }, 5, 'afternoon_1330').map((p) => p.symbol);
+  const evening = extractPlaybookPicks('thai', { rows }, 5, 'evening_1730').map((p) => p.symbol);
+  assert.deepEqual(morning, ['AAA', 'BBB', 'CCC', 'DDD', 'EEE']);
+  assert.deepEqual(afternoon, ['DDD', 'EEE', 'FFF', 'GGG', 'HHH']);
+  assert.deepEqual(evening, ['FFF', 'GGG', 'HHH', 'AAA', 'BBB']);
+});

@@ -184,31 +184,34 @@ async function loadStoredSeriesMap(market, catalog, { db = storage, now = Date.n
   const symbols = catalog.map((a) => a.symbol);
   if (!symbols.length) return bySymbol;
 
-  // 1. Bulk-read all archived 1d candles from SQLite scanner_candles
+  // 1. Bulk-read all archived 1d candles in bounded symbol chunks so D1 never exceeds response/row caps
   try {
-    const rows = await db.all(
-      "SELECT symbol, time, bar_json, source FROM scanner_candles WHERE timeframe = '1d' AND symbol IN (SELECT value FROM json_each(?)) ORDER BY symbol ASC, time ASC",
-      JSON.stringify(symbols)
-    );
     const grouped = new Map();
-    for (const row of rows || []) {
-      let parsed;
-      try {
-        parsed = JSON.parse(row.bar_json);
-      } catch {
-        continue;
+    for (let i = 0; i < symbols.length; i += 50) {
+      const chunk = symbols.slice(i, i + 50);
+      const rows = await db.all(
+        "SELECT symbol, time, bar_json, source FROM scanner_candles WHERE timeframe = '1d' AND symbol IN (SELECT value FROM json_each(?)) ORDER BY symbol ASC, time ASC",
+        JSON.stringify(chunk)
+      );
+      for (const row of rows || []) {
+        let parsed;
+        try {
+          parsed = JSON.parse(row.bar_json);
+        } catch {
+          continue;
+        }
+        const entry = grouped.get(row.symbol) ?? { source: row.source || 'SET EOD Historical', bars: [] };
+        if (!entry.source && row.source) entry.source = row.source;
+        entry.bars.push({
+          time: row.time,
+          open: parsed.open,
+          high: parsed.high,
+          low: parsed.low,
+          close: parsed.close,
+          volume: parsed.volume ?? 0,
+        });
+        grouped.set(row.symbol, entry);
       }
-      const entry = grouped.get(row.symbol) ?? { source: row.source || 'SET EOD Historical', bars: [] };
-      if (!entry.source && row.source) entry.source = row.source;
-      entry.bars.push({
-        time: row.time,
-        open: parsed.open,
-        high: parsed.high,
-        low: parsed.low,
-        close: parsed.close,
-        volume: parsed.volume ?? 0,
-      });
-      grouped.set(row.symbol, entry);
     }
     for (const [sym, entry] of grouped.entries()) {
       const bars = normalizeClosedBars(entry.bars, market, now);
@@ -228,36 +231,45 @@ async function loadStoredSeriesMap(market, catalog, { db = storage, now = Date.n
     }
   } catch {}
 
-  // 2. Merge newer provider_cache chart-snapshot-v1 entries if present
+  // 2. Merge newer provider_cache 1d chart-snapshot-v1 entries in bounded chunks (skips 4h & avoids Worker memory caps)
   try {
-    const snaps = await db.all(
-      'SELECT payload_json FROM provider_cache WHERE id LIKE ? AND expires_at > ?',
+    const keyRows = await db.all(
+      'SELECT id FROM provider_cache WHERE id LIKE ? AND id LIKE ? AND expires_at > ?',
       `chart-snapshot-v1:${market}:%`,
+      '%:1d',
       now
     );
-    for (const row of snaps || []) {
-      let wrapper;
-      try {
-        wrapper = JSON.parse(row.payload_json);
-      } catch {
-        continue;
-      }
-      const series = wrapper?.series;
-      if (!series?.symbol || !Array.isArray(series.bars)) continue;
-      const providerId = providerFor(series.source);
-      if (providerId === 'unknown' || displayRights(evidence, market, providerId, now) !== 'CONFIRMED') continue;
-      const bars = normalizeClosedBars(series.bars, market, now);
-      if (!bars.length) continue;
-      const existing = bySymbol.get(series.symbol);
-      if (!existing || bars.at(-1).time >= existing.bars.at(-1).time) {
-        bySymbol.set(series.symbol, {
-          symbol: series.symbol,
-          source: series.source,
-          providerId,
-          receivedAt: series.receivedAt ?? new Date(now).toISOString(),
-          bars,
-          fallback: true,
-        });
+    const ids = (keyRows || []).map((r) => r.id).filter(Boolean);
+    for (let i = 0; i < ids.length; i += 35) {
+      const chunkIds = ids.slice(i, i + 35);
+      const snaps = await db.all(
+        'SELECT payload_json FROM provider_cache WHERE id IN (SELECT value FROM json_each(?))',
+        JSON.stringify(chunkIds)
+      );
+      for (const row of snaps || []) {
+        let wrapper;
+        try {
+          wrapper = JSON.parse(row.payload_json);
+        } catch {
+          continue;
+        }
+        const series = wrapper?.series;
+        if (!series?.symbol || !Array.isArray(series.bars)) continue;
+        const providerId = providerFor(series.source);
+        if (providerId === 'unknown' || displayRights(evidence, market, providerId, now) !== 'CONFIRMED') continue;
+        const bars = normalizeClosedBars(series.bars, market, now);
+        if (!bars.length) continue;
+        const existing = bySymbol.get(series.symbol);
+        if (!existing || bars.at(-1).time >= existing.bars.at(-1).time) {
+          bySymbol.set(series.symbol, {
+            symbol: series.symbol,
+            source: series.source,
+            providerId,
+            receivedAt: series.receivedAt ?? new Date(now).toISOString(),
+            bars,
+            fallback: true,
+          });
+        }
       }
     }
   } catch {}
@@ -327,9 +339,10 @@ export async function loadFullUniverseInputs(
   const dailyRosterKey = `universe-daily-roster-v2:${market}:${universe}:${dayKey}`;
   const historyKey = `universe-recent-picks-v2:${market}:${universe}`;
 
-  // Fast path: if today's non-repeating roster is already persisted, load bars ONLY for those <=8 symbols.
+  // Fast path: if today's full non-repeating roster is already persisted, load bars ONLY for those <=8 symbols.
   const existingDaily = await readJsonCache(db, dailyRosterKey, now);
-  if (existingDaily && Array.isArray(existingDaily.pickedSymbols) && existingDaily.pickedSymbols.length > 0) {
+  const existingEnough = !existingDaily || (existingDaily.evaluatedTotal ?? 0) >= Math.min(catalog.length, 20);
+  if (existingDaily && existingEnough && Array.isArray(existingDaily.pickedSymbols) && existingDaily.pickedSymbols.length > 0) {
     const pickedAssetList = existingDaily.pickedSymbols
       .map((s) => catalog.find((a) => a.symbol === s))
       .filter(Boolean)
