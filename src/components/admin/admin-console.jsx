@@ -169,7 +169,7 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
         {tab==='renewals'&&<section className="account-card"><SectionTitle title="คำขอต่ออายุ" detail="อนุมัติหลังตรวจยอดรับชำระจริง สิทธิเดิมที่เหลืออยู่จะต่อเนื่อง" onRefresh={members.reload} loading={members.loading}/><div className="admin-toolbar"><label>รายการ<select value={renewalState} onChange={event=>{setRenewalState(event.target.value);setRenewalPage(1);}}><option value="pending">รอตรวจ</option><option value="approved">อนุมัติแล้ว</option><option value="rejected">ปฏิเสธแล้ว</option><option value="all">ทั้งหมด</option></select></label></div><ResourceNotice resource={members}/>{data&&<><div className="admin-renewal-list">{data.renewals.map(item=><article key={item.id}><div><strong>{item.display_name}</strong><p>{item.broker} · ••{item.portfolio_last4}</p><small>ขอเมื่อ {date(item.created_at)}</small>{item.resolved_at&&<small>จัดการ {date(item.resolved_at)} · {item.resolved_by_name}</small>}</div><div className="admin-row-actions"><Status value={item.status}>{({pending:'รอตรวจ',approved:'อนุมัติแล้ว',rejected:'ปฏิเสธแล้ว'})[item.status]}</Status><button className="account-secondary" onClick={()=>setSelected(item.member_id)}>รายละเอียดสมาชิก</button>{item.status==='pending'&&<><button className="account-primary" disabled={members.loading} onClick={()=>review({body:{action:'approve-renewal',requestId:item.id},title:'อนุมัติต่ออายุ',detail:'เปิดสิทธิอีก 30 วันหลังตรวจยอดชำระแล้ว',memberName:item.display_name})}>ตรวจยอดและเปิดสิทธิ</button><button className="account-secondary" disabled={members.loading} onClick={()=>review({body:{action:'reject-renewal',requestId:item.id},title:'ปฏิเสธคำขอต่ออายุ',detail:'สิทธิเดิมยังคงอยู่ ลูกค้าสามารถส่งคำขอใหม่ได้',memberName:item.display_name})}>ปฏิเสธคำขอ</button></>}</div></article>)}</div>{!data.renewals.length&&<p className="account-empty">ไม่มีคำขอในตัวกรองนี้</p>}<Pager data={{total:data.renewalTotal,page:data.renewalPage,pageSize:data.renewalPageSize}} onPage={setRenewalPage} loading={members.loading}/></>}</section>}
         {tab==='partner_leads'&&<section className="account-card">
           <SectionTitle
-            title={isBrokerStaff ? `รายชื่อลูกค้า บล. ${initialBrokerRole.brokerName}` : 'รายชื่อลูกค้าเปิดพอร์ต & แจ้งเลขพอร์ต VIP (Pi, Trinity, ASL)'}
+            title={isBrokerStaff ? `รายชื่อลูกค้า บล. ${initialBrokerRole.brokerName}` : 'รายชื่อลูกค้าเปิดพอร์ต & แจ้งเลขพอร์ต VIP (ASL, Trinity)'}
             detail={isBrokerStaff ? 'ข้อมูลเฉพาะของโบรคเกอร์ท่าน (Multi-Tenant Isolation) พร้อมแจ้งเตือนแบบเรียลไทม์' : 'ข้อมูลบันทึกลง SQLite partner_account_leads พร้อมแยกสถานะพอร์ตและยิงแจ้งเตือน Telegram ทันที'}
             onRefresh={partnerLeads.reload}
             loading={partnerLeads.loading}
@@ -194,7 +194,6 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
               {!isBrokerStaff&&<>
                 <article><span>บล.เอเอสแอล (050)</span><strong style={{color:'#fbbf24'}}>{partnerLeads.data.summary?.aslLeads||0}</strong><small>ไก่จ๋า {partnerLeads.data.summary?.aslKaijaLeads||0} · Mira {partnerLeads.data.summary?.aslMiraLeads||0} · Toke {partnerLeads.data.summary?.aslTokeLeads||0}</small></article>
                 <article><span>บล.ทรีนีตี้ (022)</span><strong style={{color:'#38bdf8'}}>{partnerLeads.data.summary?.trinityLeads||0}</strong></article>
-                <article><span>บล.พาย (003)</span><strong style={{color:'#c084fc'}}>{partnerLeads.data.summary?.piLeads||0}</strong></article>
               </>}
               {isBrokerStaff && initialBrokerRole?.brokerId === '050' && !initialBrokerRole?.brokerTeam && <>
                 <article><span>🐔 ASL ไก่จ๋า</span><strong style={{color:'#fbbf24'}}>{partnerLeads.data.summary?.aslKaijaLeads||0}</strong></article>
@@ -213,7 +212,6 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
                     ['all', 'ทั้งหมด'],
                     ['050', '⚡ บล.เอเอสแอล (050)'],
                     ['022', '🌟 บล.ทรีนีตี้ (022)'],
-                    ['003', '🥧 บล.พาย (003)'],
                   ].map(([bVal, bLabel]) => (
                     <button
                       key={bVal}

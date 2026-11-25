@@ -72,7 +72,7 @@ const PRIORITY_SYMBOLS = {
 
 const SCAN_STYLES = [
   { id: 'swing', label: '🎯 Swing Trading (2-5 วัน)', frame: '4h', desc: 'คัดโครงสร้างยก High/Low ย่อแตะ EMA20/50 หรือเบรกแนวต้าน พร้อมเป้าหมาย 2R' },
-  { id: 'scalp', label: '⚡ Scalping / Daytrade (15m)', frame: '15m', desc: 'ตรวจโครงสร้างราคา โมเมนตัม และเงื่อนไขเทคนิคจากแท่งปิด 15 นาที' },
+  { id: 'scalp', label: '⚡ Scalping / Daytrade (15m)', frame: '15m', desc: 'ตรวจโครงสร้างราคา โมเมนตัม และเงื่อนไขเทคนิคจากแท่งปิด 15 นาที', markets: ['forex'] },
   { id: 'eod', label: '📊 EOD / Position (ปิดวัน)', frame: '1d', desc: 'สแกนแท่งปิดวัน New High 20 วัน + วอลุ่มสะสมผิดปกติ (RVOL > 1.2x)' },
 ];
 
@@ -87,8 +87,10 @@ export function MarketScanner({ asset, market, favorites, timeframe, onSelect })
   const [expanded, setExpanded] = useState(asset.symbol);
   const [conditionFilter, setConditionFilter] = useState('');
 
-  const effectiveTimeframe = scanStyle === 'scalp' ? '15m' : scanStyle === 'swing' ? (['us', 'tfex', 'forex'].includes(category) ? '1d' : '4h') : '1d';
-  const currentStyleObj = SCAN_STYLES.find(s => s.id === scanStyle) || SCAN_STYLES[0];
+  const availableStyles = useMemo(() => SCAN_STYLES.filter(s => !s.markets || s.markets.includes(category)), [category]);
+  const activeStyle = availableStyles.some(s => s.id === scanStyle) ? scanStyle : availableStyles[0]?.id ?? 'swing';
+  const effectiveTimeframe = activeStyle === 'scalp' ? '15m' : activeStyle === 'swing' ? (['us', 'tfex', 'forex'].includes(category) ? '1d' : '4h') : '1d';
+  const currentStyleObj = availableStyles.find(s => s.id === activeStyle) || availableStyles[0];
 
   const candidates = useMemo(() => {
     const list = MARKET_ASSETS[category] ?? [];
@@ -120,7 +122,7 @@ export function MarketScanner({ asset, market, favorites, timeframe, onSelect })
     const validSeries = series && !series.unavailable ? series : null;
     return validSeries && analyzeCandles(validSeries.bars, validSeries.quote?.price ?? null, effectiveTimeframe, {timeframe: effectiveTimeframe})?.events.some(event => event.label === conditionFilter);
   }) : candidates;
-  const allMissingInScalp = state === 'ready' && scanStyle === 'scalp' && candidates.length > 0 && candidates.every(item => !results[item.symbol] || results[item.symbol].unavailable);
+  const allMissingInScalp = state === 'ready' && activeStyle === 'scalp' && candidates.length > 0 && candidates.every(item => !results[item.symbol] || results[item.symbol].unavailable);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -141,13 +143,13 @@ export function MarketScanner({ asset, market, favorites, timeframe, onSelect })
 
     {/* Style Selector */}
     <div className="ng-strategy-tabs-bar" role="tablist" aria-label="เลือกสไตล์การสแกน" style={{margin:'8px 0 12px 0'}}>
-      {SCAN_STYLES.map(style => (
+      {availableStyles.map(style => (
         <button
           key={style.id}
           type="button"
           role="tab"
-          aria-selected={scanStyle === style.id}
-          className={`ng-strategy-tab-btn ${scanStyle === style.id ? 'is-active' : ''}`}
+          aria-selected={activeStyle === style.id}
+          className={`ng-strategy-tab-btn ${activeStyle === style.id ? 'is-active' : ''}`}
           onClick={() => { setScanStyle(style.id); setConditionFilter(''); }}
         >
           <span>{style.label}</span>
@@ -158,7 +160,6 @@ export function MarketScanner({ asset, market, favorites, timeframe, onSelect })
       <strong>{currentStyleObj.label}</strong>: {currentStyleObj.desc}
     </div>
 
-    {scanStyle==='scalp'&&['thai','dr'].includes(category)&&<StatusNote>โหมด Scalp ใช้ตรวจกราฟ 15 นาทีและเปิดกราฟได้ · ข้อมูลหน่วงอย่างน้อย 15 นาที · ยังพักการประกาศไม้ Daytrade ใหม่ ประวัติเดิมคงอยู่</StatusNote>}
     {allMissingInScalp && (
       <div className="feature-status-note" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'10px',flexWrap:'wrap'}}>
         <span>โหมดข้อมูลรอบรายวันบนเซิร์ฟเวอร์ (Daily Snapshot) เก็บเฉพาะแท่ง 4H และ 1D จึงยังไม่มีแท่ง 15m ให้สแกน</span>
@@ -212,7 +213,7 @@ export function MultiTimeframe({ asset, onSelectFrame }) {
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const frames = ['us','forex'].includes(asset.id) ? FRAMES.filter(([frame]) => frame !== '4h')
-    : asset.feed === 'settrade-daily' || asset.feed === 'tfex-quote' ? FRAMES : [];
+    : asset.feed === 'settrade-daily' || asset.feed === 'tfex-quote' ? FRAMES.filter(([frame]) => frame !== '15m') : [];
   useEffect(() => {
     if (!frames.length) { setLoading(false); setSeries({}); return undefined; }
     const controller = new AbortController();

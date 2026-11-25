@@ -15,7 +15,6 @@ import {
 import {soundPreference,subscribeSoundPreference,SOUND_PREFERENCE_KEY} from '../../monitor/preferences.mjs';
 import {useMonitor} from '../monitor/monitor-provider.jsx';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
-import TelegramVipJoinButton from '../account/telegram-vip-join-button.jsx';
 import styles from './thai-screener.module.css';
 
 const n=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:d}):'—';
@@ -32,7 +31,6 @@ const presets = [
   ['stage2', '🚀 หุ้นต้นน้ำรอบใหญ่ (Stage 2)'],
   ['dividend', '💎 หุ้นปลอดภัย ปันผลแกร่ง (3%+)'],
   ['pullback', '🎯 ย่อรับแนวรับ (Pullback EMA)'],
-  ['orb', '🇹🇭 เดย์เทรด 15m ORB'],
 ];
 
 const PRESET_TIPS = {
@@ -41,7 +39,6 @@ const PRESET_TIPS = {
   stage2: '🚀 สำหรับสายถือรันเทรนด์ 2–4 สัปดาห์: คัดหุ้นโครงสร้างขาขึ้นเต็มตัว ยืนเหนือ EMA ทุกเส้น และแข็งแกร่งกว่าดัชนี SET',
   dividend: '💎 สำหรับพนักงานประจำ / สายนอนหลับสบาย: คัดหุ้น SET100 พื้นฐานแกร่ง P/E ต่ำ ปันผลสม่ำเสมอ ≥3% ความเสี่ยงต่ำ',
   pullback: '🎯 สำหรับสายรอจังหวะได้เปรียบ: หุ้นขาขึ้นที่ย่อตัวลงมาแตะแนวรับ EMA20 หรือ EMA50 จุด Stop Loss แคบ',
-  orb: '🇹🇭 สำหรับสายเดย์เทรด: สแกนแท่งเทียน 30 นาทีแรกของการเปิดตลาดเพื่อเก็งกำไรในวัน',
 };
 
 export function getDoctorAnalysis(row) {
@@ -587,42 +584,60 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    ))}
   </section>
 
-  {/* ─── 1. Verified Track Record Scoreboard ─── */}
-  <section className={styles.scoreboardSection} aria-label="Verified Signal Track Record">
+  {/* ─── 1. Backtest & Track Record Scoreboard ─── */}
+  {(() => {
+   const tr = stats?.trackRecord;
+   const hasBacktest = Boolean(tr && tr.closed > 0);
+   const isValidatedForward = Boolean(tr?.validated);
+   return (
+  <section className={styles.scoreboardSection} aria-label="Backtest & Signal Track Record">
    <div className={styles.scoreboardHeader}>
     <div className={styles.scoreboardTitleGroup}>
-     <span className={styles.scoreboardPill}>🏆 VERIFIED TRACK RECORD · สถิติ 30 วันล่าสุด</span>
-     <h3>บันทึกผลงานสัญญาณระบบ 2R · โปร่งใส ตรวจสอบได้ทุกไม้</h3>
-     <p>คัดกรองเฉพาะหุ้นที่มีโครงสร้างความได้เปรียบสูง (High Probability Setup) บันทึก Entry / SL / TP ชัดเจน</p>
+     <span className={styles.scoreboardPill}>
+      {isValidatedForward
+       ? '🏆 VERIFIED FORWARD TRACK RECORD · บันทึกเดินหน้าจริง'
+       : hasBacktest
+        ? `📊 HISTORICAL EOD BACKTEST กฎ 2R · หักต้นทุน ${n(tr.costPct, 1)}%`
+        : '📊 BACKTEST กฎ 2R · รอข้อมูลแท่งปิดรายวัน'}
+     </span>
+     <h3>
+      {isValidatedForward
+       ? 'บันทึกผลงานสัญญาณระบบ 2R · โปร่งใส ตรวจสอบได้ทุกไม้'
+       : 'ผลทดสอบย้อนหลังกฎ 2R จากแท่งปิด EOD จริง · ตรวจสอบได้ทุกไม้'}
+     </h3>
+     <p>
+      {isValidatedForward
+       ? 'คัดกรองเฉพาะหุ้นที่มีโครงสร้างความได้เปรียบสูง บันทึก Entry / SL / TP ชัดเจน'
+       : 'เข้าที่ราคาเปิดวันถัดไป (Next-Open) · แท่งกำกวมนับ SL ก่อน · หักค่าคอม/Slippage จริง · เป็นผลทดสอบย้อนหลัง ไม่ใช่การรับประกันผลในอนาคต'}
+     </p>
     </div>
     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-     <TelegramVipJoinButton label="✈️ รับการบ้านหุ้นเข้า Telegram VIP ↗" hasAccess={telegramVipAccess} />
      <button type="button" className={styles.ledgerButton} onClick={()=>{if(onResults)onResults();}}>
-      📑 ดูบันทึกผลจริง Trade Ledger ↗
+      📊 เปิด Backtest &amp; ตรวจรายไม้ ↗
      </button>
     </div>
    </div>
 
    <div className={styles.scoreboardMetrics}>
     <div className={styles.scoreMetricCard} data-accent="green">
-     <span className={styles.scoreMetricLabel}>🎯 Win Rate อัตราการชนะ</span>
-     <strong className={styles.scoreMetricValue}>{stats?.trackRecord?.validated?`${stats.trackRecord.winRate.toFixed(1)}%`:'—'}</strong>
-     <small className={styles.scoreMetricSub}>{stats?.trackRecord?.validated?`ชนะ ${stats.trackRecord.wins} ไม้ / แพ้ ${stats.trackRecord.losses} ไม้ (${stats.trackRecord.closed} ไม้จากกราฟจริง)`:'ยังไม่มีไม้ปิดจริงในบันทึก · เริ่มบันทึกแบบ forward'}</small>
+     <span className={styles.scoreMetricLabel}>🎯 Win Rate ({isValidatedForward ? 'Forward' : 'Backtest'})</span>
+     <strong className={styles.scoreMetricValue}>{hasBacktest?`${tr.winRate.toFixed(1)}%`:'—'}</strong>
+     <small className={styles.scoreMetricSub}>{hasBacktest?`ชนะ ${tr.wins} / แพ้ ${tr.losses} (${tr.closed} ไม้จากแท่งปิด ${tr.symbols ?? '—'} หุ้น)`:'เข้าสู่ระบบสมาชิกเพื่อดูผลทดสอบย้อนหลัง'}</small>
     </div>
     <div className={styles.scoreMetricCard} data-accent="cyan">
-     <span className={styles.scoreMetricLabel}>💰 กำไรเฉลี่ยเมื่อชนเป้า 2R</span>
-     <strong className={styles.scoreMetricValue}>{stats?.trackRecord?.validated?`+${stats.trackRecord.avgWinPct.toFixed(2)}%`:'—'}</strong>
-     <small className={styles.scoreMetricSub}>บวก 1R ยก Stop บังทุน · ขายทำกำไรที่ 2R</small>
+     <span className={styles.scoreMetricLabel}>💰 กำไรเฉลี่ยเมื่อชนะ</span>
+     <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgWinPct)?`+${tr.avgWinPct.toFixed(2)}%`:'—'}</strong>
+     <small className={styles.scoreMetricSub}>บวก 1R ยก Stop บังทุน · ขายทำกำไรที่ 2R (หลังต้นทุน)</small>
     </div>
     <div className={styles.scoreMetricCard} data-accent="red">
      <span className={styles.scoreMetricLabel}>🛡️ ขาดทุนเฉลี่ยเมื่อคัท (SL)</span>
-     <strong className={styles.scoreMetricValue}>{stats?.trackRecord?.validated?`-${Math.abs(stats.trackRecord.avgLossPct).toFixed(2)}%`:'—'}</strong>
-     <small className={styles.scoreMetricSub}>คัทตามโครงสร้าง ATR + แนวรับ (≤ 7.8%)</small>
+     <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgLossPct)?`-${Math.abs(tr.avgLossPct).toFixed(2)}%`:'—'}</strong>
+     <small className={styles.scoreMetricSub}>คัทตามโครงสร้าง ATR + แนวรับ (≤ 6.8%)</small>
     </div>
     <div className={styles.scoreMetricCard} data-accent="gold">
-     <span className={styles.scoreMetricLabel}>⚖️ Risk : Reward สุทธิ</span>
-     <strong className={styles.scoreMetricValue}>{stats?.trackRecord?.validated?`1 : ${stats.trackRecord.netRr.toFixed(1)}`:'—'}</strong>
-     <small className={styles.scoreMetricSub}>{stats?.trackRecord?.validated?`Profit Factor ${stats.trackRecord.profitFactor.toFixed(2)} · Net +${stats.trackRecord.netReturnR}R`:'แสดงเมื่อมีไม้ปิดจริงอย่างน้อย 30 ไม้'}</small>
+     <span className={styles.scoreMetricLabel}>⚖️ Profit Factor &amp; Net R</span>
+     <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.profitFactor)?`${tr.profitFactor.toFixed(2)}`:'—'}</strong>
+     <small className={styles.scoreMetricSub}>{hasBacktest?`สุทธิ ${tr.netReturnR >= 0 ? '+' : ''}${tr.netReturnR}R · Max DD -${tr.maxDrawdownR}R · R:R ${tr.netRr ? `1:${tr.netRr.toFixed(1)}` : '—'}`:'แสดงเมื่อโหลดแท่งปิดรายวันสำเร็จ'}</small>
     </div>
    </div>
 
@@ -655,6 +670,8 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
     </div>
    </div>
   </section>
+   );
+  })()}
 
   {/* ─── 2. Instant Stock Doctor (เช็คแนวรับ-แนวต้านด่วน 3 บรรทัด) ─── */}
   <section id="thai-stock-doctor" className={styles.doctorSection} aria-label="ตรวจแนวรับแนวต้านด่วน 3 บรรทัด">
@@ -876,11 +893,10 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    </div>}
 
    <div className={styles.filters}><label className={styles.search}>ค้นหาหุ้น<input aria-label="ค้นหาหุ้นไทยในตาราง" value={query} placeholder="ชื่อย่อ / บริษัท เช่น PTT" onChange={e=>setQuery(e.target.value)}/></label><details className={styles.advancedFilters}><summary>ตัวกรองเพิ่ม{[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length>0?' · ใช้อยู่ '+[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length:''}</summary><div className={styles.advancedControls}><label>Sector · provider<select aria-label="กรองกลุ่มหุ้น" value={sector} onChange={e=>setSector(e.target.value)}><option value="all">ทุกกลุ่ม</option>{sectors.map(s=><option key={s}>{s}</option>)}<option value="unknown">ข้อมูลกลุ่มไม่พร้อม</option></select></label><label>P/E ≤ {peMax===80?'ทั้งหมด':peMax}<input type="range" aria-label="P/E สูงสุด" min="1" max="80" value={peMax} disabled={!hasPe} onChange={e=>setPeMax(Number(e.target.value))}/>{!hasPe&&<small>กำลังรอข้อมูล P/E</small>}</label><label>RSI {rsiMin}–{rsiMax}<div className={styles.ranges}><input type="range" aria-label="RSI ต่ำสุด" min="0" max="100" value={rsiMin} onChange={e=>setRsiMin(Math.min(Number(e.target.value),rsiMax))}/><input type="range" aria-label="RSI สูงสุด" min="0" max="100" value={rsiMax} onChange={e=>setRsiMax(Math.max(Number(e.target.value),rsiMin))}/></div></label><label>เรียงตาม<select aria-label="เรียงหุ้นไทย" value={sort} onChange={e=>setSort(e.target.value)}><option value="quality">EMA Score</option><option value="rvol">RVOL</option><option value="rs">RS vs SET</option><option value="change">% เปลี่ยนแปลง</option><option value="symbol">ชื่อย่อ</option></select></label></div></details><button type="button" aria-pressed={savedOnly} onClick={()=>setSavedOnly(v=>!v)}>★ หุ้นโปรด {favorites.length}</button><button type="button" aria-pressed={showMetrics} onClick={()=>setShowMetrics(v=>!v)}>{showMetrics?'ซ่อน RSI / P/E / RVOL':'แสดง RSI / P/E / RVOL'}</button><button type="button" onClick={reset}>ล้างตัวกรอง</button></div>
-   {preset==='orb'&&<p className={styles.notice}>ORB 15m · พักสัญญาณใหม่ระหว่างวิจัย ฟีดหน่วงอย่างน้อย 15 นาที · <a href="#section-results" onClick={event=>{if(onResults){event.preventDefault();onResults();}}}>เปิดประวัติ Trade Ledger ↓</a></p>}
    {preset==='dividend'&&<p className={styles.notice}>เกณฑ์นี้ใช้ Dividend ≥3% และ P/E ≤15 จากข้อมูล provider ไม่ใช่การยืนยันสมาชิกดัชนี SETHD ข้อมูลที่ขาดจะไม่ผ่านตัวกรอง</p>}
    {error&&error!=='MEMBERSHIP_REQUIRED'&&<p role="alert" className={styles.notice}>ยังอ่านข้อมูลไม่ได้ กรุณาลองโหลดผลล่าสุด · {error}</p>}
    <ThaiScreenerTable showMetrics={showMetrics} rows={filtered.slice((current-1)*7,current*7)} favorites={favorites} selectedSymbol={selectedSymbol} onSelect={onSelect} onToggleFavorite={onToggleFavorite} onSpeakRow={row=>speakText(buildStockSupportResistanceSpeech(row))}/>
-   {!filtered.length&&<p role="status" className={styles.message}>{preset==='orb'?'ไม่มีสัญญาณ ORB ใหม่ในโหมดที่พักวิจัย':'ยังไม่มีหุ้นผ่านตัวกรองนี้ ลองล้างตัวกรองหรือรอข้อมูลครบ'}</p>}
+   {!filtered.length&&<p role="status" className={styles.message}>ยังไม่มีหุ้นผ่านตัวกรองนี้ ลองล้างตัวกรองหรือรอข้อมูลครบ</p>}
    <footer className={styles.pagination}><span>{filtered.length}/{displayRows.length} ตัว · หน้าละ 7 · {!isUnlocked?'โหมดตัวอย่างผู้เยี่ยมชม (ปลดล็อกแผน 2R ด้วยสิทธิ์สมาชิก)':rawRows.length?(data?.dataMode==='daily-snapshot'?'ผลส่วนกลางรอบรายวัน · ใช้ร่วมกันทั้งวัน':'คัดใหม่รายตัวทุก 10 นาทีตามคิว'):'ชุดอ้างอิง SET100 พร้อมโลโก้และแผน 2R'}</span><div><button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button><span>{current}/{pages}</span><button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button></div></footer>
    
    <div className={styles.elevatedSizing} aria-label="โต๊ะคำนวณขนาดไม้ 2R Position Sizing">

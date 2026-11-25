@@ -7,7 +7,7 @@ import DrStrategyRadar from '../dr/dr-strategy-radar.jsx';
 import ProToolsNav from '../layout/pro-tools-nav.jsx';
 import {SoundControl} from '../monitor/monitor-provider.jsx';
 import styles from './daytrade.module.css';
-const markets=[['thai','หุ้นไทย'],['dr','DR'],['tfex','TFEX'],['forex','Forex / Metals']];
+const markets=[['forex','Forex / Metals']];
 export default function DaytradeWorkspace({ market = 'thai', initialSymbol = null, viewer = null }) {
   const isRadar = ['thai', 'dr'].includes(market);
 

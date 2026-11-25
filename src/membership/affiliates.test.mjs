@@ -148,3 +148,44 @@ test('30% affiliate flow: partner setup, first-touch attribution, Stripe 30% com
   assert.equal(row.status, 'paid');
   assert.equal(row.commission_thb, 119.7);
 });
+
+test('server proxy sets HttpOnly nugaom_ref cookie on first ?ref= click, preserves first-touch, and checkout safety net attributes from cookie', async () => {
+  const { NextRequest } = await import('next/server.js');
+  const { proxy } = await import('../proxy.js');
+  const { billingAction } = await import('../billing/handlers.mjs');
+
+  // 1. First HTTP GET with ?ref=coach30 immediately sets HttpOnly SameSite=Lax 30-day cookie before JS runs
+  const firstRes = proxy(new NextRequest('https://app.nugaom.com/?ref=coach30', { method: 'GET' }));
+  const setCookie = firstRes.headers.get('set-cookie') || '';
+  assert.ok(setCookie.includes(`${REFERRAL_COOKIE}=COACH30`), `expected nugaom_ref cookie, got: ${setCookie}`);
+  assert.ok(/HttpOnly/i.test(setCookie));
+  assert.ok(/SameSite=lax/i.test(setCookie));
+  assert.ok(/Max-Age=2592000/i.test(setCookie));
+  assert.ok(/Path=\//i.test(setCookie));
+
+  // 2. Subsequent click on another ?ref= does NOT overwrite existing first-touch cookie
+  const secondRes = proxy(new NextRequest('https://app.nugaom.com/thai?ref=PI003', {
+    method: 'GET',
+    headers: { Cookie: `${REFERRAL_COOKIE}=COACH30` },
+  }));
+  assert.equal(secondRes.headers.get('set-cookie'), null);
+
+  // 3. Checkout safety net attributes an unattributed member right before Stripe Checkout using the cookie
+  const lateCustomer = await upsertLineMember({ lineId: 'U_LATE_COOKIE_BUYER_01', displayName: 'ลูกค้าจ่ายช้า' });
+  await billingAction(
+    new Request('http://localhost:3000/api/billing/checkout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Cookie: `${REFERRAL_COOKIE}=COACH30`,
+      },
+      body: JSON.stringify({ planId: 'pro', interval: 'month' }),
+    }),
+    'checkout',
+    { getMember: async () => lateCustomer }
+  );
+  const bound = await storage.first('SELECT referred_by_code, referred_by_member_id FROM members WHERE id = ?', lateCustomer.id);
+  assert.equal(bound.referred_by_code, 'COACH30');
+  assert.ok(bound.referred_by_member_id);
+});

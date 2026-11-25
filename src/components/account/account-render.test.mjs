@@ -15,7 +15,7 @@ test('authenticated account overview renders its Pro tools and package section w
  assert.match(markup,/เปิดพอร์ต VIP ฟรี/);
  assert.match(markup,/ทดลอง 14 วัน/);
  assert.match(markup,/DR Arbitrage Fair Value/);
- assert.match(markup,/Daytrade 15m · TFEX S50/);
+ assert.match(markup,/Backtest กฎ 2R · TFEX S50/);
  assert.match(markup,/ค่าคอม ≥ ฿1,000/);
 });
 test('customer account has no portfolio enrollment CTA or broker number form and displays the selected-market cap',async()=>{

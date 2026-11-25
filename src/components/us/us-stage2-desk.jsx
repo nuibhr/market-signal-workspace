@@ -26,6 +26,8 @@ export default function UsStage2Desk({
   onToggleFavorite,
   activeTab: externalTab,
   onTabChange,
+  hasProAccess = false,
+  planLabel = null,
 }) {
   const [internalTab, setInternalTab] = useState('focus'); // focus, rotation, fx, sizing, screener
   const activeTab = externalTab ?? internalTab;
@@ -181,7 +183,6 @@ export default function UsStage2Desk({
   const [riskBudgetPercent, setRiskBudgetPercent] = useState(2.0);
   const [fractionalAllocType, setFractionalAllocType] = useState('full_allocation'); // full_allocation or risk_budgeted
   const [copiedOrder, setCopiedOrder] = useState(false);
-  const [copiedGtc, setCopiedGtc] = useState(false);
 
   // ── Standard Whole Shares 2R US Position Sizing State ──
   const [portfolioSizeUsd, setPortfolioSizeUsd] = useState(10000);
@@ -335,23 +336,11 @@ export default function UsStage2Desk({
       `• หุ้น: ${ticker}\n` +
       `• จำนวน: ${shares} หุ้น\n` +
       `• จุดเข้าซื้อ: $${Number(entry).toFixed(2)}\n` +
-      `• จุดตัดขาดทุน (Stop Loss GTC): $${Number(stop).toFixed(2)}\n` +
+      `• จุดตัดขาดทุน (Stop Loss): $${Number(stop).toFixed(2)}\n` +
       `• จุดขายทำกำไร (TP1 2R Limit): $${Number(tp1).toFixed(2)}`;
     navigator.clipboard?.writeText(text);
     setCopiedOrder(true);
     setTimeout(() => setCopiedOrder(false), 2500);
-  };
-
-  // Copy GTC playbook
-  const handleCopyGtcPlaybook = (ticker, entry, stop, tp1) => {
-    const text = `[🌙 OVERNIGHT GTC SMART ORDER PLAYBOOK - ${ticker}]\n` +
-      `1. BUY LIMIT (GTC): $${Number(entry).toFixed(2)}\n` +
-      `2. STOP LOSS (GTC): $${Number(stop).toFixed(2)} (ล็อกขาดทุนไม่เกิน 8%)\n` +
-      `3. TAKE PROFIT (GTC LIMIT): $${Number(tp1).toFixed(2)} (เป้า 2R แบ่งขาย 50%)\n` +
-      `*ตั้งคำสั่งช่วง 19:30 - 20:15 น. ก่อนตลาดเปิด แล้วเข้านอนได้ทันที*`;
-    navigator.clipboard?.writeText(text);
-    setCopiedGtc(true);
-    setTimeout(() => setCopiedGtc(false), 2500);
   };
 
   const currentDiagnostic = US_AI_STAGE_DIAGNOSTICS[selectedDiagTicker] || US_AI_STAGE_DIAGNOSTICS.NVDA;
@@ -407,7 +396,7 @@ export default function UsStage2Desk({
           🇺🇸 สแกนหุ้นผู้นำ Stage 2 สหรัฐฯ &amp; วางแผนคำนวณความเสี่ยง 2R
         </h2>
         <p className={styles.proHeroSubtitle}>
-          คัดกรองเฉพาะหุ้น S&amp;P 500 และ NASDAQ ที่มี Relative Strength สูงสุด ทรง Breakout ชัดเจน ล็อกจุดตัดขาดทุน Stop Loss ไม่เกิน 8% เสมอ พร้อมตั้งคำสั่ง Overnight GTC ล่วงหน้าตอน 2 ทุ่มก่อนนอน ไม่ต้องเฝ้าจอดึก
+          คัดกรองเฉพาะหุ้น S&amp;P 500 และ NASDAQ ที่มี Relative Strength สูงสุด ทรง Breakout ชัดเจน ล็อกจุดตัดขาดทุน Stop Loss ไม่เกิน 8% เสมอ พร้อมคำนวณขนาดไม้และอัตราแลกเปลี่ยน USD/THB ในหน้าเดียว
         </p>
 
         <div className={styles.proFeatureGrid}>
@@ -420,8 +409,8 @@ export default function UsStage2Desk({
             <p>คัดกรองหุ้นขาลง Stage 4 (Value Trap) ทิ้ง 100% ป้องกันพอร์ตแตก</p>
           </div>
           <div className={styles.proFeatureItem}>
-            <b><span>🌙</span> Overnight GTC Playbook</b>
-            <p>ตั้ง 3 คำสั่งล่วงหน้า (Buy, Cut, TP) ก่อนตลาดเปิด แล้วเข้านอนอย่างสบายใจ</p>
+            <b><span>📊</span> Backtest กฎ 2R (EOD จริง)</b>
+            <p>ตรวจสอบสถิติย้อนหลังบนแท่งปิดรายวันจริง หักต้นทุนซื้อขายครบทุกไม้</p>
           </div>
           <div className={styles.proFeatureItem}>
             <b><span>💰</span> Dime! &amp; InnovestX Sizing</b>
@@ -430,14 +419,29 @@ export default function UsStage2Desk({
         </div>
 
         <div className={styles.proCtaRow}>
-          <div className={styles.proCtaNotice}>
-            <span>🔒 สถานะสมาชิก: <b>ระบบวิเคราะห์ EOD พร้อมใช้งาน</b></span>
-            <span>· รับสัญญาณ Auto-Pick ทุกวันหลังตลาดปิด</span>
-          </div>
-          <a href="/account" className={styles.proCtaBtn}>
-            <span>⭐️ สมัครสมาชิก PRO VIP (฿399/ด.) เพื่อปลดล็อกสัญญาณทุกวัน</span>
-            <span>↗</span>
-          </a>
+          {hasProAccess ? (
+            <>
+              <div className={styles.proCtaNotice}>
+                <span>✅ สิทธิ์ใช้งาน: <b>{planLabel || 'PRO VIP'}</b></span>
+                <span>· ปลดล็อกสแกน S&amp;P 500 &amp; Global ETFs ครบทุกตัวแล้ว</span>
+              </div>
+              <a href="/backtest?market=us" className={styles.proCtaBtn}>
+                <span>📊 ดู Backtest กฎ 2R หุ้นสหรัฐฯ</span>
+                <span>↗</span>
+              </a>
+            </>
+          ) : (
+            <>
+              <div className={styles.proCtaNotice}>
+                <span>🔒 สถานะสมาชิก: <b>เฉพาะสมาชิก PRO VIP</b></span>
+                <span>· รับสัญญาณ Auto-Pick ทุกวันหลังตลาดปิด</span>
+              </div>
+              <a href="/account" className={styles.proCtaBtn}>
+                <span>⭐️ สมัครสมาชิก PRO VIP (฿399/ด.) เพื่อปลดล็อกสัญญาณทุกวัน</span>
+                <span>↗</span>
+              </a>
+            </>
+          )}
         </div>
       </div>
 
@@ -668,74 +672,10 @@ export default function UsStage2Desk({
                     >
                       📈 ดูกราฟแท่งราคา →
                     </button>
-                    <button
-                      type="button"
-                      className={styles.cardGtcBtn}
-                      onClick={() => handleCopyGtcPlaybook(item.symbol, item.entry, item.stopLoss, item.tp1)}
-                      title="คัดลอกพารามิเตอร์เพื่อตั้งคำสั่ง GTC ล่วงหน้า"
-                    >
-                      📋 ตั้งคำสั่ง GTC
-                    </button>
                   </div>
                 </div>
               </article>
             ))}
-          </div>
-
-          {/* Overnight GTC Smart Order Playbook Card */}
-          <div className={styles.gtcPlaybookCard}>
-            <div className={styles.gtcHeader}>
-              <div className={styles.gtcTitleGroup}>
-                <span className={styles.gtcIcon}>🌙</span>
-                <div>
-                  <h4 className={styles.gtcTitle}>Overnight GTC Smart Order Playbook (ตั้งคำสั่งล่วงหน้า 19:30 - 20:15 น.)</h4>
-                  <p className={styles.gtcSub}>
-                    ตั้ง 3 คำสั่ง GTC ล่วงหน้าก่อนตลาดเปิด แล้วเข้านอนได้ทันที ระบบทำงานให้อัตโนมัติ ไม่ต้องเฝ้าจอดึก
-                  </p>
-                </div>
-              </div>
-              <div className={styles.gtcBadge}>
-                <span>⏰ แนะนำ: 19:30 - 20:15 น.</span>
-              </div>
-            </div>
-
-            <div className={styles.gtcStepsGrid}>
-              <div className={styles.gtcStepBox}>
-                <div className={styles.gtcStepNum}>คำสั่งที่ 1 (เข้าซื้อ)</div>
-                <strong>BUY LIMIT (GTC)</strong>
-                <span className={styles.gtcStepPrice}>${money(focusedPick.entry, 2)}</span>
-                <p>ซื้ออัตโนมัติเมื่อราคาแตะ Breakout Pivot ที่กำหนด</p>
-              </div>
-
-              <div className={styles.gtcStepBox}>
-                <div className={styles.gtcStepNum} style={{ color: '#fb7185' }}>คำสั่งที่ 2 (กันขาดทุน)</div>
-                <strong style={{ color: '#fb7185' }}>STOP LOSS (GTC)</strong>
-                <span className={styles.gtcStepPrice} style={{ color: '#fb7185' }}>${money(focusedPick.stopLoss, 2)}</span>
-                <p>ตัดขาดทุนอัตโนมัติ -{money(focusedPick.riskPercent, 1)}% (ล็อกความเสี่ยง ≤ 8%)</p>
-              </div>
-
-              <div className={styles.gtcStepBox}>
-                <div className={styles.gtcStepNum} style={{ color: '#34d399' }}>คำสั่งที่ 3 (ล็อกกำไร 2R)</div>
-                <strong style={{ color: '#34d399' }}>TAKE PROFIT (GTC LIMIT)</strong>
-                <span className={styles.gtcStepPrice} style={{ color: '#34d399' }}>${money(focusedPick.tp1, 2)}</span>
-                <p>เป้าหมาย 2R (+${money(focusedPick.tp1Reward, 1)}) แบ่งขาย 50% ล็อกกำไร</p>
-              </div>
-            </div>
-
-            <div className={styles.gtcFooter}>
-              <div className={styles.gtcBrokersSupported}>
-                <span>โบรเกอร์ที่รองรับ:</span>
-                <b>Dime! by KKP</b> · <b>InnovestX</b> · <b>Liberator (Streaming Global)</b> · <b>IBKR</b>
-              </div>
-              <button
-                type="button"
-                className={styles.gtcCopyBtn}
-                disabled={!focusedPick.entry || !focusedPick.stopLoss || !focusedPick.tp1}
-                onClick={() => handleCopyGtcPlaybook(focusedPick.symbol, focusedPick.entry, focusedPick.stopLoss, focusedPick.tp1)}
-              >
-                {copiedGtc ? '✓ คัดลอกสเปก GTC สำเร็จ!' : '📋 คัดลอกพารามิเตอร์คำสั่ง GTC'}
-              </button>
-            </div>
           </div>
         </div>
       )}
@@ -1430,75 +1370,6 @@ export default function UsStage2Desk({
                   </button>
                 </>
               )}
-            </div>
-          </div>
-
-          {/* Overnight GTC Smart Order Playbook Card in Sizing */}
-          <div className={styles.gtcPlaybookCard}>
-            <div className={styles.gtcHeader}>
-              <div className={styles.gtcTitleGroup}>
-                <span className={styles.gtcIcon}>🌙</span>
-                <div>
-                  <h4 className={styles.gtcTitle}>Overnight GTC Smart Order Playbook (ตั้งคำสั่งล่วงหน้า {sizingSelectedTicker})</h4>
-                  <p className={styles.gtcSub}>
-                    ตั้งคำสั่ง GTC ล่วงหน้าช่วง 19:30 - 20:15 น. ก่อนตลาดเปิด แล้วเข้านอนได้ทันที ไม่ต้องเฝ้าจอดึก
-                  </p>
-                </div>
-              </div>
-              <div className={styles.gtcBadge}>
-                <span>⏰ แนะนำ: 19:30 - 20:15 น.</span>
-              </div>
-            </div>
-
-            <div className={styles.gtcStepsGrid}>
-              <div className={styles.gtcStepBox}>
-                <div className={styles.gtcStepNum}>คำสั่งที่ 1 (เข้าซื้อ)</div>
-                <strong>BUY LIMIT (GTC)</strong>
-                <span className={styles.gtcStepPrice}>${sizingEntry.toFixed(2)}</span>
-                <p>จำนวน {sizingMode === 'fractional' ? `${calculatedFractional.shares} หุ้น` : `${calculatedSizing.shares} หุ้น`}</p>
-              </div>
-
-              <div className={styles.gtcStepBox}>
-                <div className={styles.gtcStepNum} style={{ color: '#fb7185' }}>คำสั่งที่ 2 (กันขาดทุน)</div>
-                <strong style={{ color: '#fb7185' }}>STOP LOSS (GTC)</strong>
-                <span className={styles.gtcStepPrice} style={{ color: '#fb7185' }}>${sizingStop.toFixed(2)}</span>
-                <p>
-                  ตัดขาดทุนอัตโนมัติ (
-                  {sizingMode === 'fractional'
-                    ? `-${calculatedFractional.lossAtStopThb.toLocaleString('th-TH', { maximumFractionDigits: 0 })} ฿`
-                    : `-${(calculatedSizing.actualLossAtStop * currentFxRate).toLocaleString('th-TH', { maximumFractionDigits: 0 })} ฿`}
-                  )
-                </p>
-              </div>
-
-              <div className={styles.gtcStepBox}>
-                <div className={styles.gtcStepNum} style={{ color: '#34d399' }}>คำสั่งที่ 3 (ล็อกกำไร 2R)</div>
-                <strong style={{ color: '#34d399' }}>TAKE PROFIT (GTC LIMIT)</strong>
-                <span className={styles.gtcStepPrice} style={{ color: '#34d399' }}>
-                  ${(sizingEntry + (sizingEntry - sizingStop) * 2).toFixed(2)}
-                </span>
-                <p>
-                  เป้า 2R แบ่งขาย 50% (
-                  {sizingMode === 'fractional'
-                    ? `+${calculatedFractional.rewardTp1Thb.toLocaleString('th-TH', { maximumFractionDigits: 0 })} ฿`
-                    : `+${(calculatedSizing.rewardAtTp1 * currentFxRate).toLocaleString('th-TH', { maximumFractionDigits: 0 })} ฿`}
-                  )
-                </p>
-              </div>
-            </div>
-
-            <div className={styles.gtcFooter}>
-              <div className={styles.gtcBrokersSupported}>
-                <span>โบรเกอร์ที่แนะนำ:</span>
-                <b>Dime! by KKP</b> · <b>InnovestX</b> · <b>Liberator</b> · <b>IBKR</b>
-              </div>
-              <button
-                type="button"
-                className={styles.gtcCopyBtn}
-                onClick={() => handleCopyGtcPlaybook(sizingSelectedTicker, sizingEntry, sizingStop, sizingEntry + (sizingEntry - sizingStop) * 2)}
-              >
-                {copiedGtc ? '✓ คัดลอกสเปก GTC สำเร็จ!' : '📋 คัดลอกพารามิเตอร์คำสั่ง GTC'}
-              </button>
             </div>
           </div>
         </div>

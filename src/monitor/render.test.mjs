@@ -50,10 +50,11 @@ test('restored Radar renders only its market tools and one canonical ledger; the
   assert.equal(html.includes('DR80 Scanner (DR Picks)'),market==='dr');
   assert.equal(html.includes('Indicative &amp; Arbitrage Bridge'),market==='dr');
   assert.equal(html.split('id="section-results"').length-1,1);
-  assert.ok(html.includes('สแกนตามสไตล์ (Swing/Scalp)'));
+  assert.ok(html.includes('สแกนตามสไตล์ (Swing / EOD)'));
  }
  const html=renderToStaticMarkup(React.createElement(MarketScanner,{asset:{symbol:'PTT',id:'thai'},market:{id:'thai'},favorites:[]}));
- for(const text of ['เลือกสไตล์การสแกน','Swing Trading','Scalping / Daytrade','EOD / Position','4H','scanner-search-label','type="search"','CPALL','BDMS','ADVANC','/instrument-logos/thai/PTT.png'])assert.ok(html.includes(text),text);
+ for(const text of ['เลือกสไตล์การสแกน','Swing Trading','EOD / Position','4H','scanner-search-label','type="search"','CPALL','BDMS','ADVANC','/instrument-logos/thai/PTT.png'])assert.ok(html.includes(text),text);
+ assert.ok(!html.includes('Scalping / Daytrade'));
  assert.ok(!html.includes('AAPL80'));
  const drScannerHtml=renderToStaticMarkup(React.createElement(MarketScanner,{asset:{symbol:'NVDA80',id:'dr'},market:{id:'dr'},favorites:[]}));
  for(const drImg of ['/instrument-logos/dr/NVDA80.png','/instrument-logos/dr/AAPL80.png','/instrument-logos/dr/TSLA80.png'])assert.ok(drScannerHtml.includes(drImg),drImg);
@@ -122,4 +123,19 @@ test('enabled legacy Swing shell renders with centralized audio state, without a
   const module={exports:{}};new Function('require','module','exports',compiled)(nativeRequire,module,module.exports);
   const html=renderToStaticMarkup(React.createElement(module.exports.LegacySignalDesk,{marketId:'thai',memberId:'fixture',rights:{capabilities:{autoPickFeed:true}}}));
   assert.ok(html.includes('อุปกรณ์ยังเล่นเสียงไม่ได้'));assert.ok(html.includes('กดเปิดเสียงที่แถบบนอีกครั้ง'));assert.ok(html.includes('สแกนและติดตามสัญญาณ'));
+});
+test('Thai workspace nav omits duplicate 3-broker tab and unified Backtest hub renders honest EOD backtest metrics',()=>{
+  assert.ok(!THAI_VIEWS.some(v=>v.id==='portfolio'));
+  const navHtml=renderToStaticMarkup(React.createElement(ThaiWorkspaceNav,{view:'stage2',symbol:'PTT'}));
+  assert.ok(!navHtml.includes('เปิดพอร์ต 3 โบรกเกอร์'));
+  assert.ok(navHtml.includes('Backtest &amp; ผลงาน 2R'));
+  const BacktestHub=component('../components/signals/backtest-performance-hub.jsx').default;
+  const fixture={basis:'backtest-in-sample',validated:false,costPct:0.6,symbols:8,from:'2026-08-01',to:'2026-11-20',closed:12,wins:7,losses:5,winRate:58.3,avgWinPct:6.4,avgLossPct:3.2,avgReturnPct:2.4,netRr:2.0,profitFactor:2.1,expectancyR:0.55,netReturnR:6.6,maxDrawdownR:2.1,trades:[
+    {symbol:'PTT',market:'thai',setup:'BREAKOUT',status:'WIN',stage:'TP2_2R',signalAt:'2026-11-01',enteredAt:'2026-11-02',exitedAt:'2026-11-10',entry:32,sl:30.5,tp1:34,tp2:35,exit:35,netR:1.87,returnPct:8.78},
+    {symbol:'ADVANC',market:'thai',setup:'PULLBACK',status:'LOSS',stage:'SL_HIT',signalAt:'2026-10-15',enteredAt:'2026-10-16',exitedAt:'2026-10-20',entry:280,sl:270,tp1:293.5,tp2:300,exit:270,netR:-1.17,returnPct:-4.17},
+  ]};
+  const hubHtml=renderToStaticMarkup(React.createElement(BacktestHub,{fixedMarket:'thai',initialTrackRecord:fixture}));
+  for(const text of ['Backtest ย้อนหลังกฎ 2R','บันทึกเดินหน้า (Forward Ledger)','ไม่ใช่ผลเทรดจริงในอนาคต','58.3%','2.10','+6.60R','PTT','ADVANC','TP2 (+2R)']){
+    assert.ok(hubHtml.includes(text),text);
+  }
 });

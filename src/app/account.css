@@ -1284,3 +1284,831 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   15. DENSE BALANCED BENTO PORTAL REFINEMENT (.account-portal)
+   Tight, symmetric grid architecture with zero awkward gaps or orphan cards.
+   ========================================================================== */
+.account-portal {
+  padding-bottom: 36px;
+}
+
+.account-portal .account-topbar-inner {
+  padding: 10px 24px;
+}
+
+.account-portal .account-nav-strip {
+  padding: 4px 24px 10px;
+}
+
+.account-portal .account-hero-inner {
+  padding: 16px 24px 8px;
+}
+
+.account-hero-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 22px;
+  border-radius: 18px;
+  background: linear-gradient(125deg, rgba(15, 23, 42, 0.84) 0%, rgba(17, 34, 64, 0.72) 55%, rgba(14, 116, 144, 0.22) 100%);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(22px);
+}
+
+.account-hero-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.account-hero-avatar {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+  flex: none;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+.account-portal .account-hero h1 {
+  margin: 2px 0;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.account-portal .account-hero p {
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.account-hero-badges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.account-expiry-pill {
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.75);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.account-hero-cta {
+  padding: 8px 16px !important;
+  font-size: 12px !important;
+  border-radius: 9999px !important;
+}
+
+.account-portal .account-layout {
+  grid-template-columns: 224px minmax(0, 1fr);
+  gap: 18px;
+  padding: 12px 24px 36px;
+  min-height: 0;
+  align-items: start;
+}
+
+.account-portal .account-nav {
+  position: sticky;
+  top: 84px;
+  gap: 4px;
+  padding: 12px 10px !important;
+  border-radius: 18px !important;
+  background: rgba(15, 23, 42, 0.72) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(148, 163, 184, 0.1) !important;
+}
+
+.account-portal .account-nav-label {
+  margin: 6px 10px 6px;
+  font-size: 9.5px;
+}
+
+.account-nav-divider {
+  display: block;
+  height: 1px;
+  margin: 8px 10px 4px;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.account-portal .account-nav button,
+.account-portal .account-admin-link {
+  min-height: 38px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  gap: 10px;
+}
+
+.account-admin-highlight {
+  background: rgba(56, 189, 248, 0.1) !important;
+  color: #7dd3fc !important;
+}
+
+.account-logout-btn {
+  color: #fda4af !important;
+}
+
+.account-portal .account-nav-help {
+  margin: 10px 2px 2px;
+  padding: 10px 12px;
+  font-size: 11px;
+  border-radius: 12px;
+}
+
+.account-portal .account-main {
+  gap: 16px;
+}
+
+.account-portal .account-card {
+  padding: 20px 22px;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.76);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(148, 163, 184, 0.1);
+}
+
+.account-portal .account-card h2 {
+  font-size: 20px;
+  margin: 2px 0 4px;
+}
+
+.account-portal .account-card h3 {
+  font-size: 15px;
+  margin: 2px 0 4px;
+}
+
+.account-portal .account-card p {
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+/* Status header + 4-column dense KPI strip */
+.account-portal .account-status-header {
+  gap: 14px;
+  align-items: center;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.account-status-copy h2 {
+  font-size: 21px !important;
+}
+
+.account-status-aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex: none;
+}
+
+.account-expiry-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.account-expiry-inline strong {
+  color: #e2e8f0;
+  font-weight: 700;
+}
+
+.account-trial-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(16, 185, 129, 0.16), rgba(14, 165, 233, 0.14));
+  box-shadow: inset 0 1px 0 rgba(52, 211, 153, 0.28);
+}
+
+.account-trial-banner strong {
+  display: block;
+  font-size: 13.5px;
+  color: #f8fafc;
+}
+
+.account-trial-banner span {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.account-revoked-banner {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.32);
+}
+
+.account-revoked-banner strong {
+  color: #fecaca;
+  font-size: 13px;
+}
+
+.account-revoked-banner span {
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.account-metrics.account-metrics-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.account-portal .account-metrics > div {
+  padding: 12px 14px;
+  gap: 4px;
+  border-radius: 13px;
+  background: rgba(30, 41, 59, 0.55);
+  box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.1);
+}
+
+.account-portal .account-metrics strong {
+  font-size: 15.5px;
+  line-height: 1.3;
+}
+
+.account-portal .account-metrics small {
+  font-size: 10.5px;
+}
+
+/* Symmetric 2-Column Bento Row (Telegram + Partner/Next Action) */
+.account-bento-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.account-bento-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 15px;
+  background: rgba(30, 41, 59, 0.52);
+  box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.12);
+}
+
+.account-telegram-tile {
+  background: linear-gradient(145deg, rgba(30, 58, 138, 0.36), rgba(15, 23, 42, 0.78));
+  box-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.24);
+}
+
+.account-partner-tile {
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.15), rgba(15, 23, 42, 0.76));
+  box-shadow: inset 0 1px 0 rgba(52, 211, 153, 0.24);
+}
+
+.account-next-tile {
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.78));
+  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.22);
+}
+
+.account-bento-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.account-bento-head strong {
+  display: block;
+  font-size: 14px;
+  color: #f8fafc;
+}
+
+.account-bento-tile > p {
+  margin: 0;
+  font-size: 12px;
+  color: #cbd5e1;
+  flex: 1;
+}
+
+.account-bento-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.account-bento-foot-row > * {
+  flex: 1 1 auto;
+  padding: 8px 12px !important;
+  font-size: 11.5px !important;
+}
+
+.account-mini-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  flex: none;
+}
+
+.account-mini-icon.cyan {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+}
+
+.account-mini-icon.green {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.account-mini-icon.gold {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+.account-tg-btn {
+  background: linear-gradient(100deg, #38bdf8, #0284c7) !important;
+  color: #031726 !important;
+  font-weight: 800 !important;
+  padding: 9px 14px !important;
+}
+
+.account-tg-invite-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+}
+
+.account-tg-invite-label {
+  display: block;
+  font-size: 11px;
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+.account-tg-invite-box code {
+  font-size: 12px;
+  color: #7dd3fc;
+}
+
+.account-tg-invite-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.account-tg-invite-actions > * {
+  padding: 6px 12px !important;
+  font-size: 11px !important;
+}
+
+.account-commission-figure {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.account-commission-figure strong {
+  font-size: 22px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.account-commission-figure span {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.account-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 9999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.account-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.3s ease;
+}
+
+.account-progress-fill.is-pass {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.account-progress-fill.is-warn {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+}
+
+.account-mini-pill {
+  padding: 3px 9px;
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.account-mini-pill.green {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.account-mini-pill.amber {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+.account-mini-pill.cyan {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+}
+
+.account-quickbar-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.account-quickbar-3 > * {
+  width: 100%;
+  padding: 10px 14px !important;
+  font-size: 12px !important;
+}
+
+/* Balanced 3x2 Pro Suite Grid */
+.account-portal .account-pro-suite-strip {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 15px;
+  background: rgba(30, 41, 59, 0.42);
+  box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.1);
+}
+
+.account-portal .account-pro-suite-title {
+  margin-bottom: 10px;
+}
+
+.account-portal .account-pro-suite-title span {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.account-portal .account-pro-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.account-portal .account-pro-link {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.08);
+  align-items: center;
+}
+
+.account-pro-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.85);
+  flex: none;
+}
+
+.account-pro-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-pro-copy strong {
+  font-size: 12px;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-pro-copy small {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Guest Full-Width 2-Column Login Split */
+.account-login-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.account-portal .account-login {
+  max-width: none;
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+
+.account-login-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.account-portal .account-login .account-icon {
+  margin-bottom: 0;
+}
+
+.account-portal .account-login .account-primary {
+  margin: 4px 0;
+  align-self: flex-start;
+}
+
+.account-login-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-benefit-stack {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.account-benefit-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: rgba(30, 41, 59, 0.55);
+}
+
+.account-benefit-item strong {
+  display: block;
+  font-size: 13px;
+  color: #f8fafc;
+}
+
+.account-benefit-item small {
+  display: block;
+  font-size: 11.5px;
+  color: #94a3b8;
+  line-height: 1.45;
+}
+
+/* Compact Demo Panel */
+.account-demo-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.account-demo-quick-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.account-demo-breakdown {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.65);
+}
+
+.account-demo-breakdown-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 13.5px;
+}
+
+.account-demo-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 12px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+}
+
+.account-demo-breakdown-grid .is-strong {
+  color: #38bdf8;
+  font-weight: 600;
+}
+
+.account-demo-breakdown-grid .is-muted {
+  color: #64748b;
+  text-decoration: line-through;
+}
+
+.account-demo-status-note {
+  margin: 10px 0 0 !important;
+  font-size: 11.5px !important;
+  color: #7dd3fc !important;
+}
+
+/* Compact Billing, Renewal, Journey, Profile */
+.account-portal .account-section-heading {
+  margin-bottom: 14px;
+}
+
+.account-portal .billing-cycle-wrap {
+  margin: 0 0 14px;
+}
+
+.account-portal .account-package-grid-2 {
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.account-portal .package-card {
+  padding: 18px 20px;
+}
+
+.account-portal .package-feature-list {
+  gap: 7px;
+  margin-bottom: 16px;
+}
+
+.account-portal .comparison-section {
+  margin: 18px 0 16px;
+  padding-top: 16px;
+}
+
+.account-portal .comparison-table thead th,
+.account-portal .comparison-table tbody td {
+  padding: 9px 12px;
+  font-size: 12px;
+}
+
+.account-portal .account-steps-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.account-portal .account-steps > div {
+  margin-top: 12px;
+  gap: 10px;
+}
+
+.account-portal .account-steps article {
+  padding: 13px 15px;
+}
+
+.account-portal .account-renewal-grid {
+  gap: 14px;
+}
+
+.account-portal .account-renewal-option {
+  min-height: 0;
+  padding: 18px 20px;
+}
+
+.account-renewal-partner {
+  background: linear-gradient(145deg, rgba(16, 185, 129, 0.14), rgba(30, 41, 59, 0.55)) !important;
+  box-shadow: inset 0 1px 0 rgba(52, 211, 153, 0.24);
+}
+
+.account-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.account-profile-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 15px;
+  background: rgba(30, 41, 59, 0.5);
+  box-shadow: inset 0 1px 0 rgba(148, 163, 184, 0.1);
+}
+
+.account-portal .account-profile {
+  margin-bottom: 0;
+}
+
+.account-profile-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.account-profile-meta b {
+  color: #38bdf8;
+}
+
+.account-profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.account-logout-inline {
+  color: #fda4af !important;
+}
+
+.account-portal .account-footer {
+  padding: 18px 24px 28px;
+}
+
+@media (max-width: 1120px) {
+  .account-metrics.account-metrics-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .account-portal .account-pro-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .account-portal .account-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .account-portal .account-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 8px !important;
+  }
+  .account-nav-divider {
+    display: none;
+  }
+  .account-login-split,
+  .account-bento-2,
+  .account-profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .account-portal .account-hero-inner,
+  .account-portal .account-layout {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .account-hero-bar {
+    padding: 14px 16px;
+  }
+  .account-portal .account-card {
+    padding: 16px;
+  }
+  .account-portal .account-pro-grid,
+  .account-quickbar-3,
+  .account-demo-breakdown-grid {
+    grid-template-columns: 1fr;
+  }
+  .account-metrics.account-metrics-4 {
+    grid-template-columns: 1fr;
+  }
+  .account-status-aside {
+    align-items: flex-start;
+  }
+}

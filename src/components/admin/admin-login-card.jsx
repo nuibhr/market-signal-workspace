@@ -13,7 +13,6 @@ const BROKER_TABS = [
   { id: '050_toke', label: '🔥 ASL Toke (050)', brokerId: '050', hint: 'ดูเฉพาะรายชื่อลูกค้าทีม ASL Toke (050)' },
   { id: '050', label: '⚡ บล.เอเอสแอล (ASL รวม)', brokerId: '050', hint: 'ดูรายชื่อลูกค้า บล.เอเอสแอล (050) ทั้งหมด' },
   { id: '022', label: '🌟 บล.ทรีนีตี้ (Trinity 022)', brokerId: '022', hint: 'ดูเฉพาะรายชื่อลูกค้า บล.ทรีนีตี้ (022)' },
-  { id: '003', label: '🥧 บล.พาย (Pi 003)', brokerId: '003', hint: 'ดูเฉพาะรายชื่อลูกค้า บล.พาย (003)' },
 ];
 
 export default function AdminLoginCard({ devModeAvailable = false }) {
@@ -66,7 +65,7 @@ export default function AdminLoginCard({ devModeAvailable = false }) {
             <ShieldCheck size={14} /> ADMIN &amp; BROKER STAFF PORTAL
           </span>
           <p className={styles.subtitle}>
-            ศูนย์จัดการหลังบ้านและระบบมอนิเตอร์ลูกค้าเปิดพอร์ต 3 โบรกเกอร์ (Pi, Trinity, ASL)
+            ศูนย์จัดการหลังบ้านและระบบมอนิเตอร์ลูกค้าเปิดพอร์ตโบรกเกอร์พันธมิตร (ASL, Trinity)
           </p>
         </div>
 

@@ -1,6 +1,5 @@
 'use client';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
-import TelegramVipJoinButton from '../account/telegram-vip-join-button.jsx';
 import { pollAfterCompletion } from '../../monitor/poll.mjs';
 import { DISCOVERY_INTERVAL_MS } from '../../signals/cadence.mjs';
 
@@ -1199,17 +1198,34 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
           </section>
         )}
 
-        {/* ── DR Verified Track Record Scoreboard ── */}
-        {currentMarket === 'dr' && (
-          <section className={styles.scoreboardSection} aria-label="DR Verified Signal Track Record">
+        {/* ── DR Backtest & Track Record Scoreboard ── */}
+        {currentMarket === 'dr' && (() => {
+          const tr = liveData?.trackRecord;
+          const hasBacktest = Boolean(tr && tr.closed > 0);
+          const isValidatedForward = Boolean(tr?.validated);
+          return (
+          <section className={styles.scoreboardSection} aria-label="DR Backtest & Signal Track Record">
             <div className={styles.scoreboardHeader}>
               <div className={styles.scoreboardTitleGroup}>
-                <span className={styles.scoreboardPill}>🏆 DR80 VERIFIED TRACK RECORD · สถิติ 30 วันล่าสุด</span>
-                <h3>บันทึกผลงานสัญญาณ DR หุ้นเทคโลก · แม่นยำ โปร่งใส ตรวจสอบได้</h3>
-                <p>คัดกรองเฉพาะ DR80 ที่มีแต้มต่อราคา Fair/Discount + ทรงกราฟ Stage 2 แข็งแกร่ง บันทึก Entry / SL / TP ชัดเจน</p>
+                <span className={styles.scoreboardPill}>
+                  {isValidatedForward
+                    ? '🏆 DR80 VERIFIED FORWARD TRACK RECORD'
+                    : hasBacktest
+                      ? `📊 DR80 BACKTEST กฎ 2R (EOD จริง · หักต้นทุน ${tr.costPct?.toFixed(1) ?? '0.8'}%)`
+                      : '📊 DR80 BACKTEST กฎ 2R · รอข้อมูลแท่งปิด'}
+                </span>
+                <h3>
+                  {isValidatedForward
+                    ? 'บันทึกผลงานสัญญาณ DR หุ้นเทคโลก · โปร่งใส ตรวจสอบได้'
+                    : 'ผลทดสอบย้อนหลังกฎ 2R ของ DR80 จากแท่งปิดจริง · ตรวจสอบได้ทุกไม้'}
+                </h3>
+                <p>
+                  {isValidatedForward
+                    ? 'คัดกรองเฉพาะ DR80 ที่มีแต้มต่อราคา Fair/Discount + ทรงกราฟ Stage 2 แข็งแกร่ง บันทึก Entry / SL / TP ชัดเจน'
+                    : 'เข้าที่ราคาเปิดวันถัดไป (Next-Open) · แท่งกำกวมนับ SL ก่อน · หักต้นทุนซื้อขายจริง · เป็นผลทดสอบย้อนหลัง ไม่ใช่ผลเทรดจริงในอนาคต'}
+                </p>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                <TelegramVipJoinButton label="✈️ รับการบ้าน DR เด่นเข้า Telegram VIP ↗" hasAccess={telegramVipAccess} />
                 <button
                   type="button"
                   className={styles.ledgerButton}
@@ -1218,31 +1234,31 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                     setActiveTab('workflow');
                   }}
                 >
-                  📑 ดูบันทึกผลจริง DR Trade Ledger ↗
+                  📊 เปิด Backtest &amp; ตรวจรายไม้ ↗
                 </button>
               </div>
             </div>
 
             <div className={styles.scoreboardMetrics}>
               <div className={styles.scoreMetricCard} data-accent="green">
-                <span className={styles.scoreMetricLabel}>🎯 Win Rate อัตราการชนะ</span>
-                <strong className={styles.scoreMetricValue}>{liveData?.trackRecord?.validated ? `${liveData.trackRecord.winRate.toFixed(1)}%` : '—'}</strong>
-                <small className={styles.scoreMetricSub}>{liveData?.trackRecord?.validated ? `ชนะ ${liveData.trackRecord.wins} ไม้ / แพ้ ${liveData.trackRecord.losses} ไม้ (${liveData.trackRecord.closed} ไม้จากกราฟจริง)` : 'ยังไม่มีไม้ปิดจริงในบันทึก · เริ่มบันทึกแบบ forward'}</small>
+                <span className={styles.scoreMetricLabel}>🎯 Win Rate ({isValidatedForward ? 'Forward' : 'Backtest'})</span>
+                <strong className={styles.scoreMetricValue}>{hasBacktest ? `${tr.winRate.toFixed(1)}%` : '—'}</strong>
+                <small className={styles.scoreMetricSub}>{hasBacktest ? `ชนะ ${tr.wins} / แพ้ ${tr.losses} (${tr.closed} ไม้จากแท่งปิด ${tr.symbols ?? '—'} ตัว)` : 'เข้าสู่ระบบสมาชิกเพื่อดูผลทดสอบย้อนหลัง'}</small>
               </div>
               <div className={styles.scoreMetricCard} data-accent="cyan">
-                <span className={styles.scoreMetricLabel}>💰 กำไรเฉลี่ยเมื่อชนเป้า 2R</span>
-                <strong className={styles.scoreMetricValue}>{liveData?.trackRecord?.validated ? `+${liveData.trackRecord.avgWinPct.toFixed(2)}%` : '—'}</strong>
-                <small className={styles.scoreMetricSub}>บวก 1R ยก Stop บังทุน · ขายทำกำไรที่ 2R</small>
+                <span className={styles.scoreMetricLabel}>💰 กำไรเฉลี่ยเมื่อชนะ</span>
+                <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgWinPct) ? `+${tr.avgWinPct.toFixed(2)}%` : '—'}</strong>
+                <small className={styles.scoreMetricSub}>บวก 1R ยก Stop บังทุน · ขายทำกำไรที่ 2R (หลังต้นทุน)</small>
               </div>
               <div className={styles.scoreMetricCard} data-accent="red">
                 <span className={styles.scoreMetricLabel}>🛡️ ขาดทุนเฉลี่ยเมื่อคัท (SL)</span>
-                <strong className={styles.scoreMetricValue}>{liveData?.trackRecord?.validated ? `-${Math.abs(liveData.trackRecord.avgLossPct).toFixed(2)}%` : '—'}</strong>
+                <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgLossPct) ? `-${Math.abs(tr.avgLossPct).toFixed(2)}%` : '—'}</strong>
                 <small className={styles.scoreMetricSub}>คัทตามจุดจำกัดความเสี่ยงอัตโนมัติของระบบ</small>
               </div>
               <div className={styles.scoreMetricCard} data-accent="gold">
-                <span className={styles.scoreMetricLabel}>📈 ผลตอบแทนสะสม (ไม้ปิดจริง)</span>
-                <strong className={styles.scoreMetricValue}>{liveData?.trackRecord?.validated ? `${liveData.trackRecord.netReturnPct >= 0 ? '+' : ''}${liveData.trackRecord.netReturnPct.toFixed(1)}%` : '—'}</strong>
-                <small className={styles.scoreMetricSub}>{liveData?.trackRecord?.validated ? `Max DD -${liveData.trackRecord.maxDrawdownPct}% · Profit Factor ${liveData.trackRecord.profitFactor.toFixed(2)}` : 'แสดงเมื่อมีไม้ปิดจริงอย่างน้อย 30 ไม้'}</small>
+                <span className={styles.scoreMetricLabel}>📈 Profit Factor &amp; Net R</span>
+                <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.profitFactor) ? `${tr.profitFactor.toFixed(2)}` : '—'}</strong>
+                <small className={styles.scoreMetricSub}>{hasBacktest ? `สุทธิ ${tr.netReturnR >= 0 ? '+' : ''}${tr.netReturnR}R · Max DD -${tr.maxDrawdownR}R` : 'แสดงเมื่อโหลดแท่งปิดรายวันสำเร็จ'}</small>
               </div>
             </div>
 
@@ -1276,7 +1292,8 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
               </div>
             </div>
           </section>
-        )}
+          );
+        })()}
 
         {/* ── 2. Instant DR Doctor (เช็คแนวรับ-แนวต้าน & Fair Value ด่วน 3 บรรทัด) ── */}
         {currentMarket === 'dr' && (
@@ -1443,11 +1460,6 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                   >
                     📈 ดูกราฟ {activeDrDoctor.symbol} ทันที ↗
                   </button>
-                  <TelegramVipJoinButton
-                    label="✈️ รับโพย DR เด่นเข้า Telegram VIP ↗"
-                    className={styles.doctorTelegramBtn}
-                    hasAccess={telegramVipAccess}
-                  />
                 </div>
 
                 {signalAccess !== true && (
@@ -1662,10 +1674,10 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
       <div hidden={compact && workspaceView === 'results'}><ScanRules coverage={liveData?.coverage} currentMarket={currentMarket} /></div>
       {/* Main Tabs Navigation */}
       <div className={styles.navTabs}>
-        {!compact && <button type="button" onClick={onOpenStyleScanner} className={styles.tabBtn}>สแกนตามสไตล์ (Swing/Scalp) ↗</button>}
+        {!compact && <button type="button" onClick={onOpenStyleScanner} className={styles.tabBtn}>สแกนตามสไตล์ (Swing / EOD) ↗</button>}
         <button type="button" onClick={() => setActiveTab('decision')} className={`${styles.tabBtn} ${activeTab === 'decision' ? styles.tabBtnActive : ''}`}>🎯 แผนเทรด &amp; คุมความเสี่ยง</button>
         <button type="button" onClick={() => showAllScans('all')} className={`${styles.tabBtn} ${activeTab === 'all-scans' ? styles.tabBtnActive : ''}`}>📊 ผลสแกนทั้งหมด ({scoredThaiStocks.length + scoredDRs.length})</button>
-        <button type="button" onClick={() => setActiveTab('workflow')} className={`${styles.tabBtn} ${activeTab === 'workflow' ? styles.tabBtnActive : ''}`}>📑 Trade Ledger (ผลงาน 100 ไม้)</button>
+        <button type="button" onClick={() => setActiveTab('workflow')} className={`${styles.tabBtn} ${activeTab === 'workflow' ? styles.tabBtnActive : ''}`}>📊 Backtest &amp; ผลงาน 2R</button>
         {currentMarket !== 'thai' && <button
           type="button"
           onClick={() => {
@@ -1732,7 +1744,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
       </div>
 
       {activeTab === 'decision' && <DecisionDesk initialMarket={currentMarket} fixedMarket favorites={favorites} favoritesByMarket={favoritesByMarket} onToggleFavorite={onToggleFavorite} onSelect={handleGoToChart} onResults={openResults} signalAccess={signalAccess} />}
-      <div hidden={activeTab !== 'workflow'}><SignalWorkflow market={resultsMarket} onSelect={(symbol, market) => handleGoToChart({ symbol, market: market ?? resultsMarket })} viewRequest={resultsView} onSnapshot={receiveResults} /></div>
+      <div hidden={activeTab !== 'workflow'}><SignalWorkflow market={resultsMarket} trackRecord={liveData?.trackRecord ?? null} onSelect={(symbol, market) => handleGoToChart({ symbol, market: market ?? resultsMarket })} viewRequest={resultsView} onSnapshot={receiveResults} /></div>
       {activeTab === 'all-scans' && <section className={styles.workflowPanel} aria-label="สแกนรวม">
         <h3>ผลสแกนกลยุทธ์รวม · ทุกตัวในชุด Radar</h3>
         <p>หน้าเด่นแสดง 5 ตัว ส่วนที่เกินยังอยู่ที่นี่ · รายการเฝ้าดูไม่ใช่การยืนยัน Entry · จำนวนหุ้นที่สแกนไม่เปลี่ยนตามจำนวนที่แสดง</p>

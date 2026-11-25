@@ -33,8 +33,7 @@ const PLAYBOOK_PRESETS = [
 ];
 
 const STRATEGY_LABELS = {
-  '2R_PLAN': '2R Swing/Intraday',
-  'ORB_15M': '15m ORB',
+  '2R_PLAN': '2R Swing/Daily',
   'OPTIONS_SPREAD': 'Options Spread',
   'HEDGE': 'Portfolio Hedge',
 };

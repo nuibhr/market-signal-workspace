@@ -21,7 +21,7 @@ export function AuditList({events=[]}){return events.length?<div className="admi
 export function MemberDialog({id,onClose,onReview,version,message}){
   const resource=useAdminResource(`/api/admin/members/${encodeURIComponent(id)}?v=${version}`);
   const [number,setNumber]=useState(''),[amount,setAmount]=useState('10'),[note,setNote]=useState('');
-  const [brokerCode,setBrokerCode]=useState('PI'),[accountNo,setAccountNo]=useState('');
+  const [brokerCode,setBrokerCode]=useState('ASL'),[accountNo,setAccountNo]=useState('');
   const [volumeInput,setVolumeInput]=useState('1000'),[targetInput,setTargetInput]=useState('1000'),[tradeNote,setTradeNote]=useState('');
   const [codeGrantType,setCodeGrantType]=useState('partner_vip'),[codeDays,setCodeDays]=useState('30'),[codeMinVol,setCodeMinVol]=useState('1000'),[codeNote,setCodeNote]=useState('');
   useEffect(()=>{setNumber('');setNote('');},[version]);
@@ -112,7 +112,7 @@ export function MemberDialog({id,onClose,onReview,version,message}){
       </>}
       {member.portfolio_status!=='verified'&&member.portfolio_status!=='pending'&&(
         <form className="admin-credit-form" onSubmit={event=>{event.preventDefault();review({action:'link-partner-broker',broker:brokerCode,accountNo,targetThb:Number(targetInput)||1000,monthlyVolumeThb:Number(volumeInput)||0,note:tradeNote},'ผูก & ยืนยันพอร์ตพาร์ทเนอร์',`ผูกพอร์ต ${brokerCode} (${accountNo}) พร้อมเป้าหมายค่าคอม ${thb(targetInput)}/เดือน`);}}>
-          <label>โบรกเกอร์พาร์ทเนอร์<select value={brokerCode} onChange={e=>setBrokerCode(e.target.value)}><option value="PI">บล.พาย (Pi · 003)</option><option value="TRINITY">บล.ทรีนีตี้ (022)</option><option value="ASL">บล.เอเอสแอล (050)</option><option value="OTHER">พาร์ทเนอร์อื่น</option></select></label>
+          <label>โบรกเกอร์พาร์ทเนอร์<select value={brokerCode} onChange={e=>setBrokerCode(e.target.value)}><option value="ASL">บล.เอเอสแอล (050)</option><option value="TRINITY">บล.ทรีนีตี้ (022)</option><option value="OTHER">พาร์ทเนอร์อื่น</option></select></label>
           <label>เลขพอร์ตพาร์ทเนอร์<input required minLength={5} maxLength={30} value={accountNo} onChange={e=>setAccountNo(e.target.value)} placeholder="กรอกเลขพอร์ตจากโบรกเกอร์"/></label>
           <label>ค่าคอมเริ่มต้นเดือนนี้ (บาท)<input type="number" min="0" value={volumeInput} onChange={e=>setVolumeInput(e.target.value)}/></label>
           <button className="account-primary" disabled={resource.loading}><ShieldCheck size={16}/>ผูกและยืนยันพอร์ตทันที</button>
@@ -123,7 +123,7 @@ export function MemberDialog({id,onClose,onReview,version,message}){
           <form className="admin-credit-form" style={{marginTop:'10px'}} onSubmit={event=>{event.preventDefault();review({action:'record-broker-trade',monthlyVolumeThb:Number(volumeInput)||0,targetThb:Number(targetInput)||1000,note:tradeNote},'บันทึกค่าคอมประจำเดือน',`อัปเดตค่าคอม ${thb(volumeInput)} / เป้าหมาย ${thb(targetInput)} บาท/เดือน`);}}>
             <label>ค่าคอมเดือนนี้ (บาท)<input type="number" min="0" step="100" required value={volumeInput} onChange={e=>setVolumeInput(e.target.value)}/></label>
             <label>เป้าหมายขั้นต่ำ (บาท/เดือน)<input type="number" min="0" step="100" required value={targetInput} onChange={e=>setTargetInput(e.target.value)}/></label>
-            <label>หมายเหตุ<input maxLength={180} value={tradeNote} onChange={e=>setTradeNote(e.target.value)} placeholder="เช่น ยอดค่าคอม Pi เดือนนี้"/></label>
+            <label>หมายเหตุ<input maxLength={180} value={tradeNote} onChange={e=>setTradeNote(e.target.value)} placeholder="เช่น ยอดค่าคอม ASL / Trinity เดือนนี้"/></label>
             <button className="account-primary" disabled={resource.loading}><TrendingUp size={16}/>บันทึกค่าคอม (บาท)</button>
           </form>
           <div className="admin-row-actions" style={{marginTop:'10px'}}>

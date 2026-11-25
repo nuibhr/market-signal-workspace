@@ -27,7 +27,7 @@ const GROUPS = [
     icon: CandlestickChart,
     items: [
       ['chart', 'กราฟเทคนิค & อินดิเคเตอร์', CandlestickChart],
-      ['results', 'Trade Ledger (ผลงาน 100 ไม้)', ChartNoAxesCombined],
+      ['results', 'Backtest & ผลงาน 2R', ChartNoAxesCombined],
       ['search', 'ค้นหาสินทรัพย์ 5 ตลาด', Search],
     ],
   },
@@ -37,8 +37,7 @@ const GROUPS = [
     icon: Newspaper,
     items: [
       ['risk', 'คำนวณ Position & 2R Risk', Gauge],
-      ['calendar', 'ปฏิทินเศรษฐกิจโลก', CalendarDays],
-      ['developers', 'SMC Quant API', Activity],
+      ['calendar', 'ปฏิทินเศรษฐกิจ & ข่าว', CalendarDays],
       ['news', 'ข่าวเรียลไทม์ (ไทย & สหรัฐฯ)', Newspaper],
       ['dividends', 'ปันผล & สถิติ XD', CalendarDays],
     ],
@@ -170,7 +169,7 @@ export function LearningPanel({ onOpen }) {
 
 export function RoadmapPanel({ onOpen }) {
   const items = [
-    ['พร้อมใช้', 'SMC & Structure Developer API', 'API วิเคราะห์โครงสร้าง Swing High/Low, BOS/CHoCH, FVG, Order Block และแผน 2R พร้อมโค้ด cURL/Python/MQL5', 'developers', 'src/developers/structure.mjs', 'ทุกตลาด (OHLC JSON)', 'POST /api/developers/structure · 100% Deterministic'],
+    ['พร้อมใช้', 'Backtest กฎ 2R & บันทึกผลงาน', 'ทดสอบย้อนหลังกฎ 2R จากแท่งปิด EOD จริง หักต้นทุนซื้อขายจริง พร้อม Equity Curve และตารางตรวจทุกไม้', 'backtest', 'src/components/signals/backtest-performance-hub.jsx', 'Thai / DR / US', 'Next-Open Fill · Stop-First · Cost Deducted'],
     ['นำร่อง', 'สแกนรายวันและ AutoPick หุ้นไทย', 'อ่านแท่ง Settrade ได้ในเครื่อง · ต้องยืนยันสิทธิข้อมูล เซิร์ฟเวอร์ถาวร และผลรันวันทำการก่อนเปิดให้สมาชิก', 'autopick', 'src/auto-pick/runner.mjs', 'Thai (SET100/mai)', 'Settrade Open API · 60 bars 15m · Fail-closed'],
     ['พร้อมใช้', 'Watchlist + กราฟ + วิเคราะห์เทคนิค', 'บันทึกคู่โปรดในเครื่อง เปิดกราฟและตรวจเงื่อนไขจากแท่งที่เชื่อมได้', 'watchlist', 'src/components/workspace/candlestick-chart.jsx', '5 ตลาด', 'OHLC Canvas + Pivot/EMA + Indicators'],
     ['พร้อมตั้งค่า', 'บัญชี LINE และสิทธิสมาชิก', 'ทดลอง 14 วัน ตรวจพอร์ต และต่ออายุผ่านแอดมิน · รอค่า LINE และฐานข้อมูลถาวร', 'account', 'src/membership/server.mjs', 'ระบบสมาชิกกลาง', 'LINE OAuth2 + SHA-256 Portfolio Hash'],
@@ -186,7 +185,7 @@ export function RoadmapPanel({ onOpen }) {
   return <div className="hub-panel roadmap-panel">
     <div className="hub-intro"><span className="hub-heading-icon"><Compass size={23} /></span><div><h3>สถานะระบบ เครื่องมือ และหลักฐานความพร้อม</h3><p>รายการนี้ช่วยแยกของที่ใช้ได้ตอนนี้ออกจากงาน fullstack ที่ต้องเชื่อมก่อนเปิดจริง</p></div></div>
     <div className="daily-callout"><ShieldCheck size={17} /><span><b>ข้อชี้แจงความโปร่งใส (Catalog ≠ 27 Completed Features)</b>: แคตตาล็อกและรายการสถาปัตยกรรมระบบรวบรวมขอบเขตของ 5 ตลาด ไม่ได้หมายถึง 27 ฟีเจอร์ที่เสร็จสมบูรณ์พร้อมกันระดับ Production โดยแต่ละโมดูลแสดงที่มาของซอร์ส ขอบเขตตลาด และหลักฐานความพร้อมไว้อย่างตรงไปตรงมา</span></div>
-    <div className="roadmap-list">{items.map(([status, title, copy, target, sourcePath, scope, evidence]) => <button key={title} onClick={() => target === 'developers' || target === 'risk' || target === 'calendar-page' ? onOpen(target) : onOpen(target)}><span className={status === 'พร้อมใช้' ? 'roadmap-state ready' : 'roadmap-state'}>{status}</span><span><strong>{title}</strong><small>{copy}</small><small style={{color:'#72dfb3',marginTop:'2px'}}>ตลาด: {scope} · ซอร์ส: {sourcePath} · หลักฐาน: {evidence}</small></span><span>↗</span></button>)}</div>
+    <div className="roadmap-list">{items.map(([status, title, copy, target, sourcePath, scope, evidence]) => <button key={title} onClick={() => onOpen(target)}><span className={status === 'พร้อมใช้' ? 'roadmap-state ready' : 'roadmap-state'}>{status}</span><span><strong>{title}</strong><small>{copy}</small><small style={{color:'#72dfb3',marginTop:'2px'}}>ตลาด: {scope} · ซอร์ส: {sourcePath} · หลักฐาน: {evidence}</small></span><span>↗</span></button>)}</div>
   </div>;
 }
 

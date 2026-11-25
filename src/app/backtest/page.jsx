@@ -1,0 +1,40 @@
+import { Suspense } from 'react';
+import MarketNavigation from '../../components/layout/market-navigation.jsx';
+import ProToolsNav from '../../components/layout/pro-tools-nav.jsx';
+import BacktestPerformanceHub from '../../components/signals/backtest-performance-hub.jsx';
+import styles from '../../components/signals/backtest-performance-hub.module.css';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export const metadata = {
+  title: 'Backtest กฎ 2R & บันทึกผลงานระบบ | Nugaom AI Pick',
+  description: 'ตรวจสอบผลทดสอบย้อนหลังกฎ 2R จากแท่งปิดรายวันจริง (EOD) หักต้นทุนซื้อขายจริง พร้อมบัญชีบันทึกสัญญาณเดินหน้า (Forward Ledger)',
+};
+
+export default async function BacktestPage({ searchParams }) {
+  const params = await searchParams;
+  const initialMarket = ['thai', 'dr', 'us'].includes(params?.market) ? params.market : 'thai';
+
+  return (
+    <main className={styles.pageWrap}>
+      <div className={styles.pageInner}>
+        <MarketNavigation current="backtest" />
+        <ProToolsNav current="backtest" />
+        <Suspense
+          fallback={
+            <div className={styles.stateBox}>
+              <strong>กำลังโหลดศูนย์ตรวจสอบ Backtest &amp; ผลงาน 2R…</strong>
+            </div>
+          }
+        >
+          <BacktestPerformanceHub
+            initialMarket={initialMarket}
+            sectionId="backtest-hub"
+            standalone
+          />
+        </Suspense>
+      </div>
+    </main>
+  );
+}

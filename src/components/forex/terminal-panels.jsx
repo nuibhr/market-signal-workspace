@@ -843,25 +843,14 @@ export function Alerts({ enabled = {}, onChange, viewer = null }) {
 
           <div className={styles.vipInviteHero}>
             <div>
-              <strong>เข้าห้องกลุ่มสัญญาณสด Telegram VIP (Forex &amp; Gold 15m)</strong>
+              <strong>ห้องกลุ่มสัญญาณสด Telegram VIP (Forex &amp; Gold)</strong>
               <p>
-                สมาชิกไม่ต้องตั้งค่าบอทเอง กดปุ่มด้านล่างเพื่อรับลิงก์เข้าห้อง VIP ส่วนกลางของระบบ หรือจัดการสิทธิ์ได้ที่หน้าบัญชีสมาชิก
+                สมาชิก PRO VIP สามารถรับลิงก์เข้าห้อง Telegram VIP ส่วนตัว (1 สิทธิ์) ได้ที่หน้าบัญชีสมาชิกหลังชำระเงินหรือยืนยันสิทธิ์
               </p>
             </div>
             <div className={styles.btnRow}>
-              <button
-                type="button"
-                className={styles.dispatchBtn}
-                onClick={handleClaimVipInvite}
-                disabled={inviteLoading}
-              >
-                <Send size={15} />
-                {inviteLoading
-                  ? "กำลังออกลิงก์เชิญ VIP…"
-                  : "🔗 รับลิงก์เข้าห้อง Telegram VIP (ใช้ได้ 1 ครั้ง / 1 คน)"}
-              </button>
-              <a href="/account" className={styles.guideToggle}>
-                ไปที่หน้าบัญชีสมาชิก / อัปเกรด Pro VIP ↗
+              <a href="/account" className={styles.dispatchBtn}>
+                ไปที่หน้าบัญชีสมาชิกเพื่อรับลิงก์ Telegram VIP ↗
               </a>
             </div>
           </div>

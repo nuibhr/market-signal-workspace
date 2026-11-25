@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import {ArrowUpRight,Check,RefreshCw,X,Sparkles} from 'lucide-react';
 import {openExternalUrl} from '../../membership/liff-client.mjs';
+import {readSavedReferralCode} from './referral-tracker.jsx';
 const ERRORS={DEMO_BILLING_TEST_ONLY:'Demo เปิดได้เฉพาะ Stripe Test mode กรุณาเข้าสู่ระบบ LINE เพื่อชำระเงินจริง',STRIPE_NOT_CONFIGURED:'กำลังเตรียมระบบชำระเงิน Stripe',INVALID_STRIPE_PRICE:'ราคาใน Stripe ยังไม่ตรงกับแพ็กเกจ กรุณาให้ผู้ดูแลตรวจสอบ',INVALID_BILLING_CONFIG:'การตั้งค่าแพ็กเกจยังไม่ครบ',SUBSCRIPTION_EXISTS:'บัญชีนี้มีสมาชิกหรือรายการชำระเงินอยู่แล้ว กรุณาเปิดจัดการสมาชิก',CHECKOUT_ALREADY_OPEN:'มีหน้าชำระเงินแพ็กเกจอื่นเปิดอยู่ กรุณาดำเนินการหรือรอรายการเดิมหมดอายุ',CHECKOUT_PENDING:'กำลังเตรียมหน้าชำระเงิน ลองอีกครั้งในสักครู่',LOGIN_REQUIRED:'กรุณาเข้าสู่ระบบ LINE ก่อนเลือกแพ็กเกจ',BILLING_CUSTOMER_REQUIRED:'ยังไม่มีบัญชีการชำระเงิน Stripe',RATE_LIMITED:'ส่งคำขอบ่อยเกินไป กรุณารอสักครู่'};
 const statusLabel={active:'ใช้งานอยู่',past_due:'ชำระเงินไม่สำเร็จ',canceled:'ยกเลิกแล้ว',incomplete:'รอยืนยันการชำระเงิน',unpaid:'ค้างชำระ',paused:'พักสมาชิก',incomplete_expired:'รายการหมดอายุ'};
 
@@ -61,7 +62,7 @@ const COMPARISON_ROWS = [
     vip: { type: 'yes', label: 'Full Option ครบ 5 ตลาด + ล็อกทุน' },
   },
   {
-    feature: 'Daytrade 15m · TFEX S50 & Options · Macro AI',
+    feature: 'Backtest กฎ 2R · TFEX S50 & Options · ข่าว & ปฏิทินเศรษฐกิจ',
     trial: { type: 'no', label: 'ล็อกตลาด TFEX / US / Forex' },
     basic: { type: 'no', label: 'ล็อกตลาด TFEX / US / Forex' },
     vip: { type: 'yes', label: 'ปลดล็อกครบทุกเครื่องมือ Pro Suite' },
@@ -95,7 +96,7 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
  // Recheck actual server entitlement after checkout; the return URL never grants membership.
  useEffect(()=>{if(returned!=='success'||rights?.billingSource==='stripe')return;const id=setInterval(()=>{if(document.visibilityState==='visible')onRefresh().catch(()=>{});},4000);const stop=setTimeout(()=>clearInterval(id),60000);return()=>{clearInterval(id);clearTimeout(stop);};},[returned,rights?.billingSource,onRefresh]);
 
- async function go(kind,planId){setBusy(planId||kind);setError('');try{const r=await fetch(`/api/billing/${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(kind==='checkout'?{planId,interval:billingCycle}:{planId})});const data=await r.json();if(!r.ok)throw Error(data.error);const url=new URL(data.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('STRIPE_UNAVAILABLE');openExternalUrl(url.href,{mode:'navigate'});}catch(e){setError(ERRORS[e.message]??'เชื่อมต่อ Stripe ไม่สำเร็จ กรุณาลองใหม่');setBusy('');}}
+ async function go(kind,planId){setBusy(planId||kind);setError('');try{const savedRef=kind==='checkout'?readSavedReferralCode():null;const r=await fetch(`/api/billing/${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(kind==='checkout'?{planId,interval:billingCycle,...(savedRef?{refCode:savedRef}:{})}:{planId})});const data=await r.json();if(!r.ok)throw Error(data.error);const url=new URL(data.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('STRIPE_UNAVAILABLE');openExternalUrl(url.href,{mode:'navigate'});}catch(e){setError(ERRORS[e.message]??'เชื่อมต่อ Stripe ไม่สำเร็จ กรุณาลองใหม่');setBusy('');}}
 
  const starterPlan=catalog?.plans?.find(p=>p.id==='starter')||{id:'starter',amount:15900,ready:true};
  const proPlan=catalog?.plans?.find(p=>p.id==='pro')||{id:'pro',amount:39900,ready:true};
@@ -192,7 +193,7 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
      <li><Check size={16} className="feat-icon-ok"/> <b>ค้นหาแนวรับ-แนวต้านด่วน ไม่จำกัดตัว + ครบทุกตลาด</b></li>
      <li><Check size={16} className="feat-icon-ok"/> <b>เสียงแจ้งเตือนน้องนักออม AI ภาษาไทยสดทันที</b> (Voice Alerts)</li>
      <li><Check size={16} className="feat-icon-ok"/> <b>DR Arbitrage Shield</b> คำนวณ Fair Value &amp; ส่วนต่างเต็มระบบ</li>
-     <li><Check size={16} className="feat-icon-ok"/> Daytrade Desk 15m, TFEX S50 Options &amp; โต๊ะคำนวณไม้ 2R ครบ 5 ตลาด</li>
+     <li><Check size={16} className="feat-icon-ok"/> <b>Backtest กฎ 2R, TFEX S50 Options</b> &amp; โต๊ะคำนวณไม้ 2R ครบ 5 ตลาด</li>
      <li><Check size={16} className="feat-icon-ok"/> <b>สิทธิ์โพสต์พูดคุยในห้องโค้ช &amp; VIP Community</b></li>
      <li><Check size={16} className="feat-icon-ok"/> โควตาถาม AI ลึกระดับ Pro 50 คำถาม/วัน (หรือรับฟรีเมื่อเปิดพอร์ต ค่าคอม ≥ ฿1,000/ด.)</li>
     </ul>

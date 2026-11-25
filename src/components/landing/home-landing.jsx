@@ -592,8 +592,8 @@ export default function HomeLanding() {
             <h4>สิทธิพิเศษ &amp; พาร์ตเนอร์</h4>
             <Link href="/open-account">เปิดพอร์ต 3 โบรกเกอร์ (Pi, Trinity, ASL)</Link>
             <Link href="/risk">Risk &amp; Position Calculator</Link>
-            <Link href="/calendar">ปฏิทินเศรษฐกิจ &amp; ข่าวมหภาค</Link>
-            <Link href="/developers">Structure API &amp; Playground</Link>
+            <Link href="/calendar">ปฏิทินเศรษฐกิจ &amp; ข่าวตลาดหุ้น</Link>
+            <Link href="/backtest">Backtest กฎ 2R &amp; ผลงานระบบ</Link>
           </div>
 
           <div className="ng-footer-col">

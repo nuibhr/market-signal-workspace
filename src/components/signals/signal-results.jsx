@@ -8,20 +8,17 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Activity, Bell, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Copy, ExternalLink, Layers, Sparkles, TrendingUp, X, Zap } from 'lucide-react';
 
 const MARKETS = [
-  ['all', 'ทุกตลาด'],
   ['thai', 'หุ้นไทย (SET/mai)'],
-  ['dr', 'DR80 เทคโนโลยี'],
+  ['dr', 'DR80 หุ้นโลก'],
   ['us', 'หุ้นสหรัฐฯ (US Equity)'],
   ['tfex', 'TFEX (S50)'],
   ['forex', 'Forex & Gold'],
 ];
 
 const STRATEGIES = [
-  { id: 'all', label: 'ทุกระบบสัญญาณ', icon: Layers, desc: 'แสดงสัญญาณและประวัติผลงานรวมจากทุกโมเดล' },
+  { id: 'all', label: 'ทุกระบบสัญญาณ', icon: Layers, desc: 'แสดงสัญญาณและประวัติผลงานรวมจากทุกโมเดลที่เปิดใช้งาน' },
   { id: 'swing', label: 'Swing Standard (4H/1D)', icon: TrendingUp, desc: 'รอบสวิง 2-5 วัน · โครงสร้างแนวโน้ม D1/4H · TP1 2R สุทธิ + Breakeven Runner' },
-  { id: 'orb', label: '15m ORB เปิดตลาด', icon: Zap, desc: 'Opening Range Breakout · กรอบ 30 นาทีแรก + ปิดเหนือ VWAP (หุ้นไทย & DR80)' },
   { id: 'eod', label: 'US EOD ปิดวัน', icon: CalendarDays, desc: 'สแกนแท่งปิดวันหลังตลาดสหรัฐฯ ปิด · คัด Breakout และ Volume สะสม 500 ตัว' },
-  { id: 'scalp', label: 'Daytrade 15m', icon: Activity, desc: 'แผน Daytrade 15m หุ้นไทย DR TFEX และ CFD ตามแหล่งข้อมูลที่เชื่อมต่อ' },
 ];
 
 const STATUSES=[['all','ทุกสถานะ'],['WAITING','รอเข้า'],['OPEN','เข้าแล้ว'],['RUNNER','ปิดบางส่วน'],['CLOSED','ปิดครบ'],['STOP','ปิดที่ Stop'],['EXPIRED','ไม่เข้า'],['REVIEW','พักตรวจ']];
@@ -88,7 +85,7 @@ export default function SignalResults({
   onSnapshot = null,
 }) {
   const [strategy, setStrategy] = useState('all');
-  const [selectedMarket, setMarket] = useState(fixedMarket ?? 'all');
+  const [selectedMarket, setMarket] = useState(fixedMarket ?? 'thai');
   const market=fixedMarket??selectedMarket;
   const [status, setStatus] = useState('all');
   const [scope, setScope] = useState(initialScope);
@@ -234,8 +231,24 @@ export default function SignalResults({
         </div>
       </div>
 
-      {error && <div className="results-message" role="status">อ่านประวัติสัญญาณไม่ได้ กรุณาลองโหลดใหม่</div>}
+      {error && (
+        <div className="results-message" role="status">
+          <strong>ยังไม่มีบันทึกไม้เดินหน้า (Forward Ledger) ที่ปิดครบในตลาดนี้</strong>
+          <p style={{ marginTop: '6px', opacity: 0.85 }}>
+            ระบบจะไม่สร้างผลย้อนหลังปลอมลงในบัญชี Forward · คุณสามารถสลับไปแท็บ <b>&quot;Backtest ย้อนหลัง 2R (EOD จริง)&quot;</b> เพื่อตรวจสอบตรรกะและรายการไม้ย้อนหลังจากแท่งปิดจริงทุกไม้ได้ทันที
+          </p>
+        </div>
+      )}
       {!data && !error && <div className="results-message" role="status">กำลังอ่านผลสัญญาณ…</div>}
+
+      {data?.status === 'unavailable' && !error && (
+        <div className="results-message" role="status">
+          <strong>ยังไม่มีไม้ปิดจริงใน Forward Ledger ของตลาดนี้</strong>
+          <p style={{ marginTop: '6px', opacity: 0.85 }}>
+            เมื่อระบบประกาศสัญญาณเดินหน้าและปิดไม้ครบตามกติกา ผลจริงจะถูกบันทึกไว้ที่นี่โดยอัตโนมัติ (ระหว่างนี้ตรวจสอบสถิติกฎ 2R ได้จากแท็บ Backtest ย้อนหลัง)
+          </p>
+        </div>
+      )}
 
       {data?.status === 'membership-required' && (
         <div className="results-message">

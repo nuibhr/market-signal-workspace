@@ -228,8 +228,8 @@ export async function applyStripeEvent(event,{stripe=stripeClient()}={}){
           currency:paidRecord.currency,
           invoiceNumber:paidRecord.invoiceNumber,
           invoiceId:paidRecord.invoiceId,
-          affiliateCode:affiliateResult?.referrerCode||memberRow?.referred_by_code||'',
-          commissionSatang:affiliateResult?.commissionSatang||0,
+          affiliateCode:affiliateResult?.referralCode||memberRow?.referred_by_code||'',
+          commissionSatang:Math.round(Number(affiliateResult?.commissionThb||0)*100),
           paidUntil,
         });
       }catch{}

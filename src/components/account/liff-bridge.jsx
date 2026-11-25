@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { isLineBrowser } from '../../membership/liff-client.mjs';
+import { readSavedReferralCode, saveReferralCode } from './referral-tracker.jsx';
 
 const LIFF_SDK_URL = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
 const ATTEMPT_KEY = 'nugaom_liff_auth_ts';
@@ -65,12 +66,15 @@ export default function LiffBridge() {
         const idToken = typeof liff.getIDToken === 'function' ? liff.getIDToken() : '';
         if (!idToken) return;
 
+        const urlRef = new URLSearchParams(window.location.search).get('ref')?.trim();
+        const refCode = (urlRef ? saveReferralCode(urlRef) : null) || readSavedReferralCode() || undefined;
+
         setSigningIn(true);
         try { window.sessionStorage.setItem(ATTEMPT_KEY, String(Date.now())); } catch {}
         const authRes = await fetch('/api/auth/line/liff', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ idToken }),
+          body: JSON.stringify({ idToken, ...(refCode ? { refCode } : {}) }),
         });
         if (!cancelled && authRes.ok) {
           window.location.reload();

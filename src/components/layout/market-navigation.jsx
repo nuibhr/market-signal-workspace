@@ -5,7 +5,7 @@ import {VISIBLE_MARKET_PAGES} from '../../markets/market-pages.mjs';
 const ICONS = {thai: CandlestickChart, dr: Globe2, tfex: Layers3, us: ChartNoAxesCombined, forex: ArrowLeftRight};
 
 export default function MarketNavigation({current}){
-  const isProSuite = ['risk', 'calendar', 'developers', 'pro-suite', 'daytrade'].includes(current);
+  const isProSuite = ['risk', 'calendar', 'pro-suite', 'daytrade', 'backtest'].includes(current);
   const featuredMarkets = VISIBLE_MARKET_PAGES.filter(m => m.featured);
   const otherMarkets = VISIBLE_MARKET_PAGES.filter(m => !m.featured);
 

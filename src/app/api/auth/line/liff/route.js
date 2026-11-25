@@ -88,9 +88,16 @@ export async function handleLiffPost(request, { fetcher = fetch, env = process.e
     });
 
     const refCookie = request.headers.get('cookie')?.match(new RegExp(`(?:^|;\\s*)${REFERRAL_COOKIE}=([^;]+)`))?.[1] || '';
+    let decodedCookieRef = '';
     if (refCookie) {
+      try { decodedCookieRef = decodeURIComponent(refCookie); } catch { decodedCookieRef = refCookie; }
+    }
+    const bodyRef = typeof body?.refCode === 'string' ? body.refCode.trim() : '';
+    const effectiveRef = decodedCookieRef || bodyRef;
+    let refAttribution = null;
+    if (effectiveRef) {
       try {
-        await attributeReferralToMember(member.id, decodeURIComponent(refCookie));
+        refAttribution = await attributeReferralToMember(member.id, effectiveRef);
       } catch {}
     }
 
@@ -107,6 +114,15 @@ export async function handleLiffPost(request, { fetcher = fetch, env = process.e
       { headers: privateHeaders }
     );
     response.cookies.delete(DEMO_COOKIE);
+    if (!decodedCookieRef && refAttribution?.code) {
+      response.cookies.set(REFERRAL_COOKIE, refAttribution.code, {
+        httpOnly: true,
+        secure: secureCookie(request),
+        sameSite: 'lax',
+        path: '/',
+        maxAge: 30 * 86400,
+      });
+    }
     response.cookies.set(SESSION_COOKIE, session.value, {
       httpOnly: true,
       secure: secureCookie(request),

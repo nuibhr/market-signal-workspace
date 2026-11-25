@@ -117,13 +117,13 @@ export const CORE_PRODUCTS = [
 
 export const PRO_ANALYSIS_TOOLS = [
   {
-    id: 'smc-structure',
-    title: 'Smart Money Structure',
+    id: 'backtest-2r',
+    title: 'Backtest กฎ 2R (EOD จริง)',
     dimension: '01',
-    desc: 'จับจุด BOS, CHoCH และ Order Block อัตโนมัติ',
+    desc: 'ทดสอบย้อนหลังบนแท่งปิดจริง หักต้นทุนซื้อขายครบทุกไม้',
     icon: Layers,
     accent: '#38bdf8',
-    link: '/developers',
+    link: '/backtest',
   },
   {
     id: 'causal-trend',
@@ -156,7 +156,7 @@ export const PRO_ANALYSIS_TOOLS = [
     id: 'mtf-confluence',
     title: 'Multi-Timeframe Sync',
     dimension: '05',
-    desc: 'เช็คความสอดคล้อง Day / 4H / 15m ในหน้าเดียว',
+    desc: 'เช็คความสอดคล้อง Day / 4H / 1H ในหน้าเดียว',
     icon: Clock,
     accent: '#bc9bff',
     link: '/dr',

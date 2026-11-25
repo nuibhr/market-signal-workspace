@@ -25,14 +25,13 @@ import { AmbientDepth, MarketScanner, MultiTimeframe, VolumePulse, NewsGuide, Ne
 import { WorkspaceSidebar, FinancialCheck, LearningPanel, RoadmapPanel, CalendarPanel, DividendCalendarPanel } from './workspace-hub.jsx';
 import {useAssistantSymbol} from '../assistant/assistant-provider.jsx';
 import AutoPickBoard from '../signals/auto-pick-board.jsx';
-import SignalResults from '../signals/signal-results.jsx';
+import BacktestPerformanceHub from '../signals/backtest-performance-hub.jsx';
 import DrStrategyRadar from '../dr/dr-strategy-radar.jsx';
 import Link from 'next/link';
 import ProToolsNav from '../layout/pro-tools-nav.jsx';
 import ThaiScreenerDashboard from '../thai/thai-screener-dashboard.jsx';
 import ThaiWorkspaceNav,{THAI_VIEWS,thaiViewForHash} from '../thai/thai-workspace-nav.jsx';
 import thaiWorkspaceStyles from '../thai/thai-workspace.module.css';
-import EquityPortfolioDesk from '../equity/equity-portfolio-desk.jsx';
 import TfexTerminal from '../tfex/tfex-terminal.jsx';
 import OwnerDataPreview from '../admin/owner-data-preview.jsx';
 import UsStage2Desk from '../us/us-stage2-desk.jsx';
@@ -239,7 +238,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
 
   function chooseThaiView(view,{history=true,scroll=true}={}){
     const target=THAI_VIEWS.find(item=>item.id===view)??THAI_VIEWS[0];
-    setThaiView(target.id);setActiveNav(target.id==='chart'?'chart':target.id==='results'?'results':target.id==='portfolio'?'portfolio':'overview');setPopup(null);
+    setThaiView(target.id);setActiveNav(target.id==='chart'?'chart':target.id==='results'?'results':'overview');setPopup(null);
     if(target.id==='results')setResultsRequest(v=>v+1);
     if(history&&window.location.hash!==target.hash)window.history.pushState(null,'',target.hash);
     if(!scroll)return;
@@ -257,7 +256,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     if (id === 'account' || id === 'membership') { window.location.href = '/account'; return; }
     if (id === 'risk' || id === 'financial') { window.location.href = '/risk'; return; }
     if (id === 'calendar-page' || id === 'calendar') { window.location.href = '/calendar'; return; }
-    if (id === 'developers') { window.location.href = '/developers'; return; }
+    if (id === 'backtest') { window.location.href = `/backtest?market=${['thai','dr','us'].includes(marketId)?marketId:'thai'}`; return; }
     if (id === 'portfolio' || id === 'open-account') {
       window.location.href = '/open-account';
       return;
@@ -563,7 +562,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           </section>}
 
           {ownerPreview&&<OwnerDataPreview market={marketId} onSelect={selectLedgerSymbol}/>}
-          {accountReady && !ownerPreview && ['us','tfex','forex'].includes(marketId) && Array.isArray(rights?.markets) && !rights.markets.includes(marketId) && (
+          {accountReady && !ownerPreview && !memberAccount?.admin && !memberAccount?.brokerStaff && ['us','tfex','forex'].includes(marketId) && Array.isArray(rights?.markets) && !rights.markets.includes(marketId) && (
             <section className="scanner-member-lock" style={{margin:'16px 0',padding:'22px',borderRadius:'16px',background:'rgba(15,23,42,0.88)',border:'1px solid rgba(56,189,248,0.32)'}}>
               <h3>🔒 ตลาด {marketId.toUpperCase()} เฉพาะสมาชิก PRO VIP (฿399/ด.) หรือสมาชิกพอร์ตพันธมิตร</h3>
               <p>สิทธิ์ปัจจุบัน ({rights?.planId==='starter'?'BASIC ฿159/ด.':rights?.tier==='trial'?'ทดลองใช้ฟรี 14 วัน':'Guest'}) ใช้งานได้เฉพาะตลาดหุ้นไทยและ DR80 เท่านั้น</p>
@@ -574,7 +573,6 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
             </section>
           )}
           {marketId==='thai'&&<div id="section-overview" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='stage2'}><ThaiScreenerDashboard apiUrl={ownerPreview?'/api/owner-preview?market=thai&view=thai':'/api/thai-screener'} ownerPreview={ownerPreview} compact visible={thaiView==='stage2'} signalAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.autoPickFeed):null} voiceAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.voiceAlerts):null} telegramVipAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.telegramVip):null} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={symbol=>selectLedgerSymbol(symbol,'thai')} onOpenStyleScanner={()=>navigateTo('scanner')} onResults={()=>navigateTo('results')} selectedSymbol={asset.symbol} favoritesRequest={favoritesOpenRequest}/></div>}
-          {marketId==='thai'&&<div id="section-portfolio" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='portfolio'}><EquityPortfolioDesk onSelectSymbol={selectAsset}/></div>}
           {['thai','dr'].includes(marketId) && (
             <div className={thaiWorkspaceStyles.panel} hidden={marketId==='thai'&&!['radar','results'].includes(thaiView)}>
             <DrStrategyRadar
@@ -596,12 +594,12 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
             />
             </div>
           )}
-          {marketId==='tfex' && !(accountReady && !ownerPreview && Array.isArray(rights?.markets) && !rights.markets.includes('tfex')) && (
+          {marketId==='tfex' && !(accountReady && !ownerPreview && !memberAccount?.admin && !memberAccount?.brokerStaff && Array.isArray(rights?.markets) && !rights.markets.includes('tfex')) && (
             <div id="section-overview">
               <TfexTerminal key={`tfex-${Boolean(rights?.authenticated)}`} selectedSymbol={asset.symbol} onSelect={selectAsset} />
             </div>
           )}
-          {marketId==='us' && !(accountReady && !ownerPreview && Array.isArray(rights?.markets) && !rights.markets.includes('us')) && (
+          {marketId==='us' && !(accountReady && !ownerPreview && !memberAccount?.admin && !memberAccount?.brokerStaff && Array.isArray(rights?.markets) && !rights.markets.includes('us')) && (
             <div id="section-overview">
               {usTab !== 'chart' && (
                 <UsStage2Desk
@@ -612,6 +610,8 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                   onToggleFavorite={toggleFavorite}
                   activeTab={usTab}
                   onTabChange={setUsTab}
+                  hasProAccess={ownerPreview || Boolean(memberAccount?.admin || memberAccount?.brokerStaff || rights?.markets?.includes('us'))}
+                  planLabel={rights?.planName || (memberAccount?.admin ? 'PRO VIP (ผู้ดูแลระบบ)' : null)}
                 />
               )}
             </div>
@@ -633,7 +633,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
 
           {marketId!=='thai'&&marketId!=='us'&&<div className="favorite-strip"><span>★ หุ้นโปรด</span>{favoriteAssets.length ? favoriteAssets.slice(0,8).map(item => <button key={item.instrumentId} onClick={() => selectAsset(item)}>{item.symbol}{item.sectionId==='US_ETFS'&&<small> ETF</small>}</button>) : <small>เก็บตัวที่สนใจ แล้วติดตามราคาและแนวโน้มต่อได้</small>}<button className="favorite-overview" onClick={()=>navigateTo('favorites')}>ดูหุ้นโปรด ({favoriteAssets.length})</button><button className="favorite-toggle" aria-label={`${favorites.includes(asset.symbol)?'เลิกติดตาม':'ติดตาม'} ${asset.symbol} จากกราฟ`} aria-pressed={favorites.includes(asset.symbol)} onClick={() => toggleFavorite(asset.symbol)}>{favorites.includes(asset.symbol) ? '★ บันทึกแล้ว' : '☆ เพิ่มหุ้นโปรด'}</button></div>}
 
-          {(marketId !== 'us' || usTab === 'chart') && !(marketId === 'thai' && thaiView === 'portfolio') && <>
+          {(marketId !== 'us' || usTab === 'chart') && <>
             {marketId === 'us' && usTab === 'chart' && (
               <div style={{
                 display: 'flex',
@@ -688,7 +688,9 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
               <div className="timeframe-bar">
                 <span className="timeframe-label">{hasTfexConnection ? 'TFEX OHLC' : 'TIMEFRAME'}</span>
                 <div className="timeframe-switch">
-                  {[['15m','15m'],['1h','1H'],['4h','4H'],['1d','1D']].map(([id,label]) => (
+                  {[['15m','15m'],['1h','1H'],['4h','4H'],['1d','1D']]
+                    .filter(([id]) => !(id === '15m' && ['thai', 'dr', 'tfex'].includes(asset.id)))
+                    .map(([id,label]) => (
                     <button key={id} className={timeframe === id ? 'selected' : ''} disabled={['us','forex'].includes(asset.id)&&id==='4h'} onClick={() => setTimeframe(id)}>
                       {label}
                     </button>
@@ -756,7 +758,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
             {marketId!=='thai'&&marketId!=='us'&&<LiveMarketWatch market={market} asset={asset} favorites={favorites} favoritesOpenRequest={favoritesOpenRequest} favoritesSynced={Boolean(memberAccount)} selectedQuote={hasRealQuote ? marketQuote : hasRealBars ? liveSeries.quote : null} series={hasRealBars ? liveSeries : null} analysis={analysis} timeframe={TIMEFRAME_LABELS[timeframe]} onSelect={selectAsset} onToggleFavorite={toggleFavorite} onRefreshQuote={() => setReloadNonce(value => value + 1)} onOpenScanner={() => setPopup('scanner')} onOpenSearch={() => { setSymbolQuery(''); setSymbolCategory(marketId); setPopup('search'); }} />}
           </section></>}
 
-          {['thai', 'dr', 'us'].includes(marketId) && !(marketId === 'thai' && thaiView === 'portfolio') && (
+          {['thai', 'dr', 'us'].includes(marketId) && (
             <div
               style={{
                 marginTop: '16px',
@@ -796,7 +798,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           )}
 
           {!['dr','thai','us'].includes(marketId)&&<div id="section-results" className="workspace-results-wrap" style={{marginTop:'24px'}}>
-            <SignalResults fixedMarket={marketId} onSelect={selectLedgerSymbol} loginHref={loginHref} sectionId="section-results" />
+            <BacktestPerformanceHub initialMarket="thai" onSelect={selectLedgerSymbol} loginHref={loginHref} sectionId="section-results" />
           </div>}
           <footer className="page-footer"><span>Nugaom AI Pick · MARKET SIGNAL WORKSPACE</span><span>Settrade · FMP / Yahoo EOD สำหรับหุ้นสหรัฐฯ · ผลสัญญาณอ้างอิงราคาแท่ง ไม่ใช่ fill</span></footer>
         </div>
@@ -809,7 +811,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
         <section ref={modalRef} tabIndex={-1} className={`modal-card ${popup === 'chart' ? 'chart-modal' : ''} ${popup === 'results' ? 'results-modal' : ''} ${FEATURE_ITEMS.some(([key]) => key === popup) ? 'feature-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="popup-title">
           <div className="modal-heading"><div><span className="eyebrow">{popup === 'search' ? 'NUGAOM AI PICK / SYMBOL UNIVERSE' : FEATURE_ITEMS.some(([key]) => key === popup) ? 'NUGAOM AI PICK / CONNECTED WORKSPACE' : 'NUGAOM AI PICK / WORKSPACE'}</span><h2 id="popup-title">{popup === 'search' ? 'ค้นหาสินทรัพย์' : popup === 'chart' ? `${asset.symbol} · กราฟ` : { membership: 'สิทธิสมาชิก', financial: 'Financial Check', learn: 'เริ่มต้นใช้งาน', roadmap: 'สถานะและแผนพัฒนา', calendar: 'ปฏิทินเศรษฐกิจ', dividends: 'ปันผลหุ้นไทย · XD', results: 'ประวัติ & ผลงานสัญญาณ' }[popup] ?? FEATURE_ITEMS.find(([key]) => key === popup)?.[2] ?? 'เครื่องมือกราฟ'}</h2></div><button className="modal-close" aria-label="ปิดหน้าต่าง" onClick={() => setPopup(null)}>×</button></div>
           {ANALYSIS_FEATURE_ITEMS.some(([key]) => key === popup) && <nav className="feature-modal-nav" aria-label="สลับเครื่องมือวิเคราะห์">{ANALYSIS_FEATURE_ITEMS.map(([key, , label]) => { const FeatureIcon = FEATURE_ICONS[key]; return <button key={key} className={popup === key ? 'selected' : ''} onClick={() => setPopup(key)}><span><FeatureIcon size={14} /></span>{label}</button>; })}</nav>}
-          {popup === 'results' && <SignalResults isModal sectionId="modal-results" onClose={() => setPopup(null)} onSelect={selectLedgerSymbol} loginHref={loginHref} />}
+          {popup === 'results' && <BacktestPerformanceHub initialMarket={['thai','dr','us'].includes(marketId)?marketId:'thai'} sectionId="modal-results" onSelect={selectLedgerSymbol} loginHref={loginHref} />}
           {popup === 'scanner' && (rights?.capabilities?.manualDailyScan ? <MarketScanner asset={asset} market={market} favorites={favorites} timeframe={timeframe} onSelect={selectAsset} /> : <div className="scanner-member-lock"><h3>Market Scanner สำหรับสมาชิก</h3><p>เข้าสู่ระบบ LINE เพื่อตรวจสิทธิ์สมาชิก</p><a href="/account">เปิดบัญชีของฉัน ↗</a></div>)}
           {popup === 'multi-tf' && <MultiTimeframe asset={asset} onSelectFrame={selectFrame} />}
           {popup === 'volume' && <VolumePulse asset={asset} bars={displayBars} timeframe={timeframe} onOpenScanner={() => setPopup('scanner')} />}

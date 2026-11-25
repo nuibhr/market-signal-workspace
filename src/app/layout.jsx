@@ -19,6 +19,7 @@ import './signal-desk.css';
 import './monitor.css';
 import './liquid-glass.css';
 import './magic-ui-theme.css';
+import { Suspense } from 'react';
 import AssistantProvider from '../components/assistant/assistant-provider.jsx';
 import MonitorProvider from '../components/monitor/monitor-provider.jsx';
 import SharedDataNotice from '../components/layout/shared-data-notice.jsx';
@@ -42,7 +43,7 @@ export default function RootLayout({ children }) {
           rel="stylesheet"
         />
       </head>
-      <body data-theme="dark"><MonitorProvider><AssistantProvider><LiffBridge/><ReferralTracker/><SharedDataNotice/>{children}</AssistantProvider></MonitorProvider></body>
+      <body data-theme="dark"><MonitorProvider><AssistantProvider><LiffBridge/><Suspense fallback={null}><ReferralTracker/></Suspense><SharedDataNotice/>{children}</AssistantProvider></MonitorProvider></body>
     </html>
   );
 }

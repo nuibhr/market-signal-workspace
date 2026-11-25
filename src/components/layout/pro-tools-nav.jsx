@@ -39,12 +39,12 @@ export const PRO_TOOLS_CONFIG = [
     color: '#38bdf8', // Cyan
   },
   {
-    id: 'daytrade',
-    href: '/daytrade?market=forex',
-    label: 'เดย์เทรด 15m Desk',
-    sublabel: 'จับจังหวะสั้น TFEX & สัญญา CFD',
+    id: 'backtest',
+    href: '/backtest',
+    label: 'Backtest & ผลงาน 2R',
+    sublabel: 'ทดสอบย้อนหลังแท่งปิด EOD จริง + บันทึกเดินหน้า',
     icon: TrendingUp,
-    badge: '15m Desk',
+    badge: '2R Audit',
     color: '#0284c7', // Sky Blue
   },
   {
