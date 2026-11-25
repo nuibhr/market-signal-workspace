@@ -23,6 +23,7 @@ import AssistantProvider from '../components/assistant/assistant-provider.jsx';
 import MonitorProvider from '../components/monitor/monitor-provider.jsx';
 import SharedDataNotice from '../components/layout/shared-data-notice.jsx';
 import ReferralTracker from '../components/account/referral-tracker.jsx';
+import LiffBridge from '../components/account/liff-bridge.jsx';
 
 export const metadata = {
   title: 'Nugaom AI Pick — Market Intelligence Workspace',
@@ -41,7 +42,7 @@ export default function RootLayout({ children }) {
           rel="stylesheet"
         />
       </head>
-      <body data-theme="dark"><MonitorProvider><AssistantProvider><ReferralTracker/><SharedDataNotice/>{children}</AssistantProvider></MonitorProvider></body>
+      <body data-theme="dark"><MonitorProvider><AssistantProvider><LiffBridge/><ReferralTracker/><SharedDataNotice/>{children}</AssistantProvider></MonitorProvider></body>
     </html>
   );
 }

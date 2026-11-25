@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { readApiJson } from '../../security/api-response.mjs';
+import { openExternalUrl } from '../../membership/liff-client.mjs';
 
 const DEFAULT_BTN_STYLE = {
   display: 'inline-flex',
@@ -33,7 +34,7 @@ export default function TelegramVipJoinButton({
       return;
     }
     if (inviteLink) {
-      window.open(inviteLink, '_blank', 'noopener,noreferrer');
+      openExternalUrl(inviteLink, { mode: 'popup' });
       return;
     }
     setLoading(true);
@@ -47,7 +48,7 @@ export default function TelegramVipJoinButton({
       const data = await readApiJson(response);
       if (response.ok && data?.ok && data.inviteLink) {
         setInviteLink(data.inviteLink);
-        const opened = window.open(data.inviteLink, '_blank', 'noopener,noreferrer');
+        const opened = openExternalUrl(data.inviteLink, { mode: 'popup' });
         if (!opened) {
           setNotice({ type: 'ready', text: 'สร้างลิงก์เข้ากลุ่ม VIP แล้ว กดปุ่มเปิดกลุ่มด้านล่างได้เลย' });
         }
