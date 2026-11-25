@@ -6,7 +6,7 @@ import {
   Star,
 } from "lucide-react";
 import Mt5PriceChart from "./mt5-price-chart.jsx";
-import CandlestickChart from "../candlestick-chart.jsx";
+import CandlestickChart from "../workspace/candlestick-chart.jsx";
 import { analyzeCandles } from "../../analysis/technical.mjs";
 import {
   demoBars,

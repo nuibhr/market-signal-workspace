@@ -1,10 +1,10 @@
 'use client';
 import Link from 'next/link';
-import MarketNavigation from '../market-navigation.jsx';
-import MemberAvatar from '../member-avatar.jsx';
+import MarketNavigation from '../layout/market-navigation.jsx';
+import MemberAvatar from '../account/member-avatar.jsx';
 import DaytradePanel from './daytrade-panel.jsx';
 import DrStrategyRadar from '../dr/dr-strategy-radar.jsx';
-import ProToolsNav from '../pro-tools-nav.jsx';
+import ProToolsNav from '../layout/pro-tools-nav.jsx';
 import {SoundControl} from '../monitor/monitor-provider.jsx';
 import styles from './daytrade.module.css';
 const markets=[['thai','หุ้นไทย'],['dr','DR'],['tfex','TFEX'],['forex','Forex / Metals']];

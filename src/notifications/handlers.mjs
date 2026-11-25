@@ -42,7 +42,7 @@ export function createTelegramHandlers({
     if (!leadId || typeof leadId !== 'string' || !leadId.startsWith('lead_')) return false;
     try {
       const { storage } = await import('../storage/database.mjs');
-      const lead = await storage.get('SELECT id FROM partner_account_leads WHERE id = ?', leadId);
+      const lead = await storage.first('SELECT id FROM partner_account_leads WHERE id = ?', leadId);
       return Boolean(lead);
     } catch {
       return false;

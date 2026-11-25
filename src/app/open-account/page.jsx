@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import MarketNavigation from '../../components/market-navigation.jsx';
+import MarketNavigation from '../../components/layout/market-navigation.jsx';
 import { SoundControl } from '../../components/monitor/monitor-provider.jsx';
 import EquityPortfolioDesk from '../../components/equity/equity-portfolio-desk.jsx';
 import styles from './open-account.module.css';

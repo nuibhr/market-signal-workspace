@@ -1,364 +1,12 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useDeskResource } from '../use-desk-resource.jsx';
-const money=(value,digits=2)=>Number.isFinite(value)?value.toFixed(digits):'—';
+import { useDeskResource } from '../workspace/use-desk-resource.jsx';
+const money = (value, digits = 2) => Number.isFinite(value) ? value.toFixed(digits) : '—';
 import styles from './us-stage2-desk.module.css';
 import { RotateCw } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { US_STOCKS, US_ETFS } from '../../markets/catalog.mjs';
-
-// ─── HIGH CONVICTION STAGE 2 STOCKS MASTER DATA ───
-export const US_STAGE2_FOCUS_PICKS = [
-  {
-    symbol: 'NVDA',
-    name: 'NVIDIA Corporation',
-    sector: 'Semiconductors & AI',
-    exchange: 'NASDAQ',
-    price: 138.50,
-    changePercent: 2.45,
-    isUp: true,
-    topPick: true,
-    stage: 'Stage 2 ขาขึ้นสมบูรณ์แบบ',
-    pattern: 'VCP Base 1 Breakout',
-    rsRating: 98,
-    rvol: 1.82,
-    proximityHigh: 2.8,
-    entry: 138.50,
-    stopLoss: 128.00,
-    riskPercent: 7.58,
-    tp1: 159.50,
-    tp1Reward: 21.00,
-    tp2: 172.00,
-    trailingGuide: 'ขยับ Stop Loss บังทุนเมื่อแตะ $149 และรันเทรนด์ตามระบบ AI Trailing',
-    catalyst: 'Blackwell GPU High Volume Ramp & Mega Data Center Demand',
-  },
-  {
-    symbol: 'PLTR',
-    name: 'Palantir Technologies Inc.',
-    sector: 'AI Enterprise Software',
-    exchange: 'NYSE',
-    price: 44.20,
-    changePercent: 4.82,
-    isUp: true,
-    topPick: true,
-    stage: 'Stage 2 ขาขึ้นสมบูรณ์แบบ',
-    pattern: 'Cup & Handle Breakout',
-    rsRating: 96,
-    rvol: 2.15,
-    proximityHigh: 1.5,
-    entry: 44.20,
-    stopLoss: 40.80,
-    riskPercent: 7.69,
-    tp1: 51.00,
-    tp1Reward: 6.80,
-    tp2: 55.50,
-    trailingGuide: 'ล็อกกำไร 50% ที่ $51.00 แล้วปล่อยส่วนที่เหลือรันตามโมเมนตัมหลัก',
-    catalyst: 'AIP Commercial Growth 50%+ YoY & S&P 500 Inclusion Flow',
-  },
-  {
-    symbol: 'AAPL',
-    name: 'Apple Inc.',
-    sector: 'Consumer Electronics & AI',
-    exchange: 'NASDAQ',
-    price: 235.00,
-    changePercent: 1.25,
-    isUp: true,
-    topPick: true,
-    stage: 'Stage 2 ขาขึ้นสมบูรณ์แบบ',
-    pattern: 'Flat Base Pivot Reclaim',
-    rsRating: 89,
-    rvol: 1.25,
-    proximityHigh: 2.1,
-    entry: 235.00,
-    stopLoss: 219.00,
-    riskPercent: 6.81,
-    tp1: 267.00,
-    tp1Reward: 32.00,
-    tp2: 282.00,
-    trailingGuide: 'ตั้ง Stop Loss ใต้ Pivot $219 หลุดให้คัต ถือตามรอบอัปเกรดเครื่อง',
-    catalyst: 'Apple Intelligence Rollout & iPhone 16 Replacement Supercycle',
-  },
-  {
-    symbol: 'MSFT',
-    name: 'Microsoft Corporation',
-    sector: 'Cloud & AI Infrastructure',
-    exchange: 'NASDAQ',
-    price: 428.00,
-    changePercent: 0.95,
-    isUp: true,
-    topPick: false,
-    stage: 'Stage 2 พักตัวบนแนวรับหลัก',
-    pattern: 'Support Bounce Pullback',
-    rsRating: 88,
-    rvol: 1.18,
-    proximityHigh: 5.4,
-    entry: 428.00,
-    stopLoss: 400.00,
-    riskPercent: 6.54,
-    tp1: 484.00,
-    tp1Reward: 56.00,
-    tp2: 510.00,
-    trailingGuide: 'ทะลุ $450 ขยับ Stop ขึ้นมาที่ $428 ทันที',
-    catalyst: 'Azure AI Cloud Monetization & Enterprise Copilot Subscriptions',
-  },
-  {
-    symbol: 'META',
-    name: 'Meta Platforms, Inc.',
-    sector: 'Social Media & Generative AI',
-    exchange: 'NASDAQ',
-    price: 590.00,
-    changePercent: 2.10,
-    isUp: true,
-    topPick: false,
-    stage: 'Stage 2 ขาขึ้นสมบูรณ์แบบ',
-    pattern: 'Ascending Channel Breakout',
-    rsRating: 95,
-    rvol: 1.45,
-    proximityHigh: 1.8,
-    entry: 590.00,
-    stopLoss: 550.00,
-    riskPercent: 6.78,
-    tp1: 670.00,
-    tp1Reward: 80.00,
-    tp2: 715.00,
-    trailingGuide: 'เกาะเทรนด์ขาขึ้นอย่างเคร่งครัด แบ่งขาย 30% เมื่อแตะ TP1',
-    catalyst: 'AI Ad Recommendation Engine & Llama Open Source Ecosystem',
-  },
-  {
-    symbol: 'AMZN',
-    name: 'Amazon.com, Inc.',
-    sector: 'E-Commerce & Cloud Infrastructure',
-    exchange: 'NASDAQ',
-    price: 188.00,
-    changePercent: 1.55,
-    isUp: true,
-    topPick: false,
-    stage: 'Stage 2 ทะลุแนวสะสม',
-    pattern: 'Base 1 Pivot Breakout',
-    rsRating: 87,
-    rvol: 1.30,
-    proximityHigh: 6.2,
-    entry: 188.00,
-    stopLoss: 175.00,
-    riskPercent: 6.91,
-    tp1: 214.00,
-    tp1Reward: 26.00,
-    tp2: 228.00,
-    trailingGuide: 'รันเทรนด์ตามโครงสร้างหลัก ไม่หลุด $175 ถือต่อสบายใจ',
-    catalyst: 'AWS Re-acceleration & North America Retail Margin Expansion',
-  },
-  {
-    symbol: 'AVGO',
-    name: 'Broadcom Inc.',
-    sector: 'Custom Silicon & Networking',
-    exchange: 'NASDAQ',
-    price: 178.00,
-    changePercent: 3.20,
-    isUp: true,
-    topPick: false,
-    stage: 'Stage 2 ขาขึ้นสมบูรณ์แบบ',
-    pattern: 'High Tight Flag Breakout',
-    rsRating: 94,
-    rvol: 1.65,
-    proximityHigh: 3.1,
-    entry: 178.00,
-    stopLoss: 165.00,
-    riskPercent: 7.30,
-    tp1: 204.00,
-    tp1Reward: 26.00,
-    tp2: 218.00,
-    trailingGuide: 'เมื่อบวกเกิน 10% ให้ตั้ง Trailing Stop ที่จุดต่ำสุดของ 3 วันก่อนหน้า',
-    catalyst: 'Custom ASIC AI Chips for Hyperscalers (Google, Meta, OpenAI)',
-  },
-  {
-    symbol: 'TSLA',
-    name: 'Tesla, Inc.',
-    sector: 'EV, Autonomous Driving & Energy',
-    exchange: 'NASDAQ',
-    price: 225.00,
-    changePercent: 3.85,
-    isUp: true,
-    topPick: false,
-    stage: 'Stage 2 ทรงตัวทดสอบแนวต้าน',
-    pattern: 'Double Bottom Base 2',
-    rsRating: 85,
-    rvol: 1.95,
-    proximityHigh: 14.5,
-    entry: 225.00,
-    stopLoss: 208.00,
-    riskPercent: 7.56,
-    tp1: 259.00,
-    tp1Reward: 34.00,
-    tp2: 278.00,
-    trailingGuide: 'สเปรดราคากว้าง ให้ใช้ Position Sizing คุมความเสี่ยงไม่เกิน 1% พอร์ต',
-    catalyst: 'FSD V13 Unsupervised Rollout & Megapack Energy Storage Growth',
-  },
-  {
-    symbol: 'GOOGL',
-    name: 'Alphabet Inc.',
-    sector: 'Search, Advertising & Cloud',
-    exchange: 'NASDAQ',
-    price: 165.00,
-    changePercent: 0.85,
-    isUp: true,
-    topPick: false,
-    stage: 'Stage 2 พักตัวยก Low',
-    pattern: 'Base Pullback & Reclaim',
-    rsRating: 84,
-    rvol: 1.10,
-    proximityHigh: 12.0,
-    entry: 165.00,
-    stopLoss: 153.00,
-    riskPercent: 7.27,
-    tp1: 189.00,
-    tp1Reward: 24.00,
-    tp2: 199.00,
-    trailingGuide: 'แนวรับสำคัญ $153 หากยืนได้ ค่อยๆ สะสมไม้เพิ่ม',
-    catalyst: 'Gemini Cloud Integration & YouTube Subscription Revenue Surge',
-  },
-  {
-    symbol: 'LLY',
-    name: 'Eli Lilly and Company',
-    sector: 'Pharmaceuticals & Weight Loss',
-    exchange: 'NYSE',
-    price: 915.00,
-    changePercent: 1.15,
-    isUp: true,
-    topPick: false,
-    stage: 'Stage 2 ขาขึ้นสมบูรณ์แบบ',
-    pattern: 'Stage 2 Flat Base Consolidation',
-    rsRating: 92,
-    rvol: 1.22,
-    proximityHigh: 4.8,
-    entry: 915.00,
-    stopLoss: 855.00,
-    riskPercent: 6.56,
-    tp1: 1035.00,
-    tp1Reward: 120.00,
-    tp2: 1090.00,
-    trailingGuide: 'หุ้นโมเมนตัมสายสุขภาพตัวจริง วิ่งตามรอบรายได้ยาลดน้ำหนัก Mounjaro',
-    catalyst: 'GLP-1 Mounjaro/Zepbound Production Expansion & Strong Pipeline',
-  },
-];
-
-// ─── THEMATIC ETF ROTATION MASTER DATA ───
-export const THEMATIC_ETF_DATA = [
-  // Leading
-  {
-    symbol: 'SMH',
-    name: 'VanEck Semiconductor ETF',
-    theme: 'AI Hardware / GPU & ชิปเซมิคอนดักเตอร์',
-    quadrant: 'leading',
-    rsRating: 95,
-    flowNetUSD: '+840M',
-    flowPositive: true,
-    periodReturn: '+18.4%',
-    topHoldings: 'NVDA (24%), TSM (13%), AVGO (8%), ASML (5%)',
-  },
-  {
-    symbol: 'QQQ',
-    name: 'Invesco QQQ Trust',
-    theme: 'Nasdaq-100 เมกะแคปและเศรษฐกิจดิจิทัล',
-    quadrant: 'leading',
-    rsRating: 89,
-    flowNetUSD: '+1,250M',
-    flowPositive: true,
-    periodReturn: '+12.6%',
-    topHoldings: 'AAPL (9%), MSFT (8%), NVDA (8%), AMZN (5%)',
-  },
-  {
-    symbol: 'CIBR',
-    name: 'First Trust Cybersecurity ETF',
-    theme: 'ความปลอดภัยทางไซเบอร์ & Cloud Protection',
-    quadrant: 'leading',
-    rsRating: 86,
-    flowNetUSD: '+320M',
-    flowPositive: true,
-    periodReturn: '+14.2%',
-    topHoldings: 'PANW (7%), CRWD (7%), FTNT (5%), NET (4%)',
-  },
-  // Improving
-  {
-    symbol: 'XLE',
-    name: 'Energy Select SPDR Fund',
-    theme: 'พลังงาน & โครงสร้างพื้นฐานจ่ายไฟ AI Data Center',
-    quadrant: 'improving',
-    rsRating: 77,
-    flowNetUSD: '+450M',
-    flowPositive: true,
-    periodReturn: '+8.5%',
-    topHoldings: 'XOM (23%), CVX (19%), COP (9%), EOG (5%)',
-  },
-  {
-    symbol: 'IWM',
-    name: 'iShares Russell 2000 ETF',
-    theme: 'หุ้นขนาดเล็กสหรัฐฯ (Small-Cap Rotation)',
-    quadrant: 'improving',
-    rsRating: 74,
-    flowNetUSD: '+610M',
-    flowPositive: true,
-    periodReturn: '+9.8%',
-    topHoldings: 'กระจายตัวกว่า 2,000 หุ้น อานิสงส์ดอกเบี้ยขาลง',
-  },
-  {
-    symbol: 'WCLD',
-    name: 'WisdomTree Cloud Computing ETF',
-    theme: 'ซอฟต์แวร์ระบบคลาวด์องค์กร (Enterprise SaaS)',
-    quadrant: 'improving',
-    rsRating: 80,
-    flowNetUSD: '+180M',
-    flowPositive: true,
-    periodReturn: '+11.2%',
-    topHoldings: 'MDB, CRWD, SNOW, DDOG, ZS',
-  },
-  // Weakening
-  {
-    symbol: 'SPY',
-    name: 'SPDR S&P 500 ETF Trust',
-    theme: 'ดัชนีแกนหลักตลาดหุ้นสหรัฐฯ (S&P 500 Core)',
-    quadrant: 'weakening',
-    rsRating: 82,
-    flowNetUSD: '+2,100M',
-    flowPositive: true,
-    periodReturn: '+5.4%',
-    topHoldings: '500 หุ้นขนาดใหญ่ของสหรัฐฯ',
-  },
-  {
-    symbol: 'XLV',
-    name: 'Health Care Select SPDR Fund',
-    theme: 'สุขภาพและการแพทย์ (Defensive Healthcare)',
-    quadrant: 'weakening',
-    rsRating: 68,
-    flowNetUSD: '-120M',
-    flowPositive: false,
-    periodReturn: '+2.1%',
-    topHoldings: 'LLY (13%), UNH (9%), JNJ (7%), ABBV (6%)',
-  },
-  {
-    symbol: 'XLF',
-    name: 'Financial Select SPDR Fund',
-    theme: 'สถาบันการเงินและธนาคารพาณิชย์',
-    quadrant: 'weakening',
-    rsRating: 72,
-    flowNetUSD: '-90M',
-    flowPositive: false,
-    periodReturn: '+4.0%',
-    topHoldings: 'BRK.B (13%), JPM (10%), V (8%), MA (7%)',
-  },
-  // Lagging
-  {
-    symbol: 'ICLN',
-    name: 'iShares Global Clean Energy ETF',
-    theme: 'พลังงานสะอาด แสงอาทิตย์ และกังหันลม (Stage 4 Lag)',
-    quadrant: 'lagging',
-    rsRating: 42,
-    flowNetUSD: '-280M',
-    flowPositive: false,
-    periodReturn: '-7.2%',
-    topHoldings: 'FSLR, ENPH, VWS, SEDG (แรงกดดันดอกเบี้ยสูง)',
-  },
-];
 
 // ─── THAI BROKERS FOR US EQUITIES ───
 export const THAI_US_BROKERS = [
@@ -369,117 +17,7 @@ export const THAI_US_BROKERS = [
   { id: 'ibkr', name: 'Interactive Brokers (IBKR)', feature: 'สภาพคล่องวอลล์สตรีทสูงสุด · เศษหุ้น & Options ครบวงจร' },
 ];
 
-// ─── AI STAGE HEALTH DIAGNOSTICS MASTER DATA ───
-export const US_AI_STAGE_DIAGNOSTICS = {
-  NVDA: {
-    symbol: 'NVDA',
-    name: 'NVIDIA Corporation',
-    stage: 2,
-    stageLabel: 'Stage 2 ซูเปอร์เทรนด์ขาขึ้น (Nugaom AI Momentum Model)',
-    healthScore: 98,
-    status: 'bullish',
-    rsRating: 98,
-    trendSummary: 'โครงสร้างแนวโน้มขาขึ้นทรงพลัง สถาบันสะสมสม่ำเสมอ แข็งแกร่งกว่าตลาด 98% (AI Proprietary Score)',
-    actionPlan: '✅ ซื้อตามรอบ Breakout Pivot $138.50 วาง Stop Loss $128.00 (เสี่ยง 7.5%) ล็อกเป้า 2R ที่ $159.50',
-    caution: 'ไม่มีสัญญาณอันตราย เกาะแนวโน้มหลักรันเทรนด์',
-  },
-  PLTR: {
-    symbol: 'PLTR',
-    name: 'Palantir Technologies Inc.',
-    stage: 2,
-    stageLabel: 'Stage 2 ขาขึ้นสมบูรณ์แบบ (Cup & Handle Breakout)',
-    healthScore: 96,
-    status: 'bullish',
-    rsRating: 96,
-    trendSummary: 'โมเมนตัม AIP หนุนกำไรโตระเบิด สถาบันเข้าซื้อต่อเนื่องหลังเข้า S&P 500 ทำ New High แข็งแกร่ง',
-    actionPlan: '✅ ถือรันเทรนด์ หรือแบ่งล็อกกำไร 50% ที่เป้า 2R ($51.00) ส่วนที่เหลือรันตามระบบ วางจุดตัดขาดทุนที่ $40.80',
-    caution: 'RSI เริ่มตึงตัว ให้ขยับ Stop Loss บังทุนเมื่อทะลุ $48',
-  },
-  AAPL: {
-    symbol: 'AAPL',
-    name: 'Apple Inc.',
-    stage: 2,
-    stageLabel: 'Stage 2 สะสมพลังบนฐานราคา (Flat Base Reclaim)',
-    healthScore: 89,
-    status: 'bullish',
-    rsRating: 89,
-    trendSummary: 'ยืนเหนือแนวรับโครงสร้างหลัก รอรับแรงหนุนจากรอบเปลี่ยนเครื่อง iPhone 16 และ Apple Intelligence',
-    actionPlan: '✅ ทยอยสะสมเมื่อราคาย่อทดสอบแนวรับ หรือเบรก $235 วาง Stop ใต้ฐาน $219 เป้าหมายแรก $267 (+2R)',
-    caution: 'หลุดต่ำกว่า $219 ให้ตัดขาดทุนทันที',
-  },
-  TSLA: {
-    symbol: 'TSLA',
-    name: 'Tesla, Inc.',
-    stage: 1,
-    stageLabel: 'Stage 1 สร้างฐานสะสมกำลัง (Testing $260 Resistance)',
-    healthScore: 78,
-    status: 'neutral',
-    rsRating: 85,
-    trendSummary: 'ฟื้นตัวขึ้นจากจุดต่ำสุด พยายามฝ่าแนวต้าน $260 สเปรดราคากว้างและอ่อนไหวต่อข่าว FSD / Robotaxi',
-    actionPlan: '🟡 รอสัญญาณแท่งเทียนปิดเหนือ $260 พร้อม Volume เพิ่ม 1.5 เท่า หรือใช้ Dime! ซื้อเศษหุ้นไม้เล็กคุมความเสี่ยง 1%',
-    caution: 'ยังไม่หลุดกรอบสะสมชัดเจน อย่าเพิ่ง All-in ก้อนใหญ่',
-  },
-  INTC: {
-    symbol: 'INTC',
-    name: 'Intel Corporation',
-    stage: 4,
-    stageLabel: 'Stage 4 ขาลงรุนแรง (Severe Downtrend / Value Trap)',
-    healthScore: 28,
-    status: 'bearish',
-    rsRating: 28,
-    trendSummary: '❌ ราคาอยู่ในโครงสร้างขาลงอันตรายต่อเนื่อง ทำ New Low สม่ำเสมอ เสียส่วนแบ่งตลาดให้ชิป AI ขาดทุนหนัก',
-    actionPlan: '⛔ คำเตือน: ห้ามช้อนซื้อเด็ดขาด! แม้ราคาจะดู "ถูก" ลงกว่า 50% นี่คือกับดักมูลค่า (Value Trap) กฎเหล็ก: ห้ามซื้อหุ้นในโครงสร้างขาลงอันตราย',
-    caution: 'อย่ารับมีดที่กำลังร่วง เสี่ยงเงินจมติดดอยข้ามปี',
-  },
-  NKE: {
-    symbol: 'NKE',
-    name: 'NIKE, Inc.',
-    stage: 4,
-    stageLabel: 'Stage 4 ขาลงเรื้อรัง (Downtrend / Loss of Market Share)',
-    healthScore: 32,
-    status: 'bearish',
-    rsRating: 32,
-    trendSummary: '❌ ยอดขายทั่วโลกหดตัว คู่แข่งใหม่แย่งส่วนแบ่งรองเท้าวิ่ง โครงสร้างราคาเรียงตัวกดลงทุกมิติ',
-    actionPlan: '⛔ คำเตือน: หลีกเลี่ยงการเข้าซื้อ ต้องรอให้กราฟสร้างฐาน Stage 1 นานอย่างน้อย 6-12 เดือนก่อนจึงจะพิจารณาใหม่',
-    caution: 'การเด้งสั้นในขาลงคือโอกาสหนีตาย ไม่ใช่โอกาสซื้อ',
-  },
-  BA: {
-    symbol: 'BA',
-    name: 'The Boeing Company',
-    stage: 4,
-    stageLabel: 'Stage 4 กราฟเสียทรงเรื้อรัง (Structural Downtrend)',
-    healthScore: 35,
-    status: 'bearish',
-    rsRating: 35,
-    trendSummary: '❌ ปัญหาความปลอดภัยสายการผลิตและการประท้วงหยุดงาน หนี้สินระดับสูงกดดันกระแสเงินสด',
-    actionPlan: '⛔ คำเตือน: กราฟหลุดทุกแนวรับสำคัญ ไม่ผ่านเกณฑ์โมเดลคัดกรองสัญญาณใดๆ ทั้งสิ้น',
-    caution: 'ความเสี่ยงเพิ่มทุนกดดันราคาหุ้นต่อเนื่อง',
-  },
-  BABA: {
-    symbol: 'BABA',
-    name: 'Alibaba Group Holding Limited',
-    stage: 4,
-    stageLabel: 'Stage 4 Rebound หลอก (Dead Cat Bounce in Long Downtrend)',
-    healthScore: 44,
-    status: 'bearish',
-    rsRating: 44,
-    trendSummary: '⚠️ เด้งสั้นตามมาตรการกระตุ้นเศรษฐกิจจีน แต่ภาพใหญ่ยังติดแนวต้านสำคัญและแรงขายสถาบันยังคงมีอยู่',
-    actionPlan: '⚠️ เหมาะเฉพาะสายเก็งกำไรระยะสั้นเท่านั้น สายรันเทรนด์ควรมองข้ามไปหาผู้นำ Stage 2 ในตลาดสหรัฐฯ ตัวจริง',
-    caution: 'ความเสี่ยงภูมิรัฐศาสตร์และนโยบายจีนยังไม่นิ่ง',
-  },
-  SMCI: {
-    symbol: 'SMCI',
-    name: 'Super Micro Computer, Inc.',
-    stage: 4,
-    stageLabel: 'Stage 3 กระจายของสู่ Stage 4 ขาลง (Distribution Collapse)',
-    healthScore: 38,
-    status: 'bearish',
-    rsRating: 48,
-    trendSummary: '❌ ร่วงลงมาจากจุดสูงสุดกว่า 60% เผชิญข้อกล่าวหาด้านการตรวจสอบบัญชี สถาบันเทขายทิ้ง Volume มหาศาล',
-    actionPlan: '⛔ คำเตือน: กราฟหลุดทุกเส้นค่าเฉลี่ย ความเสี่ยงปรับโครงสร้างสูง ห้ามรับมีดเด็ดขาด',
-    caution: 'ความผันผวนสูงเกินกว่าจะควบคุมความเสี่ยงตามหลัก 2R ได้',
-  },
-};
+const US_DIAG_SYMBOLS = ['NVDA', 'PLTR', 'AAPL', 'MSFT', 'META', 'AMZN', 'AVGO', 'TSLA'];
 
 export default function UsStage2Desk({
   selectedSymbol,
@@ -501,18 +39,34 @@ export default function UsStage2Desk({
 
   // ── AI Stage Health Diagnostic State ──
   const [selectedDiagTicker, setSelectedDiagTicker] = useState('NVDA');
-  const [feedPage,setFeedPage]=useState(1);
-  const feedView=['focus','rotation','screener'].includes(activeTab)?activeTab:'focus';
-  const feed=useDeskResource('/api/us/desk?'+new URLSearchParams({view:feedView,q:searchQuery,page:String(feedPage)}));
-  const diagnostic=useDeskResource('/api/us/desk?'+new URLSearchParams({view:'diagnostic',symbol:selectedDiagTicker}),{enabled:activeTab==='focus'});
-  const fxFeed=useDeskResource('/api/forex/studio/plans?candles=1&symbol=USD/THB&timeframe=1h',{interval:300000});
-  const US_STAGE2_FOCUS_PICKS=(feed.data?.rows||[]).filter(row=>Number.isFinite(row.price)).map(row=>({...row,stage:row.stageLabel,rvol:row.rvol??'—',rsRating:row.rsRating??'—'}));
-  const THEMATIC_ETF_DATA=(feed.data?.rows||[]).filter(row=>Number.isFinite(row.price));
-  const emptyDiag=symbol=>({symbol,name:symbol,stage:null,healthScore:'—',stageLabel:'รอข้อมูล',trendSummary:'กำลังอ่านข้อมูลจากผู้ให้บริการ',actionPlan:'รอแท่งราคาครบก่อนประเมิน',caution:'ยังไม่มีผลประเมิน',rsRating:'—'});
-  const diagSourceRows=(feed.data?.rows?.length?feed.data.rows:(diagnostic.data?.rows||[]));
-  const US_AI_STAGE_DIAGNOSTICS=Object.fromEntries(['NVDA','PLTR','AAPL','MSFT','META','AMZN','AVGO','TSLA'].map(s=>[s,diagSourceRows.find(r=>r.symbol===s)||diagnostic.data?.rows?.find(r=>r.symbol===s)||emptyDiag(s)]));
-  const sizingLoaded=useRef(null);
-  useEffect(()=>setFeedPage(1),[searchQuery]);
+  const [diagLiveRows, setDiagLiveRows] = useState([]);
+  const [feedPage, setFeedPage] = useState(1);
+  const feedView = ['focus', 'rotation', 'screener'].includes(activeTab) ? activeTab : 'focus';
+  const feed = useDeskResource('/api/us/desk?' + new URLSearchParams({ view: feedView, q: searchQuery, page: String(feedPage) }));
+  const diagnostic = useDeskResource('/api/us/desk?' + new URLSearchParams({ view: 'diagnostic', symbol: selectedDiagTicker }), { enabled: activeTab === 'focus' });
+  const fxFeed = useDeskResource('/api/dr-strategy/feed', { interval: 300000 });
+  const liveFxPrice = Number(fxFeed.data?.liveUsdThb || fxFeed.data?.price || 0);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/stock-doctor?symbols=${US_DIAG_SYMBOLS.join(',')}&market=us`, { cache: 'no-store' })
+      .then(r => r.json())
+      .then(j => {
+        if (!cancelled && Array.isArray(j?.rows) && j.rows.length > 0) {
+          setDiagLiveRows(j.rows);
+        }
+      })
+      .catch(() => { });
+    return () => { cancelled = true; };
+  }, []);
+
+  const US_STAGE2_FOCUS_PICKS = (feed.data?.rows?.length ? feed.data.rows : diagLiveRows).filter(row => Number.isFinite(row.price)).map(row => ({ ...row, stage: row.stageLabel, rvol: row.rvol ?? '—', rsRating: row.rsRating ?? '—' }));
+  const THEMATIC_ETF_DATA = (feed.data?.rows || []).filter(row => Number.isFinite(row.price));
+  const emptyDiag = symbol => ({ symbol, name: symbol, stage: null, healthScore: '—', stageLabel: 'รอข้อมูล', trendSummary: 'กำลังอ่านข้อมูลจากผู้ให้บริการ', actionPlan: 'รอแท่งราคาครบก่อนประเมิน', caution: 'ยังไม่มีผลประเมิน', rsRating: '—' });
+  const diagSourceRows = [...(diagnostic.data?.rows || []), ...(feed.data?.rows || []), ...diagLiveRows];
+  const US_AI_STAGE_DIAGNOSTICS = Object.fromEntries(US_DIAG_SYMBOLS.map(s => [s, diagSourceRows.find(r => r.symbol === s) || emptyDiag(s)]));
+  const sizingLoaded = useRef(null);
+  useEffect(() => setFeedPage(1), [searchQuery]);
 
 
   // ── Market Hours Clock Logic (Pre, Regular, Post) ──
@@ -633,15 +187,15 @@ export default function UsStage2Desk({
   const [portfolioSizeUsd, setPortfolioSizeUsd] = useState(10000);
   const [riskPerTradePercent, setRiskPerTradePercent] = useState(1.0);
   const [sizingSelectedTicker, setSizingSelectedTicker] = useState('NVDA');
-  const [sizingEntry, setSizingEntry] = useState(138.50);
-  const [sizingStop, setSizingStop] = useState(128.00);
-  useEffect(()=>{
-    const pick=feed.data?.rows?.find(p=>p.symbol===sizingSelectedTicker);
-    if(pick?.entry>0&&pick.stopLoss>0&&sizingLoaded.current!==sizingSelectedTicker){
-      sizingLoaded.current=sizingSelectedTicker;setSizingEntry(pick.entry);setSizingStop(pick.stopLoss);
+  const [sizingEntry, setSizingEntry] = useState(175.00);
+  const [sizingStop, setSizingStop] = useState(164.00);
+  useEffect(() => {
+    const pick = (feed.data?.rows || []).find(p => p.symbol === sizingSelectedTicker) || diagLiveRows.find(p => p.symbol === sizingSelectedTicker);
+    if (pick?.entry > 0 && pick.stopLoss > 0 && sizingLoaded.current !== sizingSelectedTicker) {
+      sizingLoaded.current = sizingSelectedTicker; setSizingEntry(pick.entry); setSizingStop(pick.stopLoss);
     }
-  },[sizingSelectedTicker,feed.data]);
-  useEffect(()=>{if(fxFeed.data?.price>0)setCurrentFxRate(fxFeed.data.price);},[fxFeed.data]);
+  }, [sizingSelectedTicker, feed.data, diagLiveRows]);
+  useEffect(() => { if (liveFxPrice > 0) setCurrentFxRate(liveFxPrice); }, [liveFxPrice]);
 
 
   const handleSelectSizingTicker = (ticker) => {
@@ -801,7 +355,7 @@ export default function UsStage2Desk({
   };
 
   const currentDiagnostic = US_AI_STAGE_DIAGNOSTICS[selectedDiagTicker] || US_AI_STAGE_DIAGNOSTICS.NVDA;
-  const focusedPick = US_STAGE2_FOCUS_PICKS.find(p => p.symbol === sizingSelectedTicker) || {symbol:sizingSelectedTicker,entry:null,stopLoss:null,tp1:null,tp1Reward:null,riskPercent:null};
+  const focusedPick = US_STAGE2_FOCUS_PICKS.find(p => p.symbol === sizingSelectedTicker) || { symbol: sizingSelectedTicker, entry: null, stopLoss: null, tp1: null, tp1Reward: null, riskPercent: null };
 
   return (
     <section id="us-stage2-command-desk" className={styles.desk} aria-label="US 500 Equities and Thematic ETFs Stage 2 Command Desk">
@@ -815,7 +369,7 @@ export default function UsStage2Desk({
           <span className={styles.clockHours}>{marketSession.hoursLabel}</span>
           <div className={styles.commandBarFxChip}>
             <span>USD/THB:</span>
-            <b>{fxFeed.data?.price > 0 ? money(fxFeed.data.price) + ' ฿' : 'รอราคา'}</b>
+            <b>{liveFxPrice > 0 ? money(liveFxPrice) + ' ฿' : 'รอราคา'}</b>
             <span style={{ fontSize: '10.5px', color: '#34d399', marginLeft: '4px' }}>• Dime! Ready</span>
           </div>
         </div>
@@ -1057,9 +611,9 @@ export default function UsStage2Desk({
                   </div>
 
                   <div className={styles.cardPriceGroup}>
-                    <span className={styles.cardPrice}>${money(item.price,2)}</span>
+                    <span className={styles.cardPrice}>${money(item.price, 2)}</span>
                     <span className={`${styles.cardChange} ${item.isUp ? styles.changeUp : styles.changeDown}`}>
-                      {item.isUp ? '+' : ''}{money(item.changePercent,2)}%
+                      {item.isUp ? '+' : ''}{money(item.changePercent, 2)}%
                     </span>
                   </div>
                 </div>
@@ -1075,27 +629,27 @@ export default function UsStage2Desk({
                 <div className={styles.blueprintGrid}>
                   <div className={styles.blueprintCol}>
                     <span className={styles.blueprintLabel}>ENTRY</span>
-                    <span className={styles.blueprintVal}>${money(item.entry,2)}</span>
+                    <span className={styles.blueprintVal}>${money(item.entry, 2)}</span>
                     <span className={styles.blueprintSub}>จุดเข้าเกณฑ์</span>
                   </div>
                   <div className={styles.blueprintCol}>
                     <span className={styles.blueprintLabel}>STOP LOSS</span>
                     <span className={`${styles.blueprintVal} ${styles.blueprintValRisk}`}>
-                      ${money(item.stopLoss,2)}
+                      ${money(item.stopLoss, 2)}
                     </span>
-                    <span className={styles.blueprintSub}>-{money(item.riskPercent,1)}% (≤8%)</span>
+                    <span className={styles.blueprintSub}>-{money(item.riskPercent, 1)}% (≤8%)</span>
                   </div>
                   <div className={styles.blueprintCol}>
                     <span className={styles.blueprintLabel}>TARGET 1 (2R)</span>
                     <span className={`${styles.blueprintVal} ${styles.blueprintValReward}`}>
-                      ${money(item.tp1,2)}
+                      ${money(item.tp1, 2)}
                     </span>
-                    <span className={styles.blueprintSub}>+${money(item.tp1Reward,1)} (+2R)</span>
+                    <span className={styles.blueprintSub}>+${money(item.tp1Reward, 1)} (+2R)</span>
                   </div>
                   <div className={styles.blueprintCol}>
                     <span className={styles.blueprintLabel}>TARGET 2 (3R+)</span>
                     <span className={`${styles.blueprintVal} ${styles.blueprintValReward}`}>
-                      ${money(item.tp2,2)}
+                      ${money(item.tp2, 2)}
                     </span>
                     <span className={styles.blueprintSub}>Runner Target</span>
                   </div>
@@ -1149,22 +703,22 @@ export default function UsStage2Desk({
               <div className={styles.gtcStepBox}>
                 <div className={styles.gtcStepNum}>คำสั่งที่ 1 (เข้าซื้อ)</div>
                 <strong>BUY LIMIT (GTC)</strong>
-                <span className={styles.gtcStepPrice}>${money(focusedPick.entry,2)}</span>
+                <span className={styles.gtcStepPrice}>${money(focusedPick.entry, 2)}</span>
                 <p>ซื้ออัตโนมัติเมื่อราคาแตะ Breakout Pivot ที่กำหนด</p>
               </div>
 
               <div className={styles.gtcStepBox}>
                 <div className={styles.gtcStepNum} style={{ color: '#fb7185' }}>คำสั่งที่ 2 (กันขาดทุน)</div>
                 <strong style={{ color: '#fb7185' }}>STOP LOSS (GTC)</strong>
-                <span className={styles.gtcStepPrice} style={{ color: '#fb7185' }}>${money(focusedPick.stopLoss,2)}</span>
-                <p>ตัดขาดทุนอัตโนมัติ -{money(focusedPick.riskPercent,1)}% (ล็อกความเสี่ยง ≤ 8%)</p>
+                <span className={styles.gtcStepPrice} style={{ color: '#fb7185' }}>${money(focusedPick.stopLoss, 2)}</span>
+                <p>ตัดขาดทุนอัตโนมัติ -{money(focusedPick.riskPercent, 1)}% (ล็อกความเสี่ยง ≤ 8%)</p>
               </div>
 
               <div className={styles.gtcStepBox}>
                 <div className={styles.gtcStepNum} style={{ color: '#34d399' }}>คำสั่งที่ 3 (ล็อกกำไร 2R)</div>
                 <strong style={{ color: '#34d399' }}>TAKE PROFIT (GTC LIMIT)</strong>
-                <span className={styles.gtcStepPrice} style={{ color: '#34d399' }}>${money(focusedPick.tp1,2)}</span>
-                <p>เป้าหมาย 2R (+${money(focusedPick.tp1Reward,1)}) แบ่งขาย 50% ล็อกกำไร</p>
+                <span className={styles.gtcStepPrice} style={{ color: '#34d399' }}>${money(focusedPick.tp1, 2)}</span>
+                <p>เป้าหมาย 2R (+${money(focusedPick.tp1Reward, 1)}) แบ่งขาย 50% ล็อกกำไร</p>
               </div>
             </div>
 
@@ -1176,7 +730,7 @@ export default function UsStage2Desk({
               <button
                 type="button"
                 className={styles.gtcCopyBtn}
-                disabled={!focusedPick.entry||!focusedPick.stopLoss||!focusedPick.tp1}
+                disabled={!focusedPick.entry || !focusedPick.stopLoss || !focusedPick.tp1}
                 onClick={() => handleCopyGtcPlaybook(focusedPick.symbol, focusedPick.entry, focusedPick.stopLoss, focusedPick.tp1)}
               >
                 {copiedGtc ? '✓ คัดลอกสเปก GTC สำเร็จ!' : '📋 คัดลอกพารามิเตอร์คำสั่ง GTC'}
@@ -1364,7 +918,7 @@ export default function UsStage2Desk({
               {/* Slider 1: Current FX Rate */}
               <div className={styles.fxInputRow}>
                 <div className={styles.fxInputLabel}>
-                  <span>{fxFeed.data?.price>0 && currentFxRate===fxFeed.data.price ? 'อัตราแลกเปลี่ยนจากฟีด (USD/THB):' : 'สมมติฐานค่าเงินที่ปรับได้ (USD/THB):'}</span>
+                  <span>{liveFxPrice > 0 && currentFxRate === liveFxPrice ? 'อัตราแลกเปลี่ยนจากฟีด (USD/THB):' : 'สมมติฐานค่าเงินที่ปรับได้ (USD/THB):'}</span>
                   <span className={styles.fxInputValue}>{currentFxRate.toFixed(2)} บาท</span>
                 </div>
                 <input
@@ -1511,8 +1065,8 @@ export default function UsStage2Desk({
                   {fxChangePercent < -3
                     ? `⚠️ บาทแข็ง (-${Math.abs(fxChangePercent).toFixed(1)}%): กำไรลดลง ${Math.abs(fxDragThb).toLocaleString('th-TH', { maximumFractionDigits: 0 })} ฿ · แนะนำ Short TFEX USD Futures (USDZ26) เพื่อ Hedge หรือซื้อผ่าน DR80 บนกระดาน SET`
                     : fxChangePercent > 3
-                    ? `🚀 บาทอ่อน (+${fxChangePercent.toFixed(1)}%): หนุนกำไรเงินบาทเพิ่ม (+${fxDragThb.toLocaleString('th-TH', { maximumFractionDigits: 0 })} ฿) · ไม่จำเป็นต้องทำ FX Hedge ในช่วงนี้`
-                    : `✓ ค่าเงินบาทสมดุล: ไม่กระทบพอร์ตอย่างมีนัยสำคัญ · สามารถรันเทรนด์ราคาหุ้นสหรัฐฯ ตามแผน 2R ได้เต็มที่`}
+                      ? `🚀 บาทอ่อน (+${fxChangePercent.toFixed(1)}%): หนุนกำไรเงินบาทเพิ่ม (+${fxDragThb.toLocaleString('th-TH', { maximumFractionDigits: 0 })} ฿) · ไม่จำเป็นต้องทำ FX Hedge ในช่วงนี้`
+                      : `✓ ค่าเงินบาทสมดุล: ไม่กระทบพอร์ตอย่างมีนัยสำคัญ · สามารถรันเทรนด์ราคาหุ้นสหรัฐฯ ตามแผน 2R ได้เต็มที่`}
                 </p>
               </div>
             </div>
@@ -2044,10 +1598,10 @@ export default function UsStage2Desk({
                     </td>
                     <td>{row.sector}</td>
                     <td className={styles.tdRight}>
-                      <b>${money(row.price,2)}</b>
+                      <b>${money(row.price, 2)}</b>
                     </td>
                     <td className={`${styles.tdRight} ${row.isUp ? styles.changeUp : styles.changeDown}`}>
-                      {row.isUp ? '+' : ''}{money(row.changePercent,2)}%
+                      {row.isUp ? '+' : ''}{money(row.changePercent, 2)}%
                     </td>
                     <td className={styles.tdCenter}>
                       <span className={styles.templateBadge}>✓ {row.pattern}</span>
@@ -2056,9 +1610,9 @@ export default function UsStage2Desk({
                       <span className={styles.rsBadge}>RS {row.rsRating}</span>
                     </td>
                     <td className={styles.tdRight}>{row.rvol}x</td>
-                    <td className={styles.tdRight}>${money(row.entry,2)}</td>
-                    <td className={`${styles.tdRight} ${styles.changeDown}`}>${money(row.stopLoss,2)}</td>
-                    <td className={`${styles.tdRight} ${styles.changeUp}`}>${money(row.tp1,2)}</td>
+                    <td className={styles.tdRight}>${money(row.entry, 2)}</td>
+                    <td className={`${styles.tdRight} ${styles.changeDown}`}>${money(row.stopLoss, 2)}</td>
+                    <td className={`${styles.tdRight} ${styles.changeUp}`}>${money(row.tp1, 2)}</td>
                     <td className={styles.tdCenter}>
                       <button
                         type="button"

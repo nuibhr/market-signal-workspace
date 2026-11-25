@@ -266,3 +266,96 @@ CREATE TABLE IF NOT EXISTS community_message_reactions (
   PRIMARY KEY(message_id, member_id)
 );
 `;
+
+export const STRIPE_PAYMENT_LEDGER_SCHEMA = `-- Stripe invoice payment ledger for accurate per-customer totals, revenue reporting, and ordered affiliate tracking.
+CREATE TABLE IF NOT EXISTS billing_payments (
+  invoice_id TEXT PRIMARY KEY,
+  member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL CHECK(mode IN ('test','live')),
+  subscription_id TEXT NOT NULL,
+  customer_id TEXT NOT NULL,
+  plan_id TEXT,
+  interval TEXT NOT NULL DEFAULT 'month' CHECK(interval IN ('month','year')),
+  amount_paid_satang INTEGER NOT NULL CHECK(amount_paid_satang >= 0),
+  currency TEXT NOT NULL DEFAULT 'thb',
+  status TEXT NOT NULL DEFAULT 'paid' CHECK(status IN ('paid','refunded','void')),
+  period_start TEXT,
+  period_end TEXT,
+  paid_at TEXT NOT NULL,
+  invoice_number TEXT,
+  hosted_invoice_url TEXT,
+  stripe_event_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS billing_payments_member_idx ON billing_payments(member_id, mode, paid_at DESC);
+CREATE INDEX IF NOT EXISTS billing_payments_paid_at_idx ON billing_payments(mode, paid_at DESC);
+`;
+
+export const ASL_SUBTEAMS_SCHEMA = `-- Track ASL 050 sub-teams (kaija / mira) across partner leads and verified members.
+ALTER TABLE partner_account_leads ADD COLUMN broker_team TEXT;
+ALTER TABLE members ADD COLUMN broker_team TEXT;
+CREATE INDEX IF NOT EXISTS partner_leads_team_idx ON partner_account_leads(broker_id, broker_team, created_at DESC);
+`;
+
+export const RESEARCH_CONSENSUS_SCHEMA = `-- Licensed IAA Consensus records and Broker Research report extractions with provenance and compliance gating.
+CREATE TABLE IF NOT EXISTS research_consensus_records (
+  id TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  market TEXT NOT NULL CHECK(market IN ('thai','dr','us','tfex')),
+  source_provider TEXT NOT NULL,
+  broker_name TEXT,
+  analyst_name TEXT,
+  fiscal_period TEXT NOT NULL DEFAULT '12M_FWD',
+  target_price REAL,
+  target_high REAL,
+  target_low REAL,
+  target_median REAL,
+  currency TEXT NOT NULL DEFAULT 'THB',
+  recommendation_raw TEXT,
+  recommendation_norm TEXT NOT NULL DEFAULT 'UNKNOWN' CHECK(recommendation_norm IN ('BUY','HOLD','SELL','UNKNOWN')),
+  eps REAL,
+  dividend_yield_pct REAL,
+  pe_ratio REAL,
+  analyst_count INTEGER NOT NULL DEFAULT 1,
+  buy_count INTEGER NOT NULL DEFAULT 0,
+  hold_count INTEGER NOT NULL DEFAULT 0,
+  sell_count INTEGER NOT NULL DEFAULT 0,
+  source_as_of TEXT,
+  retrieved_at TEXT NOT NULL,
+  rights_status TEXT NOT NULL DEFAULT 'UNCONFIRMED' CHECK(rights_status IN ('CONFIRMED','LOCAL_DEV_ONLY','UNCONFIRMED','REVOKED')),
+  source_url TEXT,
+  raw_json TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS research_consensus_symbol_idx ON research_consensus_records(symbol, market, fiscal_period, source_as_of DESC);
+
+CREATE TABLE IF NOT EXISTS broker_research_documents (
+  document_id TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  market TEXT NOT NULL DEFAULT 'thai' CHECK(market IN ('thai','dr','us','tfex')),
+  broker_name TEXT NOT NULL,
+  report_title TEXT NOT NULL,
+  report_date TEXT,
+  fiscal_period TEXT NOT NULL DEFAULT '12M_FWD',
+  target_price REAL,
+  currency TEXT NOT NULL DEFAULT 'THB',
+  recommendation_raw TEXT,
+  recommendation_norm TEXT NOT NULL DEFAULT 'UNKNOWN' CHECK(recommendation_norm IN ('BUY','HOLD','SELL','UNKNOWN')),
+  summary_bullets_json TEXT,
+  evidence_page INTEGER,
+  evidence_quote TEXT,
+  extraction_method TEXT NOT NULL DEFAULT 'deterministic',
+  review_status TEXT NOT NULL DEFAULT 'needs_review' CHECK(review_status IN ('approved','needs_review','rejected')),
+  rights_status TEXT NOT NULL DEFAULT 'CONFIRMED' CHECK(rights_status IN ('CONFIRMED','PRIVATE_ONLY','UNCONFIRMED','REVOKED')),
+  version INTEGER NOT NULL DEFAULT 1,
+  supersedes_id TEXT,
+  source_url TEXT,
+  page_count INTEGER,
+  ocr_confidence REAL,
+  imported_by TEXT,
+  retrieved_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS broker_research_symbol_idx ON broker_research_documents(symbol, market, review_status, report_date DESC);
+`;

@@ -1,0 +1,62 @@
+-- Licensed IAA Consensus records and Broker Research report extractions with provenance and compliance gating.
+
+CREATE TABLE IF NOT EXISTS research_consensus_records (
+  id TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  market TEXT NOT NULL CHECK(market IN ('thai','dr','us','tfex')),
+  source_provider TEXT NOT NULL,
+  broker_name TEXT,
+  analyst_name TEXT,
+  fiscal_period TEXT NOT NULL DEFAULT '12M_FWD',
+  target_price REAL,
+  target_high REAL,
+  target_low REAL,
+  target_median REAL,
+  currency TEXT NOT NULL DEFAULT 'THB',
+  recommendation_raw TEXT,
+  recommendation_norm TEXT NOT NULL DEFAULT 'UNKNOWN' CHECK(recommendation_norm IN ('BUY','HOLD','SELL','UNKNOWN')),
+  eps REAL,
+  dividend_yield_pct REAL,
+  pe_ratio REAL,
+  analyst_count INTEGER NOT NULL DEFAULT 1,
+  buy_count INTEGER NOT NULL DEFAULT 0,
+  hold_count INTEGER NOT NULL DEFAULT 0,
+  sell_count INTEGER NOT NULL DEFAULT 0,
+  source_as_of TEXT,
+  retrieved_at TEXT NOT NULL,
+  rights_status TEXT NOT NULL DEFAULT 'UNCONFIRMED' CHECK(rights_status IN ('CONFIRMED','LOCAL_DEV_ONLY','UNCONFIRMED','REVOKED')),
+  source_url TEXT,
+  raw_json TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS research_consensus_symbol_idx ON research_consensus_records(symbol, market, fiscal_period, source_as_of DESC);
+
+CREATE TABLE IF NOT EXISTS broker_research_documents (
+  document_id TEXT PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  market TEXT NOT NULL DEFAULT 'thai' CHECK(market IN ('thai','dr','us','tfex')),
+  broker_name TEXT NOT NULL,
+  report_title TEXT NOT NULL,
+  report_date TEXT,
+  fiscal_period TEXT NOT NULL DEFAULT '12M_FWD',
+  target_price REAL,
+  currency TEXT NOT NULL DEFAULT 'THB',
+  recommendation_raw TEXT,
+  recommendation_norm TEXT NOT NULL DEFAULT 'UNKNOWN' CHECK(recommendation_norm IN ('BUY','HOLD','SELL','UNKNOWN')),
+  summary_bullets_json TEXT,
+  evidence_page INTEGER,
+  evidence_quote TEXT,
+  extraction_method TEXT NOT NULL DEFAULT 'deterministic',
+  review_status TEXT NOT NULL DEFAULT 'needs_review' CHECK(review_status IN ('approved','needs_review','rejected')),
+  rights_status TEXT NOT NULL DEFAULT 'CONFIRMED' CHECK(rights_status IN ('CONFIRMED','PRIVATE_ONLY','UNCONFIRMED','REVOKED')),
+  version INTEGER NOT NULL DEFAULT 1,
+  supersedes_id TEXT,
+  source_url TEXT,
+  page_count INTEGER,
+  ocr_confidence REAL,
+  imported_by TEXT,
+  retrieved_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS broker_research_symbol_idx ON broker_research_documents(symbol, market, review_status, report_date DESC);

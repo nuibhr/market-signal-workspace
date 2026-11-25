@@ -24,8 +24,8 @@ export function createCanonicalHandler({currentMember,membershipFor,loadInputs,e
    const query={symbol,symbols:symbols??favorites,q:params.get('q')?.trim().toUpperCase(),page:params.get('page')};
    const envelope=projectEnvelope(inputs,{market,tier,now,evidence:evidence(),calendar,policy,query});
    if(!validateOutput(envelope).valid)return apiError('INTERNAL_ERROR');
-   if(legacyView&&params.get('format')!=='canonical')return Response.json(view==='fx'?{price:null,source:null,observedAt:null}:compatibility(envelope,legacyView,{mode:params.get('mode'),memberId:member?.id??'guest'}),{headers:privateHeaders});
+   if(legacyView&&params.get('format')!=='canonical')return Response.json(view==='fx'?{price:null,source:null,observedAt:null}:compatibility(envelope,legacyView,{mode:params.get('mode'),memberId:member?.id??'guest',scanSummary:inputs?.scanSummary??null}),{headers:privateHeaders});
    return Response.json(envelope,{headers:privateHeaders});
-  }catch{return apiError('INTERNAL_ERROR');}
+  }catch(err){console.error('[canonical-handler]',err?.message||'INTERNAL_ERROR');return apiError('INTERNAL_ERROR');}
  };
 }

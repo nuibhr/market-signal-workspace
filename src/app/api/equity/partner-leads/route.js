@@ -1,15 +1,19 @@
 import { storage } from '../../../../storage/database.mjs';
 import { currentMember, sameOrigin } from '../../../../membership/server.mjs';
-import { isAdmin, getBrokerStaffRole, submitPortfolio } from '../../../../membership/store.mjs';
+import { ASL_TEAMS, getBrokerStaffRole, normalizeBrokerTeam, submitPortfolio } from '../../../../membership/store.mjs';
 import { rateLimit, readJsonBody, requestErrorResponse } from '../../../../security/request-guard.mjs';
-import { sendTelegramMessage, createTelegramInviteLink, resolveTelegramStaffLeadDestination } from '../../../../notifications/broadcaster.mjs';
-import { issueMemberJoinRequestInvite } from '../../../../notifications/vip-access.mjs';
+import { sendTelegramMessage, resolveTelegramStaffLeadDestination } from '../../../../notifications/broadcaster.mjs';
+import { issueMemberJoinRequestInvite, isVipMembershipActive } from '../../../../notifications/vip-access.mjs';
 import { randomUUID } from 'node:crypto';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0' };
+const escapeHtml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const safeDecodeUriComponent = (value) => {
+  try { return decodeURIComponent(value || ''); } catch { return ''; }
+};
 
 const BROKER_CONFIG = {
   '003': {
@@ -32,6 +36,15 @@ const BROKER_CONFIG = {
   },
 };
 
+function inferAslTeamFromCode(raw) {
+  const code = String(raw || '').trim().toUpperCase();
+  if (!code) return null;
+  if (code.includes('KAIJA')) return 'kaija';
+  if (code.includes('MIRA')) return 'mira';
+  if (code.includes('TOKE')) return 'toke';
+  return null;
+}
+
 export async function POST(request) {
   if (!sameOrigin(request)) {
     return Response.json({ success: false, error: 'INVALID_ORIGIN' }, { status: 403, headers: NO_STORE });
@@ -46,6 +59,7 @@ export async function POST(request) {
 
   const {
     brokerId = '022',
+    brokerTeam = null,
     leadType = 'new_account', // 'new_account' | 'existing_port'
     accountNo = '',
     fullName = '',
@@ -112,6 +126,12 @@ export async function POST(request) {
   const limited = await rateLimit('partner-lead-submit', rateLimitKey, 5);
   if (limited) return limited;
 
+  const cookieRef = request.headers.get('cookie')?.match(/(?:^|;\s*)nugaom_ref=([^;]+)/)?.[1] || '';
+  const resolvedTeam = normalizeBrokerTeam(
+    brokerId,
+    brokerTeam || inferAslTeamFromCode(member?.referred_by_code) || inferAslTeamFromCode(safeDecodeUriComponent(cookieRef))
+  );
+  const teamLabel = resolvedTeam ? ASL_TEAMS[resolvedTeam] : null;
   const broker = BROKER_CONFIG[brokerId];
   const leadId = `lead_${randomUUID()}`;
   const now = new Date().toISOString();
@@ -121,13 +141,14 @@ export async function POST(request) {
   try {
     await storage.run(
       `INSERT INTO partner_account_leads (
-        id, member_id, broker_id, broker_name, full_name, phone, line_id, email,
+        id, member_id, broker_id, broker_name, broker_team, full_name, phone, line_id, email,
         interests, status, notes, lead_type, account_no, ip_hash, user_agent, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?, ?)`,
       leadId,
       member?.id || null,
       brokerId,
       broker.name,
+      resolvedTeam,
       trimmedName,
       cleanedPhone,
       trimmedLineId || null,
@@ -142,8 +163,12 @@ export async function POST(request) {
       now
     );
 
+    if (member?.id && resolvedTeam) {
+      await storage.run('UPDATE members SET broker_team = COALESCE(broker_team, ?) WHERE id = ?', resolvedTeam, member.id);
+    }
+
     // Dedicated Telegram Alert to Staff/Marketing Team ONLY (Never sent to customer channel!)
-    const staffDest = resolveTelegramStaffLeadDestination(brokerId, process.env);
+    const staffDest = resolveTelegramStaffLeadDestination(brokerId, process.env, resolvedTeam);
     if (process.env.TELEGRAM_BOT_TOKEN && staffDest.chatId) {
       const timeStr = new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
       const dateStr = new Date().toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: 'numeric' });
@@ -155,19 +180,19 @@ export async function POST(request) {
 
       const alertText = `${alertHeader}
 ────────────────────────
-🏛️ <b>โบรกเกอร์:</b> <b>${broker.name}</b> (รหัส ${brokerId})
-${validLeadType === 'existing_port' ? `🆔 <b>เลขที่พอร์ต:</b> <code>${trimmedAccountNo}</code>\n` : ''}👤 <b>ชื่อ-สกุล:</b> ${trimmedName}
-📞 <b>เบอร์โทรติดต่อ:</b> <code>${cleanedPhone}</code>
-💬 <b>LINE ID:</b> <code>${trimmedLineId || '—'}</code>
-📧 <b>อีเมล:</b> <code>${trimmedEmail || '—'}</code>
-🎯 <b>${validLeadType === 'existing_port' ? 'สิทธิ์ที่ต้องการยืนยัน' : 'สิ่งที่สนใจ'}:</b> ${interestLabels}
-${trimmedNotes ? `📝 <b>หมายเหตุ:</b> ${trimmedNotes}\n` : ''}⏱️ <b>เวลาส่งเรื่อง:</b> ${dateStr} เวลา ${timeStr} น.
+🏛️ <b>โบรกเกอร์:</b> <b>${escapeHtml(broker.name)}</b> (รหัส ${escapeHtml(brokerId)})${teamLabel ? ` · <b>${escapeHtml(teamLabel)}</b>` : ''}
+${validLeadType === 'existing_port' ? `🆔 <b>เลขที่พอร์ต:</b> <code>${escapeHtml(trimmedAccountNo)}</code>\n` : ''}👤 <b>ชื่อ-สกุล:</b> ${escapeHtml(trimmedName)}
+📞 <b>เบอร์โทรติดต่อ:</b> <code>${escapeHtml(cleanedPhone)}</code>
+💬 <b>LINE ID:</b> <code>${escapeHtml(trimmedLineId || '—')}</code>
+📧 <b>อีเมล:</b> <code>${escapeHtml(trimmedEmail || '—')}</code>
+🎯 <b>${validLeadType === 'existing_port' ? 'สิทธิ์ที่ต้องการยืนยัน' : 'สิ่งที่สนใจ'}:</b> ${escapeHtml(interestLabels)}
+${trimmedNotes ? `📝 <b>หมายเหตุ:</b> ${escapeHtml(trimmedNotes)}\n` : ''}⏱️ <b>เวลาส่งเรื่อง:</b> ${escapeHtml(dateStr)} เวลา ${escapeHtml(timeStr)} น.
 ────────────────────────
-💾 <b>บันทึกในฐานข้อมูล:</b> ตาราง <code>partner_account_leads</code> (รหัส ${leadId})
+💾 <b>บันทึกในฐานข้อมูล:</b> ตาราง <code>partner_account_leads</code> (รหัส ${escapeHtml(leadId)})
 ⚡ <b>ขั้นตอนถัดไป (Action Required):</b>
 ${validLeadType === 'existing_port'
-  ? `เจ้าหน้าที่/มาร์เก็ตติ้งของ ${broker.name} เข้าตรวจสอบในระบบหลังบ้านเพื่ออนุมัติสิทธิ์ VIP ให้ลูกค้า`
-  : `เจ้าหน้าที่การตลาดของ ${broker.name} โทรติดต่อประสานงานเปิดบัญชีให้ลูกค้าโดยตรง`}`;
+  ? `เจ้าหน้าที่/มาร์เก็ตติ้งของ ${escapeHtml(broker.name)} เข้าตรวจสอบในระบบหลังบ้านเพื่ออนุมัติสิทธิ์ VIP ให้ลูกค้า`
+  : `เจ้าหน้าที่การตลาดของ ${escapeHtml(broker.name)} โทรติดต่อประสานงานเปิดบัญชีให้ลูกค้าโดยตรง`}`;
 
       sendTelegramMessage({
         token: process.env.TELEGRAM_BOT_TOKEN,
@@ -190,35 +215,21 @@ ${validLeadType === 'existing_port'
       }
     }
 
-    // Generate personalized 1-time Telegram VIP Invite Link for Customer VIP channel
+    // Issue a join-request Telegram VIP invite ONLY for verified active VIP members (never mint unverified direct invites for guests).
     const customerVipChatId = process.env.TELEGRAM_CHAT_ID_VIP || process.env.TELEGRAM_CHAT_ID_THAI || process.env.TELEGRAM_CHAT_ID;
     let inviteLink = null;
-    if (process.env.TELEGRAM_BOT_TOKEN && customerVipChatId) {
+    if (member?.id && isVipMembershipActive(member) && process.env.TELEGRAM_BOT_TOKEN && customerVipChatId) {
       try {
-        if (member?.id) {
-          const invite = await issueMemberJoinRequestInvite({
-            member,
-            token: process.env.TELEGRAM_BOT_TOKEN,
-            chatId: customerVipChatId,
-            name: `VIP · ${trimmedName.slice(0, 16)} (${brokerId})`,
-          });
-          inviteLink = invite?.inviteLink || null;
-        } else {
-          const invite = await createTelegramInviteLink({
-            token: process.env.TELEGRAM_BOT_TOKEN,
-            chatId: customerVipChatId,
-            name: `VIP · ${trimmedName.slice(0, 16)} (${brokerId})`,
-            memberLimit: 1,
-            expireDate: Date.now() + 24 * 60 * 60 * 1000, // 24 hours validity
-          });
-          inviteLink = invite?.inviteLink || null;
-        }
+        const invite = await issueMemberJoinRequestInvite({
+          member,
+          token: process.env.TELEGRAM_BOT_TOKEN,
+          chatId: customerVipChatId,
+          name: `VIP · ${trimmedName.slice(0, 16)} (${brokerId})`,
+        });
+        inviteLink = invite?.inviteLink || null;
       } catch (err) {
         console.warn('[Partner Lead] Telegram customer invite creation skipped or failed:', err.message);
       }
-    }
-    if (!inviteLink && (process.env.TELEGRAM_VIP_INVITE_LINK || process.env.TELEGRAM_INVITE_LINK)) {
-      inviteLink = process.env.TELEGRAM_VIP_INVITE_LINK || process.env.TELEGRAM_INVITE_LINK;
     }
 
     const confirmMessage = validLeadType === 'existing_port'
@@ -231,6 +242,7 @@ ${validLeadType === 'existing_port'
         leadId,
         brokerId,
         brokerName: broker.name,
+        brokerTeam: resolvedTeam,
         leadType: validLeadType,
         accountNo: trimmedAccountNo || null,
         inviteLink,
@@ -275,6 +287,10 @@ export async function GET(request) {
     sql += ' AND broker_id = ?';
     params.push(targetBrokerId);
   }
+  if (!role.isSuper && role.brokerTeam) {
+    sql += ' AND broker_team = ?';
+    params.push(role.brokerTeam);
+  }
   if (leadType && ['new_account', 'existing_port'].includes(leadType)) {
     sql += ' AND lead_type = ?';
     params.push(leadType);
@@ -290,6 +306,7 @@ export async function GET(request) {
     const leads = await storage.all(sql, ...params);
     return Response.json({ success: true, leads, brokerRole: role }, { headers: NO_STORE });
   } catch (err) {
-    return Response.json({ success: false, error: err.message }, { status: 500, headers: NO_STORE });
+    console.error('[Partner Lead GET] Failed:', err?.message);
+    return Response.json({ success: false, error: 'LOAD_LEADS_FAILED' }, { status: 500, headers: NO_STORE });
   }
 }

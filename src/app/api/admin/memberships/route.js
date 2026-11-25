@@ -11,7 +11,7 @@ export async function GET(request) {
   if (!isAdmin(member)) return Response.json({ error: 'FORBIDDEN' }, { status: 403, headers: privateHeaders });
   try {
     const params=new URL(request.url).searchParams;
-    return Response.json(await adminMemberships(member,Object.fromEntries(['q','filter','page','limit','renewalState','renewalPage'].map(key=>[key,params.get(key)]))),{headers:privateHeaders});
+    return Response.json(await adminMemberships(member,Object.fromEntries(['q','filter','sort','page','limit','renewalState','renewalPage'].map(key=>[key,params.get(key)]))),{headers:privateHeaders});
   } catch {return Response.json({error:'MEMBERSHIPS_UNAVAILABLE'},{status:503,headers:privateHeaders});}
 }
 export async function POST(request) {

@@ -1,4 +1,4 @@
-import MarketLobby from '../../components/market-lobby.jsx';
+import MarketLobby from '../../components/layout/market-lobby.jsx';
 import '../market-pages.css';
 
 export const metadata = {

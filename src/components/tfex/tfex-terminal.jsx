@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { useDeskResource } from '../use-desk-resource.jsx';
+import { useDeskResource } from '../workspace/use-desk-resource.jsx';
 import { buildTfexContracts } from '../../markets/tfex-contracts.mjs';
 import {
   TFEX_PRODUCT_SPECS,
@@ -78,9 +78,9 @@ function OptionsPayoffSvg({ payoff, spotPrice }) {
 
 export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
   const contracts = useMemo(() => buildTfexContracts(), []);
-  const quoteSymbols = Object.keys(TFEX_SPECS)
+  const quoteSymbols = useMemo(() => Object.keys(TFEX_SPECS)
     .map(root => contracts.find(c => c.root === root && c.symbol === selectedSymbol)?.symbol || contracts.find(c => c.root === root)?.symbol)
-    .filter(Boolean);
+    .filter(Boolean), [contracts, selectedSymbol]);
 
   const quoteFeed = useDeskResource('/api/tfex/quotes?symbols=' + quoteSymbols.join(','), { interval: 45000 });
   const optionSeries = contracts.find(c => c.root === 'S50' && c.symbol === selectedSymbol)?.symbol
@@ -138,13 +138,16 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
   const [marginContracts, setMarginContracts] = useState(5);
   const [marginSide, setMarginSide] = useState('LONG');
   const [marginEntry, setMarginEntry] = useState(894.2);
+  const syncedMarginRef = useRef({ product: null, price: null });
+  const liveMarginPrice = specsMap[marginProduct]?.futuresPrice;
 
   useEffect(() => {
-    const livePrice = specsMap[marginProduct]?.futuresPrice;
-    if (Number.isFinite(livePrice) && livePrice > 0) {
-      setMarginEntry(Number(livePrice.toFixed(2)));
-    }
-  }, [marginProduct, specsMap]);
+    if (!Number.isFinite(liveMarginPrice) || liveMarginPrice <= 0) return;
+    const rounded = Number(liveMarginPrice.toFixed(2));
+    if (syncedMarginRef.current.product === marginProduct && syncedMarginRef.current.price === rounded) return;
+    syncedMarginRef.current = { product: marginProduct, price: rounded };
+    setMarginEntry(rounded);
+  }, [marginProduct, liveMarginPrice]);
 
   // Multi-Asset What-If Simulator State
   const [riskSubMode, setRiskSubMode] = useState('whatif'); // 'whatif' | 'single'

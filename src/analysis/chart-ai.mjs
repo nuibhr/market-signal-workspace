@@ -1,4 +1,6 @@
 import { SETTRADE_SYMBOLS } from '../markets/catalog.mjs';
+import { isLocalDevEnvironment } from '../membership/dev-mode-policy.mjs';
+import { callGrokChat, resolveGrokProvider } from './grok-client.mjs';
 const outputSchema = {
   type: 'object',
   additionalProperties: false,
@@ -37,14 +39,29 @@ function validateNarrative(value) {
 }
 
 export const DEFAULT_CHART_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-const system = 'คุณเป็นผู้ช่วยอธิบายข้อมูลเทคนิคหุ้นไทย ตอบภาษาไทยเท่านั้น แต่ละช่องไม่เกิน 200 ตัวอักษร ใช้เฉพาะ snapshot ห้ามแต่งข่าว พื้นฐาน โอกาสชนะ ราคา ตัวเลข หรือแผนใหม่ ห้ามสั่งซื้อขาย อธิบายแนวโน้มและข้อจำกัดของกรอบเวลา อินดิเคเตอร์ และแท่งที่อาจยังไม่ปิด คืน JSON มี summary และ risk ตาม schema';
+const system = 'คุณเป็นผู้ช่วยอธิบายข้อมูลเทคนิคหุ้นไทย ตอบภาษาไทยเท่านั้น กระชับ 1-2 ประโยค (ห้ามเกิน 160 ตัวอักษรต่อช่อง) ใช้เฉพาะ snapshot ห้ามแต่งข่าว พื้นฐาน โอกาสชนะ ราคา ตัวเลข หรือแผนใหม่ ห้ามสั่งซื้อขาย อธิบายแนวโน้มและข้อจำกัดของกรอบเวลา อินดิเคเตอร์ และแท่งที่อาจยังไม่ปิด คืน JSON มี summary และ risk ตาม schema';
 export async function generateChartAnalysis(snapshot,{ai,env=process.env,fetcher=fetch,timeoutMs=45000,demo=false}={}) {
-  const model=ai?(env.AI_ANALYSIS_MODEL||DEFAULT_CHART_MODEL):(env.OLLAMA_MODEL||'qwen3:4b');
+  const grokCfg = resolveGrokProvider(env);
+  const model=grokCfg ? grokCfg.model : ai?(env.AI_ANALYSIS_MODEL||DEFAULT_CHART_MODEL):(env.OLLAMA_MODEL||'qwen3:4b');
   const prompt=`อธิบายแนวโน้มและข้อจำกัดจาก snapshot นี้ โดยไม่สร้างตัวเลขใหม่: ${JSON.stringify(snapshot)}`;
   let narrative,provider;
   if(demo){
     provider='Demo · ข้อมูลตัวอย่าง';
     narrative={summary:'คำอธิบายตัวอย่างสำหรับทดสอบสิทธิสมาชิก เมื่อใช้บัญชี LINE ระบบจะอธิบาย snapshot กราฟด้วย AI จริง',risk:'ตัวอย่างสาธิต ไม่ใช่บทวิเคราะห์ตลาดจริง กรุณาตรวจกรอบเวลาและเวลาของแท่งข้อมูล'};
+  }else if(grokCfg){
+    const res = await callGrokChat({
+      messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }],
+      jsonMode: true,
+      temperature: 0,
+      maxTokens: 450,
+      env,
+      fetcher,
+      timeoutMs,
+    });
+    let value;
+    try { value = JSON.parse(res.content); } catch { throw Error('INVALID_MODEL_RESPONSE'); }
+    narrative = validateNarrative(value);
+    provider = res.provider;
   }else if(ai?.run){
     let timer;
     try {
@@ -57,7 +74,7 @@ export async function generateChartAnalysis(snapshot,{ai,env=process.env,fetcher
       narrative=validateNarrative(value);provider='Cloudflare Workers AI';
     }finally{clearTimeout(timer);}
   }else{
-    if(env.NODE_ENV==='production'||env.STORAGE_PROVIDER==='d1')throw Error('CLOUD_AI_NOT_CONFIGURED');
+    if((env.NODE_ENV==='production' && !isLocalDevEnvironment(env)) || env.STORAGE_PROVIDER==='d1' || env.STORAGE_PROVIDER==='d1-http') throw Error('CLOUD_AI_NOT_CONFIGURED');
     const response=await fetcher('http://127.0.0.1:11434/api/generate',{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({model,stream:false,think:false,format:outputSchema,options:{temperature:0,num_predict:400},system,prompt}),signal:AbortSignal.timeout(timeoutMs),

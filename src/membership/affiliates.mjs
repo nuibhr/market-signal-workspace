@@ -265,7 +265,7 @@ export async function markAffiliateCommissionStatus(admin, commissionId, { statu
   return storage.first('SELECT * FROM affiliate_commissions WHERE id = ?', cleanId);
 }
 
-export async function listAffiliateDashboard(actor) {
+export async function listAffiliateDashboard(actor, options = {}) {
   if (!actor?.id) throw new Error('FORBIDDEN');
   const superAdmin = isAdmin(actor);
   const myPartner = (await ensureStaffAffiliatePartner(actor)) ?? (await getAffiliateProfile(actor));
@@ -278,9 +278,11 @@ export async function listAffiliateDashboard(actor) {
     `SELECT ap.*, m.display_name AS partner_name,
       (SELECT COUNT(*) FROM members rm WHERE rm.referred_by_member_id = ap.member_id) AS referred_count,
       (SELECT COUNT(DISTINCT rm.id) FROM members rm
-       LEFT JOIN billing_subscriptions bs ON bs.member_id = rm.id AND bs.status IN ('active','past_due')
        WHERE rm.referred_by_member_id = ap.member_id
-         AND (bs.subscription_id IS NOT NULL OR rm.subscription_ends_at > ?)) AS active_subscribers,
+         AND (
+           EXISTS(SELECT 1 FROM billing_subscriptions bs WHERE bs.member_id = rm.id AND bs.status IN ('active','past_due') AND bs.paid_until > ?)
+           OR rm.subscription_ends_at > ?
+         )) AS active_subscribers,
       COALESCE((SELECT SUM(ac.gross_amount_thb) FROM affiliate_commissions ac WHERE ac.affiliate_member_id = ap.member_id AND ac.status <> 'cancelled'), 0) AS total_gross_thb,
       COALESCE((SELECT SUM(ac.commission_thb) FROM affiliate_commissions ac WHERE ac.affiliate_member_id = ap.member_id AND ac.status = 'pending'), 0) AS pending_commission_thb,
       COALESCE((SELECT SUM(ac.commission_thb) FROM affiliate_commissions ac WHERE ac.affiliate_member_id = ap.member_id AND ac.status = 'paid'), 0) AS paid_commission_thb
@@ -289,21 +291,43 @@ export async function listAffiliateDashboard(actor) {
      ${partnerFilterSql}
      ORDER BY total_gross_thb DESC, ap.created_at DESC`,
     new Date().toISOString(),
+    new Date().toISOString(),
     ...partnerArgs
   );
 
-  const commWhere = superAdmin ? '' : 'WHERE ac.affiliate_member_id = ?';
-  const commArgs = superAdmin ? [] : [actor.id];
+  const commClauses = [];
+  const commArgs = [];
+  if (!superAdmin) {
+    commClauses.push('ac.affiliate_member_id = ?');
+    commArgs.push(actor.id);
+  }
+  if (['pending', 'paid', 'cancelled'].includes(options.status)) {
+    commClauses.push('ac.status = ?');
+    commArgs.push(options.status);
+  }
+  if (options.source === 'stripe') {
+    commClauses.push("ac.invoice_id NOT LIKE 'manual_%'");
+  } else if (options.source === 'manual') {
+    commClauses.push("ac.invoice_id LIKE 'manual_%'");
+  }
+  if (options.q && typeof options.q === 'string' && options.q.trim()) {
+    const q = `%${options.q.trim().slice(0, 80).toLowerCase()}%`;
+    commClauses.push('(LOWER(rm.display_name) LIKE ? OR LOWER(pm.display_name) LIKE ? OR LOWER(ac.referral_code) LIKE ? OR LOWER(ac.invoice_id) LIKE ?)');
+    commArgs.push(q, q, q, q);
+  }
+  const commWhere = commClauses.length ? `WHERE ${commClauses.join(' AND ')}` : '';
   const commissions = await storage.all(
     `SELECT ac.*,
+      CASE WHEN ac.invoice_id LIKE 'manual_%' THEN 'manual' ELSE 'stripe' END AS source,
       pm.display_name AS partner_name,
-      rm.display_name AS customer_name
+      rm.display_name AS customer_name,
+      ROUND(COALESCE((SELECT SUM(bp.amount_paid_satang) FROM billing_payments bp WHERE bp.member_id = ac.referred_member_id AND bp.status = 'paid'), 0) / 100.0, 2) AS customer_total_paid_thb
      FROM affiliate_commissions ac
      JOIN members pm ON pm.id = ac.affiliate_member_id
      JOIN members rm ON rm.id = ac.referred_member_id
      ${commWhere}
      ORDER BY ac.created_at DESC
-     LIMIT 100`,
+     LIMIT 120`,
     ...commArgs
   );
 
@@ -311,14 +335,19 @@ export async function listAffiliateDashboard(actor) {
   const refArgs = superAdmin ? [] : [actor.id];
   const referrals = await storage.all(
     `SELECT rm.id, rm.display_name, rm.referred_by_code, rm.referred_at, rm.subscription_ends_at,
-      bs.plan_id AS stripe_plan_id, bs.status AS stripe_status, bs.paid_until AS stripe_paid_until,
+      (SELECT bs.plan_id FROM billing_subscriptions bs WHERE bs.member_id = rm.id AND bs.status IN ('active','past_due') ORDER BY bs.paid_until DESC LIMIT 1) AS stripe_plan_id,
+      (SELECT bs.status FROM billing_subscriptions bs WHERE bs.member_id = rm.id AND bs.status IN ('active','past_due') ORDER BY bs.paid_until DESC LIMIT 1) AS stripe_status,
+      (SELECT bs.paid_until FROM billing_subscriptions bs WHERE bs.member_id = rm.id AND bs.status IN ('active','past_due') ORDER BY bs.paid_until DESC LIMIT 1) AS stripe_paid_until,
+      ROUND(COALESCE((SELECT SUM(bp.amount_paid_satang) FROM billing_payments bp WHERE bp.member_id = rm.id AND bp.status = 'paid'), 0) / 100.0, 2) AS total_paid_thb,
+      (SELECT COUNT(*) FROM billing_payments bp WHERE bp.member_id = rm.id AND bp.status = 'paid') AS payment_count,
+      (SELECT MAX(bp.paid_at) FROM billing_payments bp WHERE bp.member_id = rm.id AND bp.status = 'paid') AS last_paid_at,
+      COALESCE((SELECT SUM(ac.commission_thb) FROM affiliate_commissions ac WHERE ac.referred_member_id = rm.id AND ac.status <> 'cancelled'), 0) AS commission_generated_thb,
       pm.display_name AS partner_name
      FROM members rm
      LEFT JOIN members pm ON pm.id = rm.referred_by_member_id
-     LEFT JOIN billing_subscriptions bs ON bs.member_id = rm.id AND bs.status IN ('active','past_due')
      ${refWhere}
-     ORDER BY rm.referred_at DESC
-     LIMIT 60`,
+     ORDER BY total_paid_thb DESC, rm.referred_at DESC
+     LIMIT 80`,
     ...refArgs
   );
 
@@ -328,8 +357,8 @@ export async function listAffiliateDashboard(actor) {
          FROM members m
          LEFT JOIN affiliate_partners ap ON ap.member_id = m.id
          WHERE m.line_id NOT LIKE 'Udemo_%'
-         ORDER BY m.created_at DESC
-         LIMIT 50`
+         ORDER BY CASE WHEN ap.code IS NOT NULL THEN 0 ELSE 1 END, m.created_at DESC
+         LIMIT 100`
       )
     : [];
 

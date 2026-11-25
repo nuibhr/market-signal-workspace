@@ -426,4 +426,40 @@ test('resolveTelegramStaffLeadDestination isolates broker staff channels and fal
     TELEGRAM_CHAT_ID: '-100_CUSTOMER',
   });
   assert.equal(leakProtected.chatId, null);
+
+  // ASL sub-teams route to dedicated team chat/thread or fall back to ASL/staff channel
+  const kaijaDest = resolveTelegramStaffLeadDestination('050', {
+    TELEGRAM_CHAT_ID_LEADS_ASL: '-100_ASL_MAIN',
+    TELEGRAM_CHAT_ID_LEADS_ASL_KAIJA: '-100_ASL_KAIJA',
+    TELEGRAM_THREAD_ID_LEADS_ASL_KAIJA: '77',
+  }, 'kaija');
+  assert.equal(kaijaDest.chatId, '-100_ASL_KAIJA');
+  assert.equal(kaijaDest.messageThreadId, 77);
+
+  const miraFallback = resolveTelegramStaffLeadDestination('050', {
+    TELEGRAM_CHAT_ID_LEADS_ASL: '-100_ASL_MAIN',
+  }, 'mira');
+  assert.equal(miraFallback.chatId, '-100_ASL_MAIN');
+});
+
+test('TELEGRAM_STAFF_ROUTES_JSON routes ASLKK Topics (Kaija/Mira) and Trinity cleanly without leaking other brokers or payments', async () => {
+  const { resolveTelegramStaffPaymentDestination } = await import('./broadcaster.mjs');
+  const env = {
+    TELEGRAM_CHAT_ID_STAFF: '-1004383494844',
+    TELEGRAM_STAFF_ROUTES_JSON: JSON.stringify({
+      leads: {
+        '050': { chatId: '-1004383494844', teams: { kaija: { threadId: 8 }, mira: { threadId: 10 } } },
+        '022': { chatId: '-1003721825491' },
+      },
+    }),
+  };
+
+  assert.deepEqual(resolveTelegramStaffLeadDestination('050', env, 'kaija'), { chatId: '-1004383494844', messageThreadId: 8 });
+  assert.deepEqual(resolveTelegramStaffLeadDestination('050', env, 'mira'), { chatId: '-1004383494844', messageThreadId: 10 });
+  assert.deepEqual(resolveTelegramStaffLeadDestination('050', env, 'toke'), { chatId: '-1004383494844', messageThreadId: null });
+  assert.deepEqual(resolveTelegramStaffLeadDestination('050', env, null), { chatId: '-1004383494844', messageThreadId: null });
+  assert.deepEqual(resolveTelegramStaffLeadDestination('022', env, null), { chatId: '-1003721825491', messageThreadId: null });
+  // Pi (003) and Stripe payments must NOT leak into ASLKK (-1004383494844) just because TELEGRAM_CHAT_ID_STAFF previously pointed there
+  assert.deepEqual(resolveTelegramStaffLeadDestination('003', env, null), { chatId: null, messageThreadId: null });
+  assert.deepEqual(resolveTelegramStaffPaymentDestination(env), { chatId: null, messageThreadId: null });
 });

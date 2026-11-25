@@ -1,4 +1,4 @@
-import Workspace from '../../components/workspace.jsx';
+import Workspace from '../../components/workspace/workspace.jsx';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'US Stocks & Global ETFs | Nugaom AI Pick' };

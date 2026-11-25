@@ -135,6 +135,18 @@ async function verifyFlow(t) {
     assert.equal((await read(expired,'thread',thread.threadId)).total,2);
     await assert.rejects(mutateCommunity(expired,{...threadBody,operationId:randomUUID()}),{message:'THREAD_CLOSED'});
   });
+  await t.test('message reactions toggle cleanly and block hidden messages',async()=>{
+    const visible=(await read(other,'room','thai')).messages[0];
+    assert.equal(visible.likes,0);assert.equal(visible.liked,false);
+    const liked=await change(other,{action:'react-message',messageId:visible.id});
+    assert.equal(liked.liked,true);
+    const afterLike=(await read(other,'room','thai')).messages[0];
+    assert.equal(afterLike.likes,1);assert.equal(afterLike.liked,true);
+    const unliked=await change(other,{action:'react-message',messageId:visible.id});
+    assert.equal(unliked.liked,false);
+    assert.equal((await read(other,'room','thai')).messages[0].likes,0);
+    await assert.rejects(change(other,{action:'react-message',messageId:roomMessage}),{message:'MESSAGE_NOT_FOUND'});
+  });
   await t.test('fresh membership state and validation prevent stale access and malformed messages',async()=>{
     await storage.run("UPDATE members SET subscription_ends_at=? WHERE id=?",new Date(Date.now()-1000).toISOString(),member.id);
     await assert.rejects(read(member,'room','lounge'),{message:'MEMBERSHIP_REQUIRED'});

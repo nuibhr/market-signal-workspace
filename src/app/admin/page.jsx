@@ -1,7 +1,9 @@
+import { headers } from 'next/headers.js';
 import { currentMember } from '../../membership/server.mjs';
 import { isAdmin, getBrokerStaffRole } from '../../membership/store.mjs';
 import { getAffiliateProfile } from '../../membership/affiliates.mjs';
-import AdminConsole from '../../components/admin-console.jsx';
+import { isLocalDevHeaders } from '../../membership/dev-mode-policy.mjs';
+import AdminConsole from '../../components/admin/admin-console.jsx';
 import AdminLoginCard from '../../components/admin/admin-login-card.jsx';
 
 export const runtime = 'nodejs';
@@ -14,7 +16,8 @@ export default async function Page() {
   const affProfile = await getAffiliateProfile(member);
   const activeAffiliate = affProfile?.status === 'active' ? affProfile : null;
   if (!member || (!isAdmin(member) && !brokerRole && !activeAffiliate)) {
-    return <AdminLoginCard />;
+    const devModeAvailable = isLocalDevHeaders(await headers());
+    return <AdminLoginCard devModeAvailable={devModeAvailable} />;
   }
   return <AdminConsole initialBrokerRole={brokerRole} initialAffiliateOnly={Boolean(!isAdmin(member) && !brokerRole && activeAffiliate)} />;
 }

@@ -136,7 +136,7 @@ export function buildEveningHomeworkSpeech(rows = [], regime = 'ตลาดผ�
 export function buildDrMorningBriefSpeech(drRows = []) {
   const picks = (drRows || []).filter(Boolean).slice(0, 3);
   if (!picks.length) {
-    return 'โพยดีอาร์รอบเก้าโมงครึ่ง กำลังซิงก์ราคาหุ้นแม่ค่ะ';
+    return 'โพยดีอาร์รอบแปดโมงเช้า กำลังซิงก์ราคาหุ้นแม่ค่ะ';
   }
   const fmt = v => Number(Number(v).toFixed(2)).toLocaleString('th-TH', { maximumFractionDigits: 2 });
   const parts = picks.map((item) => {
@@ -146,7 +146,7 @@ export function buildDrMorningBriefSpeech(drRows = []) {
     const stop = item.stop ?? item.plan?.stopLoss ?? (item.thbPrice ? item.thbPrice * 0.94 : 0);
     return `${name} รับ ${fmt(support)} ต้าน ${fmt(target)} คัท ${fmt(stop)}`;
   });
-  return `โพยดีอาร์เด่นรอบเก้าโมงครึ่ง 3 ตัว ${parts.join(', ')} บาทค่ะ`;
+  return `โพยดีอาร์เด่นรอบแปดโมงเช้า 3 ตัว ${parts.join(', ')} บาทค่ะ`;
 }
 
 export function buildDrEveningHomeworkSpeech(drRows = [], options = {}) {

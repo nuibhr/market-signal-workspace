@@ -1,5 +1,5 @@
 'use client';
-import { TrendingUp, Radar, ShieldCheck, CandlestickChart, Award } from 'lucide-react';
+import { TrendingUp, Radar, ShieldCheck, CandlestickChart, Award, Sparkles } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import styles from './thai-workspace.module.css';
 
@@ -75,6 +75,30 @@ export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, 
         <button type="button" className={styles.scan} onClick={onOpenScanner}>
           สแกนตามสไตล์ (Multi-Strategy) ↗
         </button>
+        <a
+          href="#section-research"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById('section-research')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '10px 14px',
+            borderRadius: '12px',
+            background: 'rgba(56, 189, 248, 0.14)',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
+            color: '#38bdf8',
+            fontWeight: 700,
+            fontSize: '12.5px',
+            textDecoration: 'none',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <Sparkles size={14} />
+          วิเคราะห์หุ้นด้วย AI &amp; Consensus ↓
+        </a>
       </div>
     </section>
   );

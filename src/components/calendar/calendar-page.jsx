@@ -20,10 +20,10 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { MACRO_EVENTS, filterMacroEvents } from '../../calendar/events.mjs';
-import MobileDock from '../mobile-dock.jsx';
+import MobileDock from '../layout/mobile-dock.jsx';
 import SoundMonitorPill from '../monitor/sound-monitor-pill.jsx';
-import ProToolsNav from '../pro-tools-nav.jsx';
-import MarketNavigation from '../market-navigation.jsx';
+import ProToolsNav from '../layout/pro-tools-nav.jsx';
+import MarketNavigation from '../layout/market-navigation.jsx';
 import '../../app/landing.css';
 import '../../app/market-pages.css';
 
@@ -32,7 +32,7 @@ function getMarketLinkForTag(tag) {
   if (t.includes('set') || t.includes('บาท') || t.includes('thb') || t.includes('หุ้นไทย')) return '/thai';
   if (t.includes('tfex') || t.includes('s50')) return '/tfex';
   if (t.includes('s&p') || t.includes('nasdaq') || t.includes('us') || t.includes('ดอลลาร์') || t.includes('หุ้นสหรัฐ')) return '/us';
-  if (t.includes('ทอง') || t.includes('xau') || t.includes('forex') || t.includes('eur')) return '/forex';
+  if (t.includes('ทอง') || t.includes('xau') || t.includes('forex') || t.includes('eur')) return '/tfex';
   return '/thai';
 }
 

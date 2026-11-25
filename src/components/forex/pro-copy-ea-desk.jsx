@@ -23,7 +23,7 @@ import {
   Zap,
 } from 'lucide-react';
 import styles from './pro-copy-ea-desk.module.css';
-import { useDeskResource } from '../use-desk-resource.jsx';
+import { useDeskResource } from '../workspace/use-desk-resource.jsx';
 import { readTelegramSettings } from './telegram-settings.mjs';
 import { recordSignal } from '../../notifications/record-signal.mjs';
 

@@ -1,7 +1,7 @@
 'use client';
 import {pollAfterCompletion} from '../../monitor/poll.mjs';
 import {useEffect,useState} from 'react';
-import SignalResults from '../signal-results.jsx';
+import SignalResults from '../signals/signal-results.jsx';
 import styles from './dr-strategy.module.css';
 export default function SignalWorkflow({market,onSelect,viewRequest,onSnapshot}) {
   const [health,setHealth]=useState(null);

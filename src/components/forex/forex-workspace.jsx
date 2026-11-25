@@ -24,17 +24,17 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import MarketNavigation from "../market-navigation.jsx";
-import AmbientLiquidGlass from "../ambient-liquid-glass.jsx";
-import { AmbientDepth } from "../workspace-features.jsx";
+import MarketNavigation from "../layout/market-navigation.jsx";
+import AmbientLiquidGlass from "../landing/ambient-liquid-glass.jsx";
+import { AmbientDepth } from "../workspace/workspace-features.jsx";
 import DaytradePanel from "../daytrade/daytrade-panel.jsx";
 import ForexStudio from "./forex-studio.jsx";
 import ProCopyEaDesk from "./pro-copy-ea-desk.jsx";
-import {useDeskResource} from "../use-desk-resource.jsx";
+import {useDeskResource} from "../workspace/use-desk-resource.jsx";
 import { CORE_FOREX } from "../../daytrade/universe.mjs";
-import MemberAvatar from "../member-avatar.jsx";
+import MemberAvatar from "../account/member-avatar.jsx";
 import useMt5Connection from "./use-mt5-connection.jsx";
-import OwnerDataPreview from "../owner-data-preview.jsx";
+import OwnerDataPreview from "../admin/owner-data-preview.jsx";
 import ConnectionPanel from "./connection-panel.jsx";
 import InstrumentUniverse from "./instrument-universe.jsx";
 import TerminalChart, { DemoBadge } from "./terminal-chart.jsx";

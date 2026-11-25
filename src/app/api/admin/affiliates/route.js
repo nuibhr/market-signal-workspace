@@ -25,7 +25,12 @@ export async function GET(request) {
   if (!(await canAccessAffiliateDashboard(member))) {
     return Response.json({ error: 'FORBIDDEN' }, { status: 403, headers: privateHeaders });
   }
-  const dashboard = await listAffiliateDashboard(member);
+  const q = new URL(request.url).searchParams;
+  const dashboard = await listAffiliateDashboard(member, {
+    status: q.get('status') || 'all',
+    source: q.get('source') || 'all',
+    q: q.get('q') || '',
+  });
   return Response.json(dashboard, { headers: privateHeaders });
 }
 

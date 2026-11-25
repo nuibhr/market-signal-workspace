@@ -43,24 +43,51 @@ export function normalizePortfolio(value) {
   if (!/^[A-Z0-9]{5,24}$/.test(number)) throw new Error('INVALID_PORTFOLIO');
   return number;
 }
+export const ASL_TEAMS = Object.freeze({
+  kaija: 'ASL ไก่จ๋า',
+  mira: 'ASL Mira',
+  toke: 'ASL Toke',
+});
+export const BUILTIN_ASL_STAFF_LINE_IDS = Object.freeze({
+  kaija: 'U050KAIJA050050050050050050050050',
+  mira: 'U050MIRA0500500500500500500500500',
+  toke: 'U050TOKE0500500500500500500500500',
+});
+export function normalizeBrokerTeam(brokerId, rawTeam) {
+  if (brokerId !== '050') return null;
+  const clean = String(rawTeam ?? '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(ASL_TEAMS, clean) ? clean : null;
+}
 export function isAdmin(member) { return Boolean(member && !isDemoIdentity(member) && process.env.ADMIN_LINE_IDS?.split(',').map(id => id.trim()).includes(member.line_id)); }
 export function getBrokerStaffRole(member, env = process.env) {
   if (!member || isDemoIdentity(member) || !member.line_id) return null;
   const superIds = (env.ADMIN_LINE_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
   if (superIds.includes(member.line_id)) {
-    return { isSuper: true, brokerId: null, brokerName: 'All Brokers', role: 'super_admin' };
+    return { isSuper: true, brokerId: null, brokerTeam: null, brokerName: 'All Brokers', role: 'super_admin' };
   }
   const piIds = (env.BROKER_003_ADMIN_LINE_IDS || env.BROKER_PI_LINE_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
   if (piIds.includes(member.line_id)) {
-    return { isSuper: false, brokerId: '003', brokerName: 'Pi Securities (บล.พาย)', role: 'broker_admin' };
+    return { isSuper: false, brokerId: '003', brokerTeam: null, brokerName: 'Pi Securities (บล.พาย)', role: 'broker_admin' };
   }
   const trinityIds = (env.BROKER_022_ADMIN_LINE_IDS || env.BROKER_TRINITY_LINE_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
   if (trinityIds.includes(member.line_id)) {
-    return { isSuper: false, brokerId: '022', brokerName: 'Trinity Securities (บล.ทรีนีตี้)', role: 'broker_admin' };
+    return { isSuper: false, brokerId: '022', brokerTeam: null, brokerName: 'Trinity Securities (บล.ทรีนีตี้)', role: 'broker_admin' };
+  }
+  const aslKaijaIds = (env.BROKER_050_KAIJA_ADMIN_LINE_IDS || env.BROKER_ASL_KAIJA_LINE_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (aslKaijaIds.includes(member.line_id) || member.line_id === BUILTIN_ASL_STAFF_LINE_IDS.kaija) {
+    return { isSuper: false, brokerId: '050', brokerTeam: 'kaija', brokerName: 'ASL ไก่จ๋า (050)', role: 'broker_admin' };
+  }
+  const aslMiraIds = (env.BROKER_050_MIRA_ADMIN_LINE_IDS || env.BROKER_ASL_MIRA_LINE_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (aslMiraIds.includes(member.line_id) || member.line_id === BUILTIN_ASL_STAFF_LINE_IDS.mira) {
+    return { isSuper: false, brokerId: '050', brokerTeam: 'mira', brokerName: 'ASL Mira (050)', role: 'broker_admin' };
+  }
+  const aslTokeIds = (env.BROKER_050_TOKE_ADMIN_LINE_IDS || env.BROKER_ASL_TOKE_LINE_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (aslTokeIds.includes(member.line_id) || member.line_id === BUILTIN_ASL_STAFF_LINE_IDS.toke) {
+    return { isSuper: false, brokerId: '050', brokerTeam: 'toke', brokerName: 'ASL Toke (050)', role: 'broker_admin' };
   }
   const aslIds = (env.BROKER_050_ADMIN_LINE_IDS || env.BROKER_ASL_LINE_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
   if (aslIds.includes(member.line_id)) {
-    return { isSuper: false, brokerId: '050', brokerName: 'ASL Securities (บล.เอเอสแอล)', role: 'broker_admin' };
+    return { isSuper: false, brokerId: '050', brokerTeam: null, brokerName: 'ASL Securities (บล.เอเอสแอล)', role: 'broker_admin' };
   }
   return null;
 }
@@ -295,10 +322,12 @@ export async function extendVipSubscription(admin,memberId,{days=30,reason='PART
   });
   return {subscriptionEndsAt:endsAt,days:safeDays};
 }
-export async function recordBrokerCommissionByStaff(actor,{memberId,brokerId,accountNo='',commissionThb=0,targetThb=DEFAULT_BROKER_MONTHLY_TARGET_THB,volumeMonth=null,extendVipDays=0,note=''}={}) {
+export async function recordBrokerCommissionByStaff(actor,{memberId,brokerId,brokerTeam=null,accountNo='',commissionThb=0,targetThb=DEFAULT_BROKER_MONTHLY_TARGET_THB,volumeMonth=null,extendVipDays=0,note=''}={}) {
   const role=getBrokerStaffRole(actor);
   const cleanBrokerId=String(brokerId??'').trim();
+  const cleanTeam=normalizeBrokerTeam(cleanBrokerId,brokerTeam??role?.brokerTeam);
   if(!role||(!role.isSuper&&role.brokerId!==cleanBrokerId))throw new Error('FORBIDDEN');
+  if(!role.isSuper&&role.brokerTeam&&cleanTeam&&role.brokerTeam!==cleanTeam)throw new Error('FORBIDDEN');
   if(typeof note!=='string'||note.length>200)throw new Error('INVALID_NOTE');
   const safeCommission=Number(commissionThb);
   if(!Number.isFinite(safeCommission)||safeCommission<0||safeCommission>10_000_000_000)throw new Error('INVALID_TRADE_VOLUME');
@@ -310,9 +339,16 @@ export async function recordBrokerCommissionByStaff(actor,{memberId,brokerId,acc
   const safeDays=Math.max(0,Math.min(365,Math.floor(Number(extendVipDays)||0)));
   const roundedCommission=Math.round(safeCommission);
   const qualified=roundedCommission>=safeTarget;
+  // Security policy: Only Super Admin (Owner) can grant or extend free Partner VIP access.
+  // Broker / affiliate staff can record monthly commission and submit for Super Admin approval.
+  const canGrantFreeVip=Boolean(role.isSuper);
+  const effectiveDays=canGrantFreeVip&&qualified?safeDays:0;
+  const pendingOwnerApproval=Boolean(!canGrantFreeVip&&qualified);
+  const eventType=effectiveDays>0?'broker_vip_approved':pendingOwnerApproval?'broker_commission_submitted':'broker_trade_verified';
   let subscriptionEndsAt=null;
   let last4=null;
-  await mutateMember(memberId,actor.id,'broker_trade_verified',member=>{
+  await mutateMember(memberId,actor.id,eventType,member=>{
+    if(!role.isSuper&&role.brokerTeam&&member.broker_team&&member.broker_team!==role.brokerTeam)throw new Error('FORBIDDEN');
     const sets=[
       "broker_trade_checked_at=?",
       "broker_monthly_volume_thb=?",
@@ -320,23 +356,35 @@ export async function recordBrokerCommissionByStaff(actor,{memberId,brokerId,acc
       "broker_volume_target_thb=?",
     ];
     const params=[now,roundedCommission,cleanMonth,safeTarget];
+    if(cleanTeam){
+      sets.push("broker_team=?");
+      params.push(cleanTeam);
+    }
     if(roundedCommission>0){
       sets.push("broker_last_trade_at=?");
       params.push(now);
     }
-    if(qualified){
+    if(canGrantFreeVip&&qualified){
       sets.push("vip_revoked_reason=NULL","vip_revoked_at=NULL");
     }
     if(member.portfolio_status!=='verified'){
-      const candidateAcc=normalizePortfolio(accountNo||String(member.id).replace(/[^A-Za-z0-9]/g,'').slice(0,12).padEnd(8,'0'));
+      const fallbackAcc=String(member.id).replace(/[^A-Za-z0-9]/g,'').slice(0,12).padEnd(8,'0');
+      let candidateAcc;
+      try { candidateAcc=normalizePortfolio(accountNo||fallbackAcc); }
+      catch { candidateAcc=normalizePortfolio(fallbackAcc); }
       last4=candidateAcc.slice(-4);
-      sets.push("broker=COALESCE(broker,?)","portfolio_hash=COALESCE(portfolio_hash,?)","portfolio_last4=COALESCE(portfolio_last4,?)","portfolio_status='verified'","portfolio_submitted_at=COALESCE(portfolio_submitted_at,?)","portfolio_verified_at=COALESCE(portfolio_verified_at,?)");
-      params.push(cleanBroker,portfolioDigest(cleanBroker,candidateAcc),last4,now,now);
+      const nextPortfolioStatus=canGrantFreeVip?'verified':'pending';
+      sets.push("broker=COALESCE(broker,?)","portfolio_hash=COALESCE(portfolio_hash,?)","portfolio_last4=COALESCE(portfolio_last4,?)","portfolio_status=?","portfolio_submitted_at=COALESCE(portfolio_submitted_at,?)");
+      params.push(cleanBroker,portfolioDigest(cleanBroker,candidateAcc),last4,nextPortfolioStatus,now);
+      if(canGrantFreeVip){
+        sets.push("portfolio_verified_at=COALESCE(portfolio_verified_at,?)");
+        params.push(now);
+      }
     }else{
       last4=member.portfolio_last4;
     }
-    if(safeDays>0&&qualified){
-      subscriptionEndsAt=extendDays(member.subscription_ends_at,safeDays);
+    if(effectiveDays>0){
+      subscriptionEndsAt=extendDays(member.subscription_ends_at,effectiveDays);
       sets.push("subscription_ends_at=?");
       params.push(subscriptionEndsAt);
     }else{
@@ -347,16 +395,28 @@ export async function recordBrokerCommissionByStaff(actor,{memberId,brokerId,acc
       params,
       details:JSON.stringify({
         brokerId:cleanBrokerId,
+        brokerTeam:cleanTeam,
         monthlyCommissionThb:roundedCommission,
         volumeMonth:cleanMonth,
         targetThb:safeTarget,
         qualified,
-        extendedDays:safeDays>0&&qualified?safeDays:0,
+        approvedByOwner:effectiveDays>0,
+        pendingOwnerApproval,
+        extendedDays:effectiveDays,
         note:note.trim(),
       }),
     };
   });
-  return {monthlyCommissionThb:roundedCommission,targetThb:safeTarget,volumeMonth:cleanMonth,qualified,subscriptionEndsAt,last4};
+  return {
+    monthlyCommissionThb:roundedCommission,
+    targetThb:safeTarget,
+    volumeMonth:cleanMonth,
+    qualified,
+    vipExtended:effectiveDays>0,
+    pendingOwnerApproval,
+    subscriptionEndsAt,
+    last4,
+  };
 }
 export async function revokePartnerVip(admin,memberId,{reason='NO_TRADING_ACTIVITY'}={}) {
   if(!isAdmin(admin))throw new Error('FORBIDDEN');

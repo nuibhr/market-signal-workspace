@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, CircleAlert, Copy, Gift, Link2, RefreshCw, Share2, UserPlus, Wallet } from 'lucide-react';
+import { Check, CircleAlert, Copy, Gift, Link2, RefreshCw, Search, Share2, UserPlus, Wallet } from 'lucide-react';
 
 const thb = v => `${Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} ฿`;
 const dt = v => (v ? new Date(v).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Bangkok' }) : '—');
@@ -22,12 +22,22 @@ export default function AdminAffiliates() {
   const [manualGross, setManualGross] = useState('399');
   const [manualPlan, setManualPlan] = useState('pro');
   const [manualNote, setManualNote] = useState('');
+  const [commStatusFilter, setCommStatusFilter] = useState('all');
+  const [commSourceFilter, setCommSourceFilter] = useState('all');
+  const [commQuery, setCommQuery] = useState('');
+  const [commSearch, setCommSearch] = useState('');
+  const [payoutNoteDrafts, setPayoutNoteDrafts] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/admin/affiliates', { cache: 'no-store' });
+      const qs = new URLSearchParams({
+        status: commStatusFilter,
+        source: commSourceFilter,
+        q: commSearch,
+      });
+      const res = await fetch(`/api/admin/affiliates?${qs.toString()}`, { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'LOAD_FAILED');
       setData(json);
@@ -36,7 +46,7 @@ export default function AdminAffiliates() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [commStatusFilter, commSourceFilter, commSearch]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -244,17 +254,56 @@ export default function AdminAffiliates() {
       )}
 
       <section className="account-card">
-        <h3>บัญชีค่าคอมมิชชั่น 30% ({(data?.commissions || []).length} รายการล่าสุด)</h3>
+        <div className="admin-section-title">
+          <div>
+            <h3>บัญชีค่าคอมมิชชั่น 30% ({(data?.commissions || []).length} รายการล่าสุด)</h3>
+            <p>คำนวณอัตโนมัติจากบิล Stripe (`invoice.paid`) และยอดโอนตรง พร้อมสถานะการโอนจ่ายให้พาร์ทเนอร์</p>
+          </div>
+        </div>
+        <div className="admin-toolbar" style={{ marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
+          <form className="admin-search" onSubmit={e => { e.preventDefault(); setCommSearch(commQuery.trim()); }}>
+            <Search size={15} />
+            <input value={commQuery} maxLength={80} onChange={e => setCommQuery(e.target.value)} placeholder="ค้นหาลูกค้า, พาร์ทเนอร์, รหัส, Invoice ID" />
+            <button className="account-secondary">ค้นหา</button>
+          </form>
+          <label>
+            สถานะ
+            <select value={commStatusFilter} onChange={e => setCommStatusFilter(e.target.value)}>
+              <option value="all">ทั้งหมด</option>
+              <option value="pending">รอโอนจ่าย</option>
+              <option value="paid">โอนจ่ายแล้ว</option>
+              <option value="cancelled">ยกเลิก</option>
+            </select>
+          </label>
+          <label>
+            แหล่งที่มา
+            <select value={commSourceFilter} onChange={e => setCommSourceFilter(e.target.value)}>
+              <option value="all">ทั้งหมด</option>
+              <option value="stripe">Stripe อัตโนมัติ</option>
+              <option value="manual">โอนตรง (Manual)</option>
+            </select>
+          </label>
+        </div>
         {!(data?.commissions || []).length ? (
-          <p className="account-empty">ยังไม่มีรายการค่าคอมมิชชั่น — ส่งลิงก์ ?ref= ของคุณให้ลูกค้าเข้าเว็บแล้วสมัครสมาชิกเพื่อเริ่มรับส่วนแบ่ง 30%</p>
+          <p className="account-empty">ยังไม่มีรายการค่าคอมมิชชั่นในตัวกรองนี้ — ส่งลิงก์ ?ref= ของคุณให้ลูกค้าเข้าเว็บแล้วสมัครสมาชิกเพื่อเริ่มรับส่วนแบ่ง 30%</p>
         ) : (
           <div className="admin-member-list">
             {data.commissions.map(item => (
               <article key={item.id}>
                 <div>
-                  <strong>{item.customer_name} · แพ็กเกจ {String(item.plan_id).toUpperCase()} ({item.interval === 'year' ? 'รายปี' : 'รายเดือน'})</strong>
-                  <small>รหัส {item.referral_code} ({item.partner_name}) · ยอดบิล {thb(item.gross_amount_thb)} · อัตรา {item.commission_rate_pct}%</small>
-                  <small>วันที่ {dt(item.created_at)} {item.payout_note ? `· ${item.payout_note}` : ''}</small>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <strong>{item.customer_name} · แพ็กเกจ {String(item.plan_id).toUpperCase()} ({item.interval === 'year' ? 'รายปี' : 'รายเดือน'})</strong>
+                    <span className={`admin-pill ${item.source === 'stripe' ? 'positive' : 'neutral'}`}>
+                      {item.source === 'stripe' ? 'Stripe อัตโนมัติ' : 'โอนตรง (Manual)'}
+                    </span>
+                  </div>
+                  <small>
+                    รหัส {item.referral_code} ({item.partner_name}) · ยอดบิล {thb(item.gross_amount_thb)} · อัตรา {item.commission_rate_pct}%
+                    {Number(item.customer_total_paid_thb) > 0 ? ` · ลูกค้าจ่าย Stripe สะสม ${thb(item.customer_total_paid_thb)}` : ''}
+                  </small>
+                  <small>
+                    วันที่ {dt(item.created_at)} · <code>{item.invoice_id}</code> {item.payout_note ? `· ${item.payout_note}` : ''}
+                  </small>
                 </div>
                 <div className="admin-member-meta">
                   <strong style={{ color: item.status === 'paid' ? '#34d399' : item.status === 'cancelled' ? '#94a3b8' : '#fbbf24' }}>
@@ -263,13 +312,22 @@ export default function AdminAffiliates() {
                   <small>{item.status === 'paid' ? `โอนแล้ว ${dt(item.paid_at)}` : item.status === 'cancelled' ? 'ยกเลิก' : 'รอโอนจ่าย'}</small>
                 </div>
                 {data?.isSuper && item.status === 'pending' && (
-                  <div className="admin-row-actions">
+                  <div className="admin-row-actions" style={{ flexWrap: 'wrap', gap: '6px' }}>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      placeholder="หมายเหตุสลิป/อ้างอิงโอน"
+                      aria-label={`หมายเหตุโอนจ่าย ${item.customer_name}`}
+                      value={payoutNoteDrafts[item.id] ?? ''}
+                      onChange={e => setPayoutNoteDrafts(prev => ({ ...prev, [item.id]: e.target.value }))}
+                      style={{ width: '150px', padding: '5px 8px', borderRadius: '8px', fontSize: '12px' }}
+                    />
                     <button
                       type="button"
                       className="account-primary"
                       disabled={busy}
                       onClick={() => submitAction(
-                        { action: 'mark-commission-status', commissionId: item.id, status: 'paid', payoutNote: 'โอนจ่ายเรียบร้อย' },
+                        { action: 'mark-commission-status', commissionId: item.id, status: 'paid', payoutNote: (payoutNoteDrafts[item.id] || '').trim() || 'โอนจ่ายเรียบร้อย' },
                         `บันทึกโอนจ่ายค่าคอม ${thb(item.commission_thb)} แล้ว`
                       )}
                     >
@@ -280,7 +338,7 @@ export default function AdminAffiliates() {
                       className="account-secondary"
                       disabled={busy}
                       onClick={() => submitAction(
-                        { action: 'mark-commission-status', commissionId: item.id, status: 'cancelled', payoutNote: 'ยกเลิกรายการ' },
+                        { action: 'mark-commission-status', commissionId: item.id, status: 'cancelled', payoutNote: (payoutNoteDrafts[item.id] || '').trim() || 'ยกเลิกรายการ' },
                         'ยกเลิกรายการค่าคอมแล้ว'
                       )}
                     >
@@ -314,6 +372,12 @@ export default function AdminAffiliates() {
                         ? '✅ VIP Active'
                         : '⏳ ยังไม่ Subscribe'}
                   </small>
+                  {Number(ref.payment_count || 0) > 0 && (
+                    <small>
+                      จ่าย Stripe รวม <strong style={{ color: '#38bdf8' }}>{thb(ref.total_paid_thb)}</strong> ({ref.payment_count} บิล)
+                      {Number(ref.commission_generated_thb) > 0 ? ` · ค่าคอม +${thb(ref.commission_generated_thb)}` : ''}
+                    </small>
+                  )}
                 </div>
               </article>
             ))}

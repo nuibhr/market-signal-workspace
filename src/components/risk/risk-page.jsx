@@ -24,10 +24,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { calculatePositionSize } from '../../risk/calculator.mjs';
-import MobileDock from '../mobile-dock.jsx';
+import MobileDock from '../layout/mobile-dock.jsx';
 import SoundMonitorPill from '../monitor/sound-monitor-pill.jsx';
-import ProToolsNav from '../pro-tools-nav.jsx';
-import MarketNavigation from '../market-navigation.jsx';
+import ProToolsNav from '../layout/pro-tools-nav.jsx';
+import MarketNavigation from '../layout/market-navigation.jsx';
 import styles from './risk-page.module.css';
 
 const PRESET_MARKETS = [
@@ -42,8 +42,8 @@ const MARKET_TERMINAL_MAP = {
   thai: { href: '/thai', name: 'หุ้นไทย (SET)', chartHref: '/thai#chart-panel', scannerHref: '/thai#section-auto-pick' },
   tfex: { href: '/tfex', name: 'TFEX S50 Series', chartHref: '/tfex#chart-panel', scannerHref: '/tfex' },
   us: { href: '/us', name: 'หุ้นสหรัฐฯ (US 500)', chartHref: '/us#chart-panel', scannerHref: '/us' },
-  gold: { href: '/forex', name: 'ทองคำ XAU/USD (Forex Desk)', chartHref: '/forex#forex-content', scannerHref: '/forex' },
-  forex: { href: '/forex', name: 'Forex MT5 Desk', chartHref: '/forex#forex-content', scannerHref: '/forex' },
+  gold: { href: '/tfex', name: 'Gold Online Futures (TFEX)', chartHref: '/tfex#chart-panel', scannerHref: '/tfex' },
+  forex: { href: '/tfex', name: 'USD Futures & FX Hedge', chartHref: '/tfex#chart-panel', scannerHref: '/us#section-fx' },
 };
 
 export default function RiskPage() {

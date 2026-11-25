@@ -14,12 +14,9 @@
   "vars": {
     "STORAGE_PROVIDER": "d1",
     "SCANNER_RUNTIME": "vps",
-    "LAUNCH_MAINTENANCE": "false",
-    "DEMO_LOGIN_ENABLED": "false",
     "AI_ANALYSIS_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "NODE_ENV": "production",
     "AUTO_PICK_RUNTIME": "cloudflare",
-    "AUTO_PICK_SCHEDULE_MINUTES": "5",
     "APP_ORIGIN": "https://nugaom-ai-pick.nuibhr1.workers.dev",
     "LINE_REDIRECT_URI": "https://nugaom-ai-pick.nuibhr1.workers.dev/api/auth/line/callback",
     "SETTRADE_DISPLAY_RIGHTS_CONFIRMED": "true",

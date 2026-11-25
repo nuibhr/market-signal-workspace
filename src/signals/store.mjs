@@ -6,6 +6,7 @@ import { signalUniverse } from './data.mjs';
 import {buildDecisionBrief} from './decision-brief.mjs';
 import {discoveryIntervalMs,ACTIVE_MONITOR_INTERVAL_MS} from './cadence.mjs';
 import {scanAgeMinutes,sharedDaily,sharedCached} from '../market-data/shared-policy.mjs';
+import {broadcastAutoPickEvent} from '../notifications/broadcaster.mjs';
 const json = row => ({ ...JSON.parse(row.payload_json), revision:row.revision });
 const fault = code => Object.assign(new Error(code), { code });
 export function defaultSignalCosts(asset) { return asset.id === 'thai' ? thaiResearchCosts(asset.sectionId?.startsWith('MAI')?'small':'large') : asset.id === 'dr' ? drResearchCosts() : null; }
@@ -58,6 +59,13 @@ export async function saveReferenceAdvance(previous, signal, events) {
     queries.push(operation(`INSERT OR IGNORE INTO signal_desk_events(id,signal_id,market,symbol,type,created_at,payload_json) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM signal_desk_signals WHERE id=? AND last_operation=?)`,id,signal.id,signal.market,signal.symbol,e.type,e.createdAt,JSON.stringify(e),signal.id,token));
   }
   await storage.batch(queries);
+  if (Array.isArray(events) && events.length) {
+    for (const e of events) {
+      if (['ENTRY', 'TARGET', 'STOP'].includes(e?.type)) {
+        broadcastAutoPickEvent(signal, { type: e.type, price: e.price, detail: e.detail }).catch(() => {});
+      }
+    }
+  }
 }
 export async function signalDeskFeed(memberId, { market='thai',page=1,query='',mode='all',favorites=null,after=null,recordId=null } = {}) {
   const profile = await usCostProfile(memberId), profileId = market==='us'?profile?.id??'unconfigured':'standard';

@@ -23,7 +23,7 @@ const RecordDetails=component('../components/monitor/trade-record.jsx').TradeRec
 const DecisionPlan=component('../components/dr/decision-desk.jsx').DecisionPlan;
 const {ThaiScreenerTable,filterThaiRows}=component('../components/thai/thai-screener-dashboard.jsx');
 const Radar=component('../components/dr/dr-strategy-radar.jsx').default;
-const {MarketScanner}=component('../components/workspace-features.jsx');
+const {MarketScanner}=component('../components/workspace/workspace-features.jsx');
 const {default:ThaiWorkspaceNav,THAI_VIEWS,thaiViewForHash}=component('../components/thai/thai-workspace-nav.jsx');
 test('Thai workspace exposes stable deep links, one selected view and a reachable style scanner',()=>{
  for(const view of THAI_VIEWS){
@@ -105,7 +105,7 @@ test('actual record details show entry, exit, timeline, counted state and same l
   assert.ok(review.includes('ยังไม่นับในสถิติไม้ปิด'));assert.ok(!review.includes('นับในสถิติแล้ว 1 ไม้'));
 });
 test('enabled legacy Swing shell renders with centralized audio state, without a missing speechState variable',()=>{
-  const path=new URL('../components/signal-desk.jsx',import.meta.url),nativeRequire=createRequire(path);
+  const path=new URL('../components/signals/signal-desk.jsx',import.meta.url),nativeRequire=createRequire(path);
   const source=readFileSync(path,'utf8').replace(/import DaytradePanel from .*?;/,"const DaytradePanel=()=>null;").replace(/import \{useMonitor\} from .*?;/,"const useMonitor=()=>({audio:'blocked'});")+"\nexport {LegacySignalDesk};";
   const compiled=transformSync(source,{jsc:{parser:{syntax:'ecmascript',jsx:true},transform:{react:{runtime:'automatic'}}},module:{type:'commonjs'}}).code;
   const module={exports:{}};new Function('require','module','exports',compiled)(nativeRequire,module,module.exports);

@@ -1,7 +1,13 @@
 import { HfInference } from '@huggingface/inference';
+import { sameOrigin } from '../../../membership/server.mjs';
+import { rateLimit } from '../../../security/request-guard.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+function clientKey(request) {
+  return request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+}
 
 const THAI_CHAR_REGEX = /[\u0E00-\u0E7F]/;
 const MAX_TEXT_LENGTH = 1000;
@@ -160,6 +166,8 @@ async function generateSpeech(text, { engine = 'auto' } = {}) {
 
 export async function GET(request) {
   try {
+    const limited = await rateLimit('tts-get', clientKey(request), 30).catch(() => null);
+    if (limited) return limited;
     const { searchParams } = new URL(request.url);
     const rawText = searchParams.get('text') || searchParams.get('t') || '';
     const text = rawText.trim();
@@ -170,7 +178,7 @@ export async function GET(request) {
     }
 
     if (text.length > MAX_TEXT_LENGTH) {
-      return Response.json({ error: 'TEXT_TOO_LONG', message: 'ข้อความยาวเกินกำหนด (สูงสุด 600 อักษร)' }, { status: 400 });
+      return Response.json({ error: 'TEXT_TOO_LONG', message: 'ข้อความยาวเกินกำหนด (สูงสุด 1,000 อักษร)' }, { status: 400 });
     }
 
     if (!THAI_CHAR_REGEX.test(text)) {
@@ -189,11 +197,11 @@ export async function GET(request) {
         'X-TTS-Cache': fromCache ? 'HIT' : 'MISS',
       },
     });
-  } catch (error) {
+  } catch {
     return Response.json(
       {
         error: 'TTS_SYNTHESIS_FAILED',
-        message: error?.message || 'ไม่สามารถแปลงข้อความเป็นเสียงได้',
+        message: 'ไม่สามารถแปลงข้อความเป็นเสียงได้ในขณะนี้',
       },
       { status: 503 }
     );
@@ -202,6 +210,11 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    if (!sameOrigin(request)) {
+      return Response.json({ error: 'INVALID_ORIGIN' }, { status: 403 });
+    }
+    const limited = await rateLimit('tts-post', clientKey(request), 30).catch(() => null);
+    if (limited) return limited;
     const body = await request.json().catch(() => ({}));
     const rawText = body.text || '';
     const text = typeof rawText === 'string' ? rawText.trim() : '';
@@ -231,11 +244,11 @@ export async function POST(request) {
         'X-TTS-Cache': fromCache ? 'HIT' : 'MISS',
       },
     });
-  } catch (error) {
+  } catch {
     return Response.json(
       {
         error: 'TTS_SYNTHESIS_FAILED',
-        message: error?.message || 'ไม่สามารถแปลงข้อความเป็นเสียงได้',
+        message: 'ไม่สามารถแปลงข้อความเป็นเสียงได้ในขณะนี้',
       },
       { status: 503 }
     );

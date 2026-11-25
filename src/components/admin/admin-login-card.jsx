@@ -8,12 +8,15 @@ import styles from './admin-login-card.module.css';
 
 const BROKER_TABS = [
   { id: 'super', label: '👑 ผู้ดูแลระบบ (Super Admin)', brokerId: null, hint: 'เข้าดูได้ทุกส่วน ควบคุมระบบทั้งหมด' },
-  { id: '003', label: '🥧 บล.พาย (Pi 003)', brokerId: '003', hint: 'ดูเฉพาะรายชื่อลูกค้า บล.พาย (003)' },
+  { id: '050_kaija', label: '🐔 ASL ไก่จ๋า (050)', brokerId: '050', hint: 'ดูเฉพาะรายชื่อลูกค้าทีม ASL ไก่จ๋า (050)' },
+  { id: '050_mira', label: '✨ ASL Mira (050)', brokerId: '050', hint: 'ดูเฉพาะรายชื่อลูกค้าทีม ASL Mira (050)' },
+  { id: '050_toke', label: '🔥 ASL Toke (050)', brokerId: '050', hint: 'ดูเฉพาะรายชื่อลูกค้าทีม ASL Toke (050)' },
+  { id: '050', label: '⚡ บล.เอเอสแอล (ASL รวม)', brokerId: '050', hint: 'ดูรายชื่อลูกค้า บล.เอเอสแอล (050) ทั้งหมด' },
   { id: '022', label: '🌟 บล.ทรีนีตี้ (Trinity 022)', brokerId: '022', hint: 'ดูเฉพาะรายชื่อลูกค้า บล.ทรีนีตี้ (022)' },
-  { id: '050', label: '⚡ บล.เอเอสแอล (ASL 050)', brokerId: '050', hint: 'ดูเฉพาะรายชื่อลูกค้า บล.เอเอสแอล (050)' },
+  { id: '003', label: '🥧 บล.พาย (Pi 003)', brokerId: '003', hint: 'ดูเฉพาะรายชื่อลูกค้า บล.พาย (003)' },
 ];
 
-export default function AdminLoginCard() {
+export default function AdminLoginCard({ devModeAvailable = false }) {
   const [selectedTab, setSelectedTab] = useState('super');
   const [key, setKey] = useState('');
   const [showKey, setShowKey] = useState(false);
@@ -130,6 +133,29 @@ export default function AdminLoginCard() {
             {!busy && <ArrowRight size={16} />}
           </button>
         </form>
+
+        {devModeAvailable && (
+          <div style={{ marginTop: '14px', textAlign: 'center' }}>
+            <Link
+              href="/dev"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '9px 14px',
+                borderRadius: '10px',
+                border: '1px solid rgba(56, 189, 248, 0.35)',
+                background: 'rgba(56, 189, 248, 0.1)',
+                color: '#38bdf8',
+                textDecoration: 'none',
+                fontSize: '13px',
+                fontWeight: 600,
+              }}
+            >
+              🛠️ โหมดพัฒนา (Local): เข้าดูระบบจริง / สลับทุกสิทธิ์ทันที →
+            </Link>
+          </div>
+        )}
 
         <div className={styles.footerLinks}>
           <Link href="/" className={styles.backHome}>

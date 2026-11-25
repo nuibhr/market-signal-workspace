@@ -19,10 +19,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { analyzeMarketStructure } from '../../developers/structure.mjs';
-import MobileDock from '../mobile-dock.jsx';
+import MobileDock from '../layout/mobile-dock.jsx';
 import SoundMonitorPill from '../monitor/sound-monitor-pill.jsx';
-import ProToolsNav from '../pro-tools-nav.jsx';
-import MarketNavigation from '../market-navigation.jsx';
+import ProToolsNav from '../layout/pro-tools-nav.jsx';
+import MarketNavigation from '../layout/market-navigation.jsx';
 import '../../app/landing.css';
 import '../../app/market-pages.css';
 

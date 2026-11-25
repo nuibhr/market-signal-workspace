@@ -15,23 +15,15 @@ import {
 import {soundPreference,subscribeSoundPreference,SOUND_PREFERENCE_KEY} from '../../monitor/preferences.mjs';
 import {useMonitor} from '../monitor/monitor-provider.jsx';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
-import TelegramVipJoinButton from '../telegram-vip-join-button.jsx';
+import TelegramVipJoinButton from '../account/telegram-vip-join-button.jsx';
 import styles from './thai-screener.module.css';
 
 const n=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:d}):'—';
 const stageNames={1:'Stage 1 · สะสมฐาน',2:'Stage 2 · ขาขึ้น',3:'Stage 3 · เริ่มอ่อน',4:'Stage 4 · ขาลง'};
 
 export const THAI_CURATED_FALLBACK_ROWS = [
-  { symbol: 'DELTA', name: 'DELTA ELECTRONICS (THAILAND)', market: 'thai', section: 'SET100', sector: 'ETRON', sectorLabel: 'ชิ้นส่วนอิเล็กทรอนิกส์', price: 191.0, changePercent: 0.53, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 8, stage: 2, status: 'available', templatePass: true, volumeBreakout: true, pullback: false, rsi: 64.2, pe: 52.4, dividendPercent: 0.8, rvol: 1.85, rs: { outperforming: true, excessReturnPercent: 18.4 }, criteria: [], planFrame: 'D1', plan: { entry: 189.0, stopLoss: 180.0, minimumTarget: 207.0, stopPercent: 4.76, netRiskPerUnit: 9.0 } },
-  { symbol: 'ADVANC', name: 'ADVANCED INFO SERVICE', market: 'thai', section: 'SET100', sector: 'ICT', sectorLabel: 'เทคโนโลยีสารสนเทศและการสื่อสาร', price: 342.0, changePercent: -0.29, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 8, stage: 2, status: 'available', templatePass: true, volumeBreakout: true, pullback: true, rsi: 61.5, pe: 24.8, dividendPercent: 3.4, rvol: 1.62, rs: { outperforming: true, excessReturnPercent: 14.2 }, criteria: [], planFrame: 'D1', plan: { entry: 339.0, stopLoss: 325.0, minimumTarget: 367.0, stopPercent: 4.13, netRiskPerUnit: 14.0 } },
-  { symbol: 'GULF', name: 'GULF ENERGY DEVELOPMENT', market: 'thai', section: 'SET100', sector: 'ENERG', sectorLabel: 'พลังงานและสาธารณูปโภค', price: 62.75, changePercent: 0.0, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 8, stage: 2, status: 'available', templatePass: true, volumeBreakout: false, pullback: true, rsi: 59.8, pe: 34.5, dividendPercent: 1.9, rvol: 1.48, rs: { outperforming: true, excessReturnPercent: 12.6 }, criteria: [], planFrame: 'D1', plan: { entry: 62.0, stopLoss: 59.0, minimumTarget: 68.0, stopPercent: 4.84, netRiskPerUnit: 3.0 } },
-  { symbol: 'CPALL', name: 'CP ALL PUBLIC COMPANY', market: 'thai', section: 'SET100', sector: 'COMM', sectorLabel: 'พาณิชย์', price: 49.0, changePercent: 0.0, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 7, stage: 2, status: 'available', templatePass: true, volumeBreakout: true, pullback: true, rsi: 58.4, pe: 23.1, dividendPercent: 2.1, rvol: 1.54, rs: { outperforming: true, excessReturnPercent: 9.8 }, criteria: [], planFrame: 'D1', plan: { entry: 48.25, stopLoss: 46.0, minimumTarget: 52.75, stopPercent: 4.66, netRiskPerUnit: 2.25 } },
-  { symbol: 'BDMS', name: 'BANGKOK DUSIT MEDICAL SERVICES', market: 'thai', section: 'SET100', sector: 'HELTH', sectorLabel: 'การแพทย์', price: 20.0, changePercent: 1.01, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 7, stage: 2, status: 'available', templatePass: true, volumeBreakout: false, pullback: true, rsi: 55.2, pe: 27.6, dividendPercent: 2.6, rvol: 1.25, rs: { outperforming: true, excessReturnPercent: 6.4 }, criteria: [], planFrame: 'D1', plan: { entry: 19.7, stopLoss: 18.8, minimumTarget: 21.5, stopPercent: 4.57, netRiskPerUnit: 0.9 } },
-  { symbol: 'KBANK', name: 'KASIKORNBANK', market: 'thai', section: 'SET100', sector: 'BANK', sectorLabel: 'ธนาคาร', price: 252.0, changePercent: 2.44, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 8, stage: 2, status: 'available', templatePass: true, volumeBreakout: false, pullback: true, rsi: 57.9, pe: 8.4, dividendPercent: 4.8, rvol: 1.32, rs: { outperforming: true, excessReturnPercent: 8.5 }, criteria: [], planFrame: 'D1', plan: { entry: 249.0, stopLoss: 238.0, minimumTarget: 271.0, stopPercent: 4.42, netRiskPerUnit: 11.0 } },
-  { symbol: 'PTT', name: 'PTT PUBLIC COMPANY', market: 'thai', section: 'SET100', sector: 'ENERG', sectorLabel: 'พลังงานและสาธารณูปโภค', price: 38.0, changePercent: -0.65, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 7, stage: 2, status: 'available', templatePass: true, volumeBreakout: false, pullback: true, rsi: 54.6, pe: 9.2, dividendPercent: 5.8, rvol: 1.18, rs: { outperforming: true, excessReturnPercent: 4.2 }, criteria: [], planFrame: 'D1', plan: { entry: 37.5, stopLoss: 36.0, minimumTarget: 40.5, stopPercent: 4.0, netRiskPerUnit: 1.5 } },
-  { symbol: 'AOT', name: 'AIRPORTS OF THAILAND', market: 'thai', section: 'SET100', sector: 'TRANS', sectorLabel: 'ขนส่งและโลจิสติกส์', price: 61.5, changePercent: -0.4, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 7, stage: 2, status: 'available', templatePass: true, volumeBreakout: true, pullback: false, rsi: 60.1, pe: 41.2, dividendPercent: 1.3, rvol: 1.58, rs: { outperforming: true, excessReturnPercent: 7.4 }, criteria: [], planFrame: 'D1', plan: { entry: 60.75, stopLoss: 58.0, minimumTarget: 66.25, stopPercent: 4.53, netRiskPerUnit: 2.75 } },
-  { symbol: 'SCB', name: 'SCB X PUBLIC COMPANY', market: 'thai', section: 'SET100', sector: 'BANK', sectorLabel: 'ธนาคาร', price: 154.0, changePercent: 0.65, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 7, stage: 2, status: 'available', templatePass: true, volumeBreakout: false, pullback: true, rsi: 56.3, pe: 9.1, dividendPercent: 7.2, rvol: 1.22, rs: { outperforming: true, excessReturnPercent: 6.9 }, criteria: [], planFrame: 'D1', plan: { entry: 152.0, stopLoss: 145.0, minimumTarget: 166.0, stopPercent: 4.61, netRiskPerUnit: 7.0 } },
-  { symbol: 'BH', name: 'BUMRUNGRAD HOSPITAL', market: 'thai', section: 'SET100', sector: 'HELTH', sectorLabel: 'การแพทย์', price: 190.5, changePercent: -0.26, priceDay: 'EOD อ้างอิง', source: 'SET100 Reference', score: 8, stage: 2, status: 'available', templatePass: true, volumeBreakout: true, pullback: false, rsi: 62.8, pe: 28.4, dividendPercent: 2.0, rvol: 1.64, rs: { outperforming: true, excessReturnPercent: 11.2 }, criteria: [], planFrame: 'D1', plan: { entry: 188.0, stopLoss: 179.0, minimumTarget: 206.0, stopPercent: 4.79, netRiskPerUnit: 9.0 } },
+  { symbol: 'DELTA', name: 'DELTA ELECTRONICS (THAILAND)', market: 'thai', section: 'SET100', sector: 'ETRON', sectorLabel: 'ชิ้นส่วนอิเล็กทรอนิกส์', price: null, changePercent: null, priceDay: null, source: 'SET100 Reference', score: null, stage: null, status: 'available', templatePass: false, volumeBreakout: false, pullback: false, rsi: null, pe: null, dividendPercent: null, rvol: null, rs: null, criteria: [], planFrame: 'D1', plan: null },
+  { symbol: 'ADVANC', name: 'ADVANCED INFO SERVICE', market: 'thai', section: 'SET100', sector: 'ICT', sectorLabel: 'เทคโนโลยีสารสนเทศและการสื่อสาร', price: null, changePercent: null, priceDay: null, source: 'SET100 Reference', score: null, stage: null, status: 'available', templatePass: false, volumeBreakout: false, pullback: false, rsi: null, pe: null, dividendPercent: null, rvol: null, rs: null, criteria: [], planFrame: 'D1', plan: null },
 ];
 
 const presets = [
@@ -55,14 +47,26 @@ const PRESET_TIPS = {
 export function getDoctorAnalysis(row) {
   if (!row) return null;
   const p = row.price;
-  const hasPlan = Boolean(row.plan);
+  const hasPlan = Boolean(row.plan && Number.isFinite(row.plan.entry));
   const support = hasPlan ? row.plan.entry : p ? Number((p * 0.975).toFixed(2)) : null;
   const stop = hasPlan ? row.plan.stopLoss : p ? Number((p * 0.94).toFixed(2)) : null;
   const stopPct = hasPlan ? row.plan.stopPercent : 6.0;
   const target1 = hasPlan ? row.plan.minimumTarget : p ? Number((p * 1.08).toFixed(2)) : null;
-  const target1Pct = hasPlan ? Number((row.plan.stopPercent * 2).toFixed(1)) : 8.0;
-  const target2 = hasPlan ? Number((row.plan.entry + (row.plan.entry - row.plan.stopLoss) * 2.5).toFixed(2)) : p ? Number((p * 1.15).toFixed(2)) : null;
-  const target2Pct = hasPlan ? Number((row.plan.stopPercent * 3).toFixed(1)) : 15.0;
+  const target1Pct = hasPlan && support > 0 && target1 > 0
+    ? Number((((target1 - support) / support) * 100).toFixed(1))
+    : hasPlan
+      ? Number((row.plan.stopPercent * 2).toFixed(1))
+      : 8.0;
+  const target2 = hasPlan
+    ? Number((row.plan.target2 ?? (row.plan.entry + (row.plan.entry - row.plan.stopLoss) * 3)).toFixed(2))
+    : p
+      ? Number((p * 1.15).toFixed(2))
+      : null;
+  const target2Pct = hasPlan && support > 0 && target2 > 0
+    ? Number((((target2 - support) / support) * 100).toFixed(1))
+    : hasPlan
+      ? Number((row.plan.stopPercent * 3).toFixed(1))
+      : 15.0;
 
   let tone = 'neutral', title = '⚪ กำลังประมวลผลข้อมูลทางเทคนิค', advice = 'วางแผนตามกรอบความเสี่ยงมาตรฐาน และกำหนดจุด Stop Loss เสมอ';
   if (row.stage === 2 && row.templatePass) {
@@ -120,7 +124,8 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
 
  /* ─── Instant Stock Doctor State ─── */
  const [doctorInput,setDoctorInput]=useState('DELTA');
- const [doctorResult,setDoctorResult]=useState(()=>THAI_CURATED_FALLBACK_ROWS[0]);
+ const [doctorResult,setDoctorResult]=useState(null);
+ const [doctorBusy,setDoctorBusy]=useState(false);
  const [doctorUsed,setDoctorUsed]=useState(0);
  const [quotaExceeded,setQuotaExceeded]=useState(false);
 
@@ -233,7 +238,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
  },[signalAccess,revision,visible,apiUrl]);
 
  const isUnlocked=signalAccess===true||ownerPreview;
- const rawRows=data?.rows??[],rows=isUnlocked?(rawRows.length?rawRows:THAI_CURATED_FALLBACK_ROWS):[],stats=data?.stats;
+ const rawRows=data?.rows??[],rows=isUnlocked?rawRows:[],stats=data?.stats,scanSummary=data?.scanSummary;
  const previewLockedRows=useMemo(()=>THAI_CURATED_FALLBACK_ROWS.slice(0,2).map(r=>({...r,price:null,changePercent:null,plan:null,score:null,rsi:null,pe:null,dividendPercent:null,rvol:null,rs:null,status:'available'})),[]);
  const displayRows=isUnlocked?rows:previewLockedRows;
  const filtered=useMemo(()=>filterThaiRows(displayRows,{preset,query,savedOnly,favorites,sector,peMax,rsiMin,rsiMax,sort}),[displayRows,preset,query,savedOnly,favorites,sector,peMax,rsiMin,rsiMax,sort]);
@@ -300,23 +305,40 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
   return rows.some(r=>r.stage!==null)?weak:null;
  },[isUnlocked,rows,stats]);
 
- function handleRunDoctor(sym,{speak=true}={}){
-  const target=(sym||doctorInput||'').trim().toUpperCase();
+ async function handleRunDoctor(sym,{speak=true,countQuota=true}={}){
+  const target=(sym||doctorInput||'').trim().toUpperCase().replace(/\.BK$/i,'');
   if(!target)return;
   const isVip=signalAccess===true||ownerPreview;
-  if(!isVip&&doctorUsed>=3){
+  if(!isVip&&countQuota&&doctorUsed>=3){
    setQuotaExceeded(true);
    return;
   }
-  const match=rows.find(r=>r.symbol===target)||THAI_CURATED_FALLBACK_ROWS.find(r=>r.symbol===target);
-  if(match){
-   setDoctorResult(match);
+  const matchInRows=rows.find(r=>r.symbol===target&&Number.isFinite(r.price)&&r.price>0);
+  if(matchInRows){
+   setDoctorResult(matchInRows);
+   setQuotaExceeded(false);
+  }
+  setDoctorBusy(true);
+  let resolvedRow=matchInRows||null;
+  try{
+   const res=await fetch(`/api/stock-doctor?symbol=${encodeURIComponent(target)}&market=thai`,{cache:'no-store'});
+   const payload=await readApiJson(res);
+   if(res.ok&&payload?.row&&Number.isFinite(payload.row.price)){
+    resolvedRow=payload.row;
+   }
+  }catch(_e){
+   // fallback to matchInRows if available
+  }finally{
+   setDoctorBusy(false);
+  }
+  if(resolvedRow){
+   setDoctorResult(resolvedRow);
    setQuotaExceeded(false);
    if(speak&&voiceEnabled){
-    const analysis=getDoctorAnalysis(match);
-    speakText(buildStockSupportResistanceSpeech({...match,...analysis}));
+    const analysis=getDoctorAnalysis(resolvedRow);
+    speakText(buildStockSupportResistanceSpeech({...resolvedRow,...analysis}));
    }
-   if(!isVip){
+   if(!isVip&&countQuota){
     const today=new Date().toISOString().slice(0,10);
     const nextUsed=doctorUsed+1;
     setDoctorUsed(nextUsed);
@@ -333,10 +355,25 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
   }
  }
 
+ useEffect(()=>{
+  let cancelled=false;
+  setDoctorBusy(true);
+  fetch('/api/stock-doctor?symbol=DELTA&market=thai',{cache:'no-store'})
+   .then(async res=>{
+    const payload=await readApiJson(res);
+    if(!cancelled&&res.ok&&payload?.row&&Number.isFinite(payload.row.price)){
+     setDoctorResult(prev=>prev??payload.row);
+    }
+   })
+   .catch(()=>{})
+   .finally(()=>{if(!cancelled)setDoctorBusy(false);});
+  return()=>{cancelled=true;};
+ },[]);
+
  const doctorAnalysis=doctorResult&&!doctorResult.notInList?getDoctorAnalysis(doctorResult):null;
 
  return <section id="section-auto-pick" className={`${styles.dashboard} ${compact?styles.compact:''}`} aria-label="Thai Stock Screener">
-  {compact?<header className={styles.compactHeader}><div><h2>ระบบคัดหุ้นขาขึ้น &amp; เช็คแนวรับแนวต้าน</h2><p>วิเคราะห์ Trend Template · กรอบความเสี่ยง 2R · คัดเฉพาะหุ้นที่ความได้เปรียบสูง</p></div><button type="button" disabled={busy||signalAccess!==true} onClick={()=>setRevision(v=>v+1)}>{busy?'กำลังโหลด…':'↻ โหลดข้อมูลล่าสุด'}</button></header>:<>  <header className={styles.header}><div><span className={styles.eyebrow}>THAI EQUITIES / SET100 + mai</span><h1>ตลาดหุ้นไทย <span>Decision Terminal</span></h1><p>คัดหุ้น · เก็บไว้เฝ้า · เปิดกราฟ · ติดตามผล ในหน้าเดียว</p></div><div className={styles.actions}><button type="button" onClick={onOpenStyleScanner}>สแกนตามสไตล์ (Multi-Strategy) ↗</button><a href="#section-radar">Strategy Radar ↓</a><a href="#chart-panel">กราฟ {selectedSymbol} ↓</a><a href="#section-results" onClick={event=>{if(onResults){event.preventDefault();onResults();}}}>Trade Ledger (100 ไม้)</a><button type="button" disabled={busy||signalAccess!==true} onClick={()=>setRevision(v=>v+1)}>{busy?'กำลังโหลด…':'↻ โหลดผลล่าสุด'}</button></div></header></>}
+  {compact?<header className={styles.compactHeader}><div><h2>ระบบคัดหุ้นขาขึ้น &amp; เช็คแนวรับแนวต้าน</h2><p>วิเคราะห์ Trend Template · กรอบความเสี่ยง 2R · {scanSummary?`สแกนครบ ${scanSummary.evaluatedTotal}/${scanSummary.catalogTotal} หุ้น · คัดเฉพาะ ${rawRows.length} ตัวเด่นแบบไม่ซ้ำรอบก่อน`:'คัดเฉพาะหุ้นที่ความได้เปรียบสูง'}</p></div><button type="button" disabled={busy||signalAccess!==true} onClick={()=>setRevision(v=>v+1)}>{busy?'กำลังโหลด…':'↻ โหลดข้อมูลล่าสุด'}</button></header>:<>  <header className={styles.header}><div><span className={styles.eyebrow}>THAI EQUITIES / SET100 + mai</span><h1>ตลาดหุ้นไทย <span>Decision Terminal</span></h1><p>คัดหุ้น · เก็บไว้เฝ้า · เปิดกราฟ · ติดตามผล ในหน้าเดียว{scanSummary?` · สแกนครบ ${scanSummary.evaluatedTotal}/${scanSummary.catalogTotal} หุ้น คัดออก ${rawRows.length} ตัว (ไม่ซ้ำ)`:''}</p></div><div className={styles.actions}><button type="button" onClick={onOpenStyleScanner}>สแกนตามสไตล์ (Multi-Strategy) ↗</button><a href="#section-radar">Strategy Radar ↓</a><a href="#chart-panel">กราฟ {selectedSymbol} ↓</a><a href="#section-results" onClick={event=>{if(onResults){event.preventDefault();onResults();}}}>Trade Ledger (100 ไม้)</a><button type="button" disabled={busy||signalAccess!==true} onClick={()=>setRevision(v=>v+1)}>{busy?'กำลังโหลด…':'↻ โหลดผลล่าสุด'}</button></div></header></>}
 
   {/* ─── 0. ศูนย์ตอบโจทย์นักลงทุนไทย 3 รอบประจำวัน (09:30 / 13:30 / 17:30) + เช็คแนวรับแนวต้าน + เสียงแจ้งเตือน ─── */}
   <section className={styles.retailBriefSection} aria-label="โพยเสียงหุ้นไทย 09:30 เช้า 13:30 บ่าย และ 17:30 การบ้านหุ้นเย็นนี้">
@@ -649,9 +686,10 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
      <button
       type="button"
       className={styles.doctorSubmitBtn}
+      disabled={doctorBusy}
       onClick={()=>handleRunDoctor(doctorInput)}
      >
-      ตรวจจุดซื้อ-ขาย ↗
+      {doctorBusy?'กำลังดึงราคาจริง…':'ตรวจจุดซื้อ-ขาย ↗'}
      </button>
     </div>
     <div className={styles.doctorQuickPills}>
@@ -661,6 +699,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
        key={sym}
        type="button"
        className={styles.quickPillBtn}
+       disabled={doctorBusy}
        onClick={()=>{setDoctorInput(sym);handleRunDoctor(sym);}}
       >
        {sym}
@@ -682,12 +721,21 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
     </a>
    </div>}
 
+   {doctorBusy&&!doctorResult&&!quotaExceeded&&(
+    <article className={styles.doctorCard}>
+     <div className={styles.doctorDiagnosis} data-tone="neutral">
+      <strong>⏳ กำลังดึงราคาตลาดจริงและคำนวณแนวรับ-แนวต้าน ({doctorInput})…</strong>
+      <p>ซิงค์ราคาล่าสุดจากตลาดหลักทรัพย์ (SET) พร้อมคำนวณโครงสร้าง EMA / ATR / กรอบ 2R</p>
+     </div>
+    </article>
+   )}
+
    {doctorResult&&!quotaExceeded&&(
     <article className={styles.doctorCard}>
      {doctorResult.notInList?(
       <div className={styles.doctorDiagnosis} data-tone="yellow">
-       <strong>⚠️ ไม่พบข้อมูลหุ้น "{doctorResult.symbol}" ในจักรวาล SET100</strong>
-       <p>กรุณาตรวจสอบตัวสะกด หรือเลือกคลิกหุ้นแนะนำด้านบน เช่น DELTA, AOT, CPALL, GULF, BDMS</p>
+       <strong>⚠️ ไม่พบข้อมูลหุ้น "{doctorResult.symbol}" ในตลาดหลักทรัพย์</strong>
+       <p>กรุณาตรวจสอบตัวสะกดชื่อย่อหุ้นไทย (เช่น DELTA, AOT, CPALL, GULF, BDMS, KBANK, PTT, TRUE, BBL)</p>
       </div>
      ):(
       <>
@@ -696,7 +744,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
          <InstrumentLogo asset={{market:'thai',symbol:doctorResult.symbol}}/>
          <div>
           <strong>{doctorResult.symbol} · {doctorResult.name}</strong>
-          <small>{doctorResult.sectorLabel??doctorResult.sector??'SET'} · {doctorResult.section==='SET100'?'SET100':doctorResult.section==='MAI_INITIAL'?'mai':'หุ้นไทย'}</small>
+          <small>{doctorResult.sectorLabel??doctorResult.sector??'SET'} · {doctorResult.section==='SET100'?'SET100':doctorResult.section==='MAI_INITIAL'?'mai':'หุ้นไทย'}{doctorResult.priceDay?` · ราคาจริง ${doctorResult.priceDay}`:''}</small>
          </div>
         </div>
         <div className={styles.doctorPricePill}>

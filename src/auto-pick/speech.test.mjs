@@ -147,7 +147,7 @@ test('Thai retail 3 core questions speech builders generate clear Thai voice scr
     { symbol: 'MSFT80', thbPrice: 15.0, fairThb: 14.9, support: 14.5, target1: 16.0, target2: 17.0, stop: 14.0 },
     { symbol: 'GOOG80', thbPrice: 19.0, fairThb: 18.9, support: 18.2, target1: 20.5, target2: 21.8, stop: 17.5 },
   ];
-  assert.ok(buildDrMorningBriefSpeech(drSample).includes('รอบเก้าโมงครึ่ง'));
+  assert.ok(buildDrMorningBriefSpeech(drSample).includes('รอบแปดโมงเช้า'));
   const drLockedSpeech = buildDrEveningHomeworkSpeech(drSample, { now: lockedTime });
   assert.ok(drLockedSpeech.includes('17:30'));
 

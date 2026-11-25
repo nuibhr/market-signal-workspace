@@ -473,7 +473,26 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
 
   // Partner Lead Form states
   const [leadBroker, setLeadBroker] = useState('003'); // default Pi
+  const [leadTeam, setLeadTeam] = useState(''); // '' | 'kaija' | 'mira' for ASL 050
   const [leadType, setLeadType] = useState('existing_port'); // 'existing_port' | 'new_account'
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const refOrTeam = `${sp.get('team') || ''} ${sp.get('ref') || ''} ${document.cookie || ''}`.toUpperCase();
+      if (refOrTeam.includes('KAIJA')) {
+        setLeadBroker('050');
+        setLeadTeam('kaija');
+      } else if (refOrTeam.includes('MIRA')) {
+        setLeadBroker('050');
+        setLeadTeam('mira');
+      } else if (refOrTeam.includes('TOKE')) {
+        setLeadBroker('050');
+        setLeadTeam('toke');
+      }
+    } catch {}
+  }, []);
   const [leadAccountNo, setLeadAccountNo] = useState('');
   const [leadName, setLeadName] = useState('');
   const [leadPhone, setLeadPhone] = useState('');
@@ -535,6 +554,80 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
         if (overrideBrokerId) setBrokerId(overrideBrokerId);
         setLatency(Math.max(12, Math.round(performance.now() - start)));
         setLoading(false);
+        try {
+          const syms = demoData.holdings.map((h) => h.symbol).join(',');
+          const liveRes = await fetch(`/api/stock-doctor?symbols=${encodeURIComponent(syms)}&market=thai`, { cache: 'no-store' });
+          const liveJson = await liveRes.json();
+          if (liveRes.ok && Array.isArray(liveJson?.rows) && liveJson.rows.length > 0) {
+            const bySym = new Map(liveJson.rows.map((r) => [r.symbol, r]));
+            let detectedFx = demoData.fxEnvironment?.usdThb || 34.5;
+            const liveHoldings = demoData.holdings.map((h) => {
+              const live = bySym.get(h.symbol);
+              if (!live || !Number.isFinite(live.price) || live.price <= 0) return h;
+              if (Number.isFinite(live.fxRate) && live.fxRate > 20) detectedFx = Number(live.fxRate.toFixed(2));
+              const marketPrice = Number(live.price.toFixed(2));
+              const ratio = h.marketPrice > 0 ? marketPrice / h.marketPrice : 1;
+              const avgCost = Number((h.avgCost * ratio).toFixed(2));
+              const marketValue = Number((h.quantity * marketPrice).toFixed(2));
+              const costValue = Number((h.quantity * avgCost).toFixed(2));
+              const unrealizedPl = Number((marketValue - costValue).toFixed(2));
+              const unrealizedPlPct = costValue > 0 ? Number(((unrealizedPl / costValue) * 100).toFixed(2)) : 0;
+              const trailingStop = Number((live.plan?.entry ?? marketPrice * 0.965).toFixed(2));
+              const cutLossPrice = Number((live.plan?.stopLoss ?? marketPrice * 0.93).toFixed(2));
+              const nextDrMeta = h.drMeta
+                ? {
+                    ...h.drMeta,
+                    usPrice: Number.isFinite(live.underlyingUsd) ? live.underlyingUsd : h.drMeta.usPrice,
+                    fxRate: detectedFx,
+                    fairPrice: Number.isFinite(live.fairPrice) ? live.fairPrice : marketPrice,
+                    spreadPct: Number.isFinite(live.diffPct) ? live.diffPct : 0,
+                    fxImpact: `อัตราแลกเปลี่ยนจริง (${detectedFx} ฿)`,
+                  }
+                : undefined;
+              return {
+                ...h,
+                marketPrice,
+                avgCost,
+                marketValue,
+                unrealizedPl,
+                unrealizedPlPct,
+                trailingStop,
+                cutLossPrice,
+                ...(nextDrMeta ? { drMeta: nextDrMeta } : {}),
+              };
+            });
+            const totalMarketValue = liveHoldings.reduce((sum, h) => sum + h.marketValue, 0);
+            const totalCost = liveHoldings.reduce((sum, h) => sum + h.quantity * h.avgCost, 0);
+            const totalUnrealizedPl = totalMarketValue - totalCost;
+            const totalUnrealizedPlPct = totalCost > 0 ? Number(((totalUnrealizedPl / totalCost) * 100).toFixed(2)) : 0;
+            const thaiStockValue = liveHoldings.filter((h) => h.market === 'THAI').reduce((sum, h) => sum + h.marketValue, 0);
+            const drStockValue = liveHoldings.filter((h) => h.market === 'DR').reduce((sum, h) => sum + h.marketValue, 0);
+            const cashBalance = demoData.cashBalance || 120000;
+            const equity = totalMarketValue + cashBalance;
+            setData({
+              ...demoData,
+              equity,
+              totalMarketValue,
+              totalUnrealizedPl,
+              totalUnrealizedPlPct,
+              allocation: {
+                thaiStockValue,
+                thaiStockPct: Number(((thaiStockValue / totalMarketValue) * 100).toFixed(1)),
+                drStockValue,
+                drStockPct: Number(((drStockValue / totalMarketValue) * 100).toFixed(1)),
+                cashBalance,
+                cashPct: Number(((cashBalance / equity) * 100).toFixed(1)),
+              },
+              fxEnvironment: {
+                usdThb: detectedFx,
+                impactSummary: `ซิงค์ราคาตลาดจริงล่าสุด · อัตราแลกเปลี่ยน ${detectedFx} บาท/USD`,
+              },
+              holdings: liveHoldings,
+            });
+          }
+        } catch {
+          // keep baseline demoData if offline
+        }
         return;
       }
 
@@ -610,6 +703,7 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           brokerId: leadBroker,
+          brokerTeam: leadBroker === '050' && leadTeam ? leadTeam : null,
           leadType,
           accountNo: leadType === 'existing_port' ? leadAccountNo.trim() : null,
           fullName: leadName,
@@ -1137,6 +1231,39 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                     </div>
 
                     <div className={styles.formFieldsBox}>
+                      {leadBroker === '050' && (
+                        <div style={{ marginBottom: '14px', padding: '12px 14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.28)' }}>
+                          <label className={styles.inputLabelBold} style={{ display: 'block', marginBottom: '8px', color: '#fcd34d' }}>
+                            👩🏻‍💼 เลือกทีมเจ้าหน้าที่ผู้ดูแลพอร์ต บล.เอเอสแอล (ASL 050)
+                          </label>
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                            {[
+                              { id: 'kaija', label: '✨ ทีมไก่จ๋า (Kaija)' },
+                              { id: 'mira', label: '🌟 ทีมมิรา (Mira)' },
+                              { id: 'toke', label: '🔥 ทีมโต๊ค (Toke)' },
+                              { id: '', label: '🏛️ ส่วนกลาง ASL (ยังไม่ระบุทีม)' },
+                            ].map((opt) => (
+                              <button
+                                key={opt.id || 'default'}
+                                type="button"
+                                onClick={() => setLeadTeam(opt.id)}
+                                style={{
+                                  padding: '7px 14px',
+                                  borderRadius: '8px',
+                                  fontSize: '13px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  border: leadTeam === opt.id ? '1px solid #f59e0b' : '1px solid rgba(255,255,255,0.14)',
+                                  background: leadTeam === opt.id ? 'rgba(245, 158, 11, 0.24)' : 'rgba(15, 23, 42, 0.6)',
+                                  color: leadTeam === opt.id ? '#fef3c7' : '#cbd5e1',
+                                }}
+                              >
+                                {leadTeam === opt.id ? `✓ ${opt.label}` : opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {leadType === 'existing_port' && (
                         <div className={styles.accountNoHighlightBox}>
                           <div className={styles.accountNoHeader}>
@@ -2097,6 +2224,39 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
 
                     {/* Form Input Fields */}
                     <div className={styles.formFieldsBox}>
+                      {leadBroker === '050' && (
+                        <div style={{ marginBottom: '14px', padding: '12px 14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.28)' }}>
+                          <label className={styles.inputLabelBold} style={{ display: 'block', marginBottom: '8px', color: '#fcd34d' }}>
+                            👩🏻‍💼 เลือกทีมเจ้าหน้าที่ผู้ดูแลพอร์ต บล.เอเอสแอล (ASL 050)
+                          </label>
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                            {[
+                              { id: 'kaija', label: '✨ ทีมไก่จ๋า (Kaija)' },
+                              { id: 'mira', label: '🌟 ทีมมิรา (Mira)' },
+                              { id: 'toke', label: '🔥 ทีมโต๊ค (Toke)' },
+                              { id: '', label: '🏛️ ส่วนกลาง ASL (ยังไม่ระบุทีม)' },
+                            ].map((opt) => (
+                              <button
+                                key={opt.id || 'default'}
+                                type="button"
+                                onClick={() => setLeadTeam(opt.id)}
+                                style={{
+                                  padding: '7px 14px',
+                                  borderRadius: '8px',
+                                  fontSize: '13px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  border: leadTeam === opt.id ? '1px solid #f59e0b' : '1px solid rgba(255,255,255,0.14)',
+                                  background: leadTeam === opt.id ? 'rgba(245, 158, 11, 0.24)' : 'rgba(15, 23, 42, 0.6)',
+                                  color: leadTeam === opt.id ? '#fef3c7' : '#cbd5e1',
+                                }}
+                              >
+                                {leadTeam === opt.id ? `✓ ${opt.label}` : opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {leadType === 'existing_port' && (
                         <div className={styles.accountNoHighlightBox}>
                           <div className={styles.accountNoHeader}>

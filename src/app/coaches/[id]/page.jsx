@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { portfolioDetail } from '../../../coaches/store.mjs';
-import { CoachPortfolio } from '../../../components/coach-dashboard.jsx';
-import CoachPageShell from '../../../components/coach-page-shell.jsx';
+import { CoachPortfolio } from '../../../components/coach/coach-dashboard.jsx';
+import CoachPageShell from '../../../components/coach/coach-page-shell.jsx';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export const metadata={title:'ผลงานพอร์ตจำลองของโค้ช | Nugaom AI Pick'};

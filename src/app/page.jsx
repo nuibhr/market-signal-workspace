@@ -1,4 +1,4 @@
-import HomeLanding from '../components/home-landing.jsx';
+import HomeLanding from '../components/landing/home-landing.jsx';
 
 export const metadata = {
   title: 'Nugaom AI Pick — เห็นจังหวะ ก่อนตัดสินใจ',

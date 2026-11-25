@@ -20,7 +20,7 @@ import {
   Lock,
   Heart,
 } from "lucide-react";
-import CandlestickChart from "../candlestick-chart.jsx";
+import CandlestickChart from "../workspace/candlestick-chart.jsx";
 import SwarmDebate from "./swarm-debate.jsx";
 import { runSwarmDebate } from "./swarm-engine.mjs";
 import { analyzeCandles } from "../../analysis/technical.mjs";

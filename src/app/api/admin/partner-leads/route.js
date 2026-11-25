@@ -1,12 +1,14 @@
 import { storage } from '../../../../storage/database.mjs';
 import { currentMember, sameOrigin } from '../../../../membership/server.mjs';
-import { isAdmin, getBrokerStaffRole, recordBrokerCommissionByStaff, bangkokMonth } from '../../../../membership/store.mjs';
+import { ASL_TEAMS, getBrokerStaffRole, normalizeBrokerTeam, recordBrokerCommissionByStaff, bangkokMonth } from '../../../../membership/store.mjs';
 import { readJsonBody, requestErrorResponse } from '../../../../security/request-guard.mjs';
+import { resolveTelegramStaffPaymentDestination, sendTelegramMessage } from '../../../../notifications/broadcaster.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0' };
+const escapeHtml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export async function GET(request) {
   let member = null;
@@ -22,30 +24,46 @@ export async function GET(request) {
 
   const url = new URL(request.url);
   const reqBrokerId = url.searchParams.get('brokerId');
+  const reqTeam = url.searchParams.get('brokerTeam');
   const leadType = url.searchParams.get('leadType');
   const status = url.searchParams.get('status');
   const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get('limit') || '100', 10)));
 
-  // If officer for a specific broker, forcibly lock to their brokerId!
+  // If officer for a specific broker (or ASL sub-team), forcibly lock to their scope!
   const targetBrokerId = role.isSuper ? reqBrokerId : role.brokerId;
+  const targetTeam = !role.isSuper && role.brokerTeam ? role.brokerTeam : reqTeam;
 
+  const currentMonth = bangkokMonth();
+  const approvedMonthNeedle = `"volumeMonth":"${currentMonth}"`;
   let sql = `SELECT l.*, m.display_name AS member_display_name, m.portfolio_status AS member_portfolio_status,
     m.broker_monthly_volume_thb AS member_commission_thb, m.broker_volume_month AS member_volume_month,
     COALESCE(m.broker_volume_target_thb, 1000) AS member_target_thb, m.subscription_ends_at AS member_subscription_ends_at,
-    m.vip_revoked_reason AS member_vip_revoked_reason
+    m.vip_revoked_reason AS member_vip_revoked_reason,
+    EXISTS(
+      SELECT 1 FROM membership_events e
+      WHERE e.member_id = l.member_id
+        AND e.event_type = 'broker_vip_approved'
+        AND e.details LIKE ?
+    ) AS member_vip_approved_month
     FROM partner_account_leads l
     LEFT JOIN members m ON m.id = l.member_id
     WHERE 1=1`;
-  const params = [];
+  const params = [`%${approvedMonthNeedle}%`];
   if (targetBrokerId) {
     sql += ' AND l.broker_id = ?';
     params.push(targetBrokerId);
+  }
+  if (targetTeam === 'unassigned') {
+    sql += " AND l.broker_id = '050' AND (l.broker_team IS NULL OR l.broker_team = '')";
+  } else if (targetTeam && Object.prototype.hasOwnProperty.call(ASL_TEAMS, targetTeam)) {
+    sql += ' AND l.broker_team = ?';
+    params.push(targetTeam);
   }
   if (leadType && ['new_account', 'existing_port'].includes(leadType)) {
     sql += ' AND l.lead_type = ?';
     params.push(leadType);
   }
-  if (status) {
+  if (status && status !== 'pending_owner_approval') {
     sql += ' AND l.status = ?';
     params.push(status);
   }
@@ -53,40 +71,76 @@ export async function GET(request) {
   params.push(limit);
 
   try {
-    const currentMonth = bangkokMonth();
     const rawLeads = await storage.all(sql, ...params);
-    const leads = rawLeads.map(row => {
+    const enrichedLeads = rawLeads.map(row => {
       const target = Math.max(0, Number(row.member_target_thb) || 1000);
       const comm = row.member_volume_month === currentMonth ? Math.max(0, Number(row.member_commission_thb) || 0) : 0;
+      const vipApprovedThisMonth = Boolean(row.member_vip_approved_month);
+      const vipActive = Boolean(row.member_subscription_ends_at && Date.parse(row.member_subscription_ends_at) > Date.now());
+      const vipPendingOwnerApproval = Boolean(row.member_id && comm >= target && !vipApprovedThisMonth);
       return {
         ...row,
+        brokerTeamLabel: row.broker_team ? (ASL_TEAMS[row.broker_team] || row.broker_team) : null,
         currentCommissionThb: comm,
         targetCommissionThb: target,
         commissionQualified: comm >= target,
+        vipActive,
+        vipApprovedThisMonth,
+        vipPendingOwnerApproval,
         currentMonth,
       };
     });
+    const leads = status === 'pending_owner_approval'
+      ? enrichedLeads.filter(row => row.vipPendingOwnerApproval)
+      : enrichedLeads;
 
-    // Summary scope: if broker admin, count only their own leads!
-    const summaryFilter = role.isSuper ? '' : `WHERE broker_id = '${role.brokerId}'`;
+    // Summary scope: if broker admin (or sub-team), count only their own scope!
+    const summaryClauses = [];
+    const summaryParams = [];
+    if (!role.isSuper) {
+      summaryClauses.push('l.broker_id = ?');
+      summaryParams.push(role.brokerId);
+      if (role.brokerTeam) {
+        summaryClauses.push('l.broker_team = ?');
+        summaryParams.push(role.brokerTeam);
+      }
+    }
+    const summaryFilter = summaryClauses.length ? `WHERE ${summaryClauses.join(' AND ')}` : '';
     const summary = await storage.first(`
       SELECT
         COUNT(*) as totalLeads,
-        COALESCE(SUM(status = 'new'), 0) as newLeads,
-        COALESCE(SUM(status = 'contacted'), 0) as contactedLeads,
-        COALESCE(SUM(status = 'account_opened'), 0) as openedLeads,
-        COALESCE(SUM(broker_id = '003'), 0) as piLeads,
-        COALESCE(SUM(broker_id = '022'), 0) as trinityLeads,
-        COALESCE(SUM(broker_id = '050'), 0) as aslLeads,
-        COALESCE(SUM(lead_type = 'existing_port'), 0) as existingPortLeads,
-        COALESCE(SUM(lead_type = 'new_account'), 0) as newAccountLeads
-      FROM partner_account_leads
+        COALESCE(SUM(l.status = 'new'), 0) as newLeads,
+        COALESCE(SUM(l.status = 'contacted'), 0) as contactedLeads,
+        COALESCE(SUM(l.status = 'account_opened'), 0) as openedLeads,
+        COALESCE(SUM(l.broker_id = '003'), 0) as piLeads,
+        COALESCE(SUM(l.broker_id = '022'), 0) as trinityLeads,
+        COALESCE(SUM(l.broker_id = '050'), 0) as aslLeads,
+        COALESCE(SUM(l.broker_id = '050' AND l.broker_team = 'kaija'), 0) as aslKaijaLeads,
+        COALESCE(SUM(l.broker_id = '050' AND l.broker_team = 'mira'), 0) as aslMiraLeads,
+        COALESCE(SUM(l.broker_id = '050' AND l.broker_team = 'toke'), 0) as aslTokeLeads,
+        COALESCE(SUM(l.broker_id = '050' AND (l.broker_team IS NULL OR l.broker_team = '')), 0) as aslUnassignedLeads,
+        COALESCE(SUM(l.lead_type = 'existing_port'), 0) as existingPortLeads,
+        COALESCE(SUM(l.lead_type = 'new_account'), 0) as newAccountLeads,
+        COALESCE(SUM(
+          l.member_id IS NOT NULL
+          AND m.broker_volume_month = ?
+          AND COALESCE(m.broker_monthly_volume_thb, 0) >= COALESCE(m.broker_volume_target_thb, 1000)
+          AND NOT EXISTS(
+            SELECT 1 FROM membership_events e
+            WHERE e.member_id = l.member_id
+              AND e.event_type = 'broker_vip_approved'
+              AND e.details LIKE ?
+          )
+        ), 0) as pendingOwnerApprovalLeads
+      FROM partner_account_leads l
+      LEFT JOIN members m ON m.id = l.member_id
       ${summaryFilter}
-    `);
+    `, currentMonth, `%${approvedMonthNeedle}%`, ...summaryParams);
 
     return Response.json({ success: true, leads, summary, brokerRole: role }, { headers: NO_STORE });
   } catch (err) {
-    return Response.json({ success: false, error: err.message }, { status: 500, headers: NO_STORE });
+    console.error('[Admin Partner Leads GET] Failed:', err?.message);
+    return Response.json({ success: false, error: 'LOAD_LEADS_FAILED' }, { status: 500, headers: NO_STORE });
   }
 }
 
@@ -124,13 +178,87 @@ export async function POST(request) {
   }
 
   try {
-    // If broker admin, ensure lead belongs to their broker!
+    // If broker admin (or ASL sub-team), ensure lead belongs to their broker & team!
     const existing = await storage.first('SELECT * FROM partner_account_leads WHERE id = ?', id);
-    if (!existing || (!role.isSuper && existing.broker_id !== role.brokerId)) {
-      return Response.json({ success: false, error: 'FORBIDDEN_BROKER_MISMATCH', message: 'ท่านสามารถจัดการได้เฉพาะลูกค้าของโบรกเกอร์ท่านเท่านั้น' }, { status: 403, headers: NO_STORE });
+    if (
+      !existing ||
+      (!role.isSuper && existing.broker_id !== role.brokerId) ||
+      (!role.isSuper && role.brokerTeam && existing.broker_team !== role.brokerTeam)
+    ) {
+      return Response.json({ success: false, error: 'FORBIDDEN_BROKER_MISMATCH', message: 'ท่านสามารถจัดการได้เฉพาะลูกค้าของทีม/โบรกเกอร์ท่านเท่านั้น' }, { status: 403, headers: NO_STORE });
     }
 
     const now = new Date().toISOString();
+
+    if (body?.action === 'assign-team') {
+      if (!role.isSuper && !(role.brokerId === '050' && !role.brokerTeam)) {
+        return Response.json({ success: false, error: 'FORBIDDEN' }, { status: 403, headers: NO_STORE });
+      }
+      if (existing.broker_id !== '050') {
+        return Response.json({ success: false, error: 'TEAM_ONLY_FOR_ASL' }, { status: 400, headers: NO_STORE });
+      }
+      const nextTeam = normalizeBrokerTeam('050', body.brokerTeam);
+      await storage.run('UPDATE partner_account_leads SET broker_team = ?, updated_at = ? WHERE id = ?', nextTeam, now, id);
+      if (existing.member_id) {
+        await storage.run('UPDATE members SET broker_team = ? WHERE id = ?', nextTeam, existing.member_id);
+      }
+      return Response.json({ success: true, id, brokerTeam: nextTeam, brokerTeamLabel: nextTeam ? ASL_TEAMS[nextTeam] : null, updatedAt: now }, { headers: NO_STORE });
+    }
+
+    if (body?.action === 'approve-free-vip') {
+      if (!role.isSuper) {
+        return Response.json(
+          { success: false, error: 'SUPER_ADMIN_APPROVAL_REQUIRED', message: 'เฉพาะเจ้าของระบบ (Super Admin) เท่านั้นที่อนุมัติสิทธิ์ใช้ฟรีได้' },
+          { status: 403, headers: NO_STORE }
+        );
+      }
+      if (!existing.member_id) {
+        return Response.json(
+          { success: false, error: 'MEMBER_NOT_LINKED', message: 'ลูกค้ารายนี้ยังไม่ได้ผูกบัญชี LINE ในระบบ' },
+          { status: 400, headers: NO_STORE }
+        );
+      }
+      const linkedMember = await storage.first('SELECT * FROM members WHERE id = ?', existing.member_id);
+      const currentMonth = bangkokMonth();
+      const targetThb = Number(body.targetThb) || Number(linkedMember?.broker_volume_target_thb) || 1000;
+      const recordedComm = linkedMember?.broker_volume_month === currentMonth ? Number(linkedMember?.broker_monthly_volume_thb || 0) : 0;
+      const effectiveComm = body.commissionThb !== undefined ? Math.round(Number(body.commissionThb)) : Math.max(recordedComm, targetThb);
+      if (!Number.isFinite(effectiveComm) || effectiveComm < 0) {
+        return Response.json({ success: false, error: 'INVALID_COMMISSION' }, { status: 400, headers: NO_STORE });
+      }
+      const approveDays = Math.max(1, Math.min(365, Math.floor(Number(body.days) || 30)));
+      const memberOutcome = await recordBrokerCommissionByStaff(member, {
+        memberId: existing.member_id,
+        brokerId: existing.broker_id,
+        brokerTeam: existing.broker_team || null,
+        accountNo: body.accountNo || existing.account_no || existing.phone || '',
+        commissionThb: effectiveComm,
+        targetThb,
+        extendVipDays: approveDays,
+        note: typeof notes === 'string' && notes.trim()
+          ? notes.trim()
+          : `Super Admin อนุมัติสิทธิ์ใช้ฟรี ${approveDays} วัน (บล.${existing.broker_name} ค่าคอม ฿${effectiveComm.toLocaleString('en-US')})`,
+      });
+      const approvalNote = `[Owner อนุมัติใช้ฟรี ${approveDays} วัน · ${currentMonth} · ค่าคอม ฿${effectiveComm.toLocaleString('en-US')}]`;
+      await storage.run(
+        "UPDATE partner_account_leads SET status = 'account_opened', notes = ?, updated_at = ? WHERE id = ?",
+        approvalNote,
+        now,
+        id
+      );
+      return Response.json(
+        {
+          success: true,
+          id,
+          status: 'account_opened',
+          commissionThb: effectiveComm,
+          vipExtended: memberOutcome.vipExtended,
+          memberOutcome,
+          updatedAt: now,
+        },
+        { headers: NO_STORE }
+      );
+    }
 
     if (body?.action === 'record-commission') {
       const comm = Number(body.commissionThb);
@@ -138,23 +266,33 @@ export async function POST(request) {
         return Response.json({ success: false, error: 'INVALID_COMMISSION' }, { status: 400, headers: NO_STORE });
       }
       const roundedComm = Math.round(comm);
+      const targetThb = Number(body.targetThb) || 1000;
+      const canAutoExtend = role.isSuper && body.extendVip !== false && roundedComm >= targetThb;
       let memberOutcome = null;
       if (existing.member_id) {
         memberOutcome = await recordBrokerCommissionByStaff(member, {
           memberId: existing.member_id,
           brokerId: existing.broker_id,
+          brokerTeam: existing.broker_team || role.brokerTeam || null,
           accountNo: body.accountNo || existing.account_no || existing.phone || '',
           commissionThb: roundedComm,
-          targetThb: Number(body.targetThb) || 1000,
-          extendVipDays: body.extendVip !== false && roundedComm >= (Number(body.targetThb) || 1000) ? 30 : 0,
+          targetThb,
+          extendVipDays: canAutoExtend ? 30 : 0,
           note: typeof notes === 'string' && notes.trim() ? notes.trim() : `บันทึกค่าคอม บล.${existing.broker_name} ฿${roundedComm.toLocaleString('en-US')}`,
         });
       }
       const monthLabel = bangkokMonth();
+      const pendingOwnerApproval = Boolean(!role.isSuper && existing.member_id && roundedComm >= targetThb);
       const autoNote = typeof notes === 'string' && notes.trim()
         ? notes.trim().slice(0, 500)
-        : `[ค่าคอม ${monthLabel}: ฿${roundedComm.toLocaleString('en-US')}]`;
-      const nextStatus = roundedComm >= 1000 && existing.status !== 'account_opened' ? 'account_opened' : existing.status;
+        : pendingOwnerApproval
+          ? `[ค่าคอม ${monthLabel}: ฿${roundedComm.toLocaleString('en-US')} · รอ Super Admin อนุมัติใช้ฟรี]`
+          : `[ค่าคอม ${monthLabel}: ฿${roundedComm.toLocaleString('en-US')}]`;
+      const nextStatus = canAutoExtend && existing.status !== 'account_opened'
+        ? 'account_opened'
+        : existing.status === 'new' && roundedComm > 0
+          ? 'contacted'
+          : existing.status;
       await storage.run(
         'UPDATE partner_account_leads SET status = ?, notes = ?, updated_at = ? WHERE id = ?',
         nextStatus,
@@ -162,7 +300,38 @@ export async function POST(request) {
         now,
         id
       );
-      return Response.json({ success: true, id, status: nextStatus, commissionThb: roundedComm, memberOutcome, updatedAt: now }, { headers: NO_STORE });
+      if (pendingOwnerApproval && process.env.NODE_ENV !== 'test') {
+        const ownerDest = resolveTelegramStaffPaymentDestination();
+        if (process.env.TELEGRAM_BOT_TOKEN && ownerDest?.chatId) {
+          const teamTag = existing.broker_team ? ` (${ASL_TEAMS[existing.broker_team] || existing.broker_team})` : '';
+          sendTelegramMessage({
+            token: process.env.TELEGRAM_BOT_TOKEN,
+            chatId: ownerDest.chatId,
+            messageThreadId: ownerDest.messageThreadId,
+            text:
+              `🔔 <b>คำขออนุมัติสิทธิ์ใช้ฟรี 30 วัน (รออนุมัติโดย Owner)</b>\n` +
+              `• ผู้บันทึก: ${escapeHtml(role.brokerName)}${escapeHtml(teamTag)}\n` +
+              `• ลูกค้า: ${escapeHtml(existing.full_name)} (พอร์ต: ${escapeHtml(existing.account_no || 'ไม่ระบุ')})\n` +
+              `• ค่าคอมเดือน ${escapeHtml(monthLabel)}: <b>฿${roundedComm.toLocaleString('en-US')}</b> (เกณฑ์ ≥ ฿${targetThb.toLocaleString('en-US')})\n` +
+              `👉 เข้าหน้า /admin เพื่อกดอนุมัติสิทธิ์ใช้ฟรี`,
+          }).catch((err) => {
+            console.warn('[Admin Partner Leads] Owner Telegram notification failed:', err?.message);
+          });
+        }
+      }
+      return Response.json(
+        {
+          success: true,
+          id,
+          status: nextStatus,
+          commissionThb: roundedComm,
+          vipExtended: Boolean(memberOutcome?.vipExtended),
+          pendingOwnerApproval,
+          memberOutcome,
+          updatedAt: now,
+        },
+        { headers: NO_STORE }
+      );
     }
 
     let updateSql = 'UPDATE partner_account_leads SET updated_at = ?';
@@ -181,7 +350,8 @@ export async function POST(request) {
     await storage.run(updateSql, ...params);
     return Response.json({ success: true, id, status, updatedAt: now }, { headers: NO_STORE });
   } catch (err) {
-    return Response.json({ success: false, error: err.message }, { status: 500, headers: NO_STORE });
+    console.error('[Admin Partner Leads GET] Failed:', err?.message);
+    return Response.json({ success: false, error: 'LOAD_LEADS_FAILED' }, { status: 500, headers: NO_STORE });
   }
 }
 

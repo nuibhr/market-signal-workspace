@@ -1,8 +1,8 @@
 import { redirect, notFound } from 'next/navigation';
 import { currentMember } from '../../membership/server.mjs';
 import { communityAccess } from '../../community/store.mjs';
-import CommunityShell from '../../components/community-shell.jsx';
-import CommunityHub from '../../components/community-hub.jsx';
+import CommunityShell from '../../components/community/community-shell.jsx';
+import CommunityHub from '../../components/community/community-hub.jsx';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export const metadata={title:'กล่องงานทีม | Nugaom AI Pick',robots:{index:false,follow:false}};

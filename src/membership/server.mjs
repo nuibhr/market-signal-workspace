@@ -3,6 +3,7 @@ import { cookies } from 'next/headers.js';
 import { accountSummary, aiQuota, isConfigured, sessionMember, trialEnrollment } from './store.mjs';
 import { membershipFor } from './rights.mjs';
 import {DEMO_COOKIE,DEMO_ROLES,demoEnabled} from './demo-policy.mjs';
+import { resolveGrokProvider } from '../analysis/grok-client.mjs';
 
 export const SESSION_COOKIE = 'nugaom_session';
 export const OAUTH_COOKIE = 'nugaom_line_flow';
@@ -40,9 +41,9 @@ export async function currentMember(request) {
   if (!sessionVal) return null;
   return sessionMember(sessionVal);
 }
-export async function currentAccount() {
-  const member = await currentMember();
-  return { trialEnrollment: trialEnrollment(member), configured: isConfigured(), demoEnabled:demoEnabled(), demoRoles:demoEnabled()?DEMO_ROLES:[], account: (await accountSummary(member)), rights: membershipFor(member), aiQuota: (await aiQuota(member)), aiConfigured: Boolean(process.env.BIGDATA_API_KEY?.trim()), billing:await billingSummary(member) };
+export async function currentAccount(preloadedMember) {
+  const member = preloadedMember !== undefined ? preloadedMember : await currentMember();
+  return { trialEnrollment: trialEnrollment(member), configured: isConfigured(), demoEnabled:demoEnabled(), demoRoles:demoEnabled()?DEMO_ROLES:[], account: (await accountSummary(member)), rights: membershipFor(member), aiQuota: (await aiQuota(member)), aiConfigured: Boolean(process.env.BIGDATA_API_KEY?.trim() || resolveGrokProvider()), billing:await billingSummary(member) };
 }
 export function sameOrigin(request) {
   const origin = request.headers.get('origin');
@@ -57,8 +58,27 @@ export function errorResponse(error) {
   return Response.json({ error: code }, { status, headers: privateHeaders });
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export function isLocalLoopbackHttp(request, env = process.env) {
+  try {
+    const reqUrl = new URL(request.url);
+    const proto = request.headers?.get?.('x-forwarded-proto') || reqUrl.protocol.replace(/:$/, '');
+    if (proto === 'https') return false;
+    if (!LOOPBACK_HOSTS.has(reqUrl.hostname)) return false;
+    if (env.APP_ORIGIN && new URL(env.APP_ORIGIN).protocol === 'https:') return false;
+    if (env.LINE_REDIRECT_URI && new URL(env.LINE_REDIRECT_URI).protocol === 'https:') return false;
+    return !env.STORAGE_PROVIDER || env.STORAGE_PROVIDER === 'sqlite';
+  } catch {
+    return false;
+  }
+}
+
 export function authBase(request) {
   const value = process.env.APP_ORIGIN || (process.env.NODE_ENV === 'production' ? process.env.LINE_REDIRECT_URI : null) || request.url;
   try { return new URL(value).origin; } catch { return new URL(request.url).origin; }
 }
-export function secureCookie(request) { return process.env.NODE_ENV === 'production' || new URL(request.url).protocol === 'https:'; }
+export function secureCookie(request) {
+  if (isLocalLoopbackHttp(request)) return false;
+  return process.env.NODE_ENV === 'production' || new URL(request.url).protocol === 'https:';
+}

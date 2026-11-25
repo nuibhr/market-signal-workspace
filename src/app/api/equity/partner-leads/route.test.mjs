@@ -128,7 +128,74 @@ test('partner-leads separates Telegram channels: sends lead alert to staff chann
   assert.equal(res.status, 201);
   const data = await res.json();
   assert.equal(data.success, true);
+  assert.equal(data.inviteLink, null, 'Unverified guests must never receive a direct VIP Telegram invite link');
 
   delete process.env.TELEGRAM_CHAT_ID_STAFF;
+});
+
+test('partner-leads POST handles malformed referral cookie safely without 500 error', async () => {
+  const req = new Request('http://localhost:3000/api/equity/partner-leads', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: 'http://localhost:3000',
+      Cookie: 'nugaom_ref=%E0%A4%A',
+    },
+    body: JSON.stringify({
+      brokerId: '050',
+      leadType: 'new_account',
+      fullName: 'A & B <Test>',
+      phone: '0823456789',
+    }),
+  });
+  const res = await POST(req);
+  assert.equal(res.status, 201);
+  const data = await res.json();
+  assert.equal(data.success, true);
+  assert.equal(data.brokerTeam, null);
+});
+
+test('partner-leads POST infers ASL sub-team from referral cookie when brokerId is 050', async () => {
+  const req = new Request('http://localhost:3000/api/equity/partner-leads', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: 'http://localhost:3000',
+      Cookie: 'nugaom_ref=ASL_KAIJA',
+    },
+    body: JSON.stringify({
+      brokerId: '050',
+      leadType: 'new_account',
+      fullName: 'ลูกค้าทีมไก่จ๋า',
+      phone: '0823456789',
+    }),
+  });
+  const res = await POST(req);
+  assert.equal(res.status, 201);
+  const data = await res.json();
+  assert.equal(data.brokerId, '050');
+  assert.equal(data.brokerTeam, 'kaija');
+});
+
+test('resolveTelegramStaffLeadDestination routes Kaija and Mira to separate Topics inside a single shared ASL Telegram group', async () => {
+  const { resolveTelegramStaffLeadDestination } = await import('../../../../notifications/broadcaster.mjs');
+  const env = {
+    TELEGRAM_CHAT_ID_LEADS_ASL: '-100999888777',
+    TELEGRAM_THREAD_ID_LEADS_ASL: '1',
+    TELEGRAM_THREAD_ID_LEADS_ASL_KAIJA: '101',
+    TELEGRAM_THREAD_ID_LEADS_ASL_MIRA: '102',
+  };
+
+  const kaijaDest = resolveTelegramStaffLeadDestination('050', env, 'kaija');
+  assert.equal(kaijaDest.chatId, '-100999888777');
+  assert.equal(kaijaDest.messageThreadId, 101);
+
+  const miraDest = resolveTelegramStaffLeadDestination('050', env, 'mira');
+  assert.equal(miraDest.chatId, '-100999888777');
+  assert.equal(miraDest.messageThreadId, 102);
+
+  const generalAslDest = resolveTelegramStaffLeadDestination('050', env, null);
+  assert.equal(generalAslDest.chatId, '-100999888777');
+  assert.equal(generalAslDest.messageThreadId, 1);
 });
 

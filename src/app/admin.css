@@ -197,3 +197,87 @@
   transform: translateY(-2px) !important;
   box-shadow: 0 8px 24px rgba(6, 182, 212, 0.5) !important;
 }
+
+.admin-nav-group {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.admin-nav-group:first-of-type {
+  margin-top: 2px;
+}
+
+.admin-nav-group .account-nav-label {
+  margin-top: 4px;
+  margin-bottom: 2px;
+}
+
+.admin-subview-tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.admin-subview-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.admin-subview-tabs button.selected {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(99, 102, 241, 0.28));
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
+}
+
+.admin-payment-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.admin-payment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(11, 23, 38, 0.7);
+}
+
+.admin-payment-row > div:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-payment-row strong {
+  font-size: 12.5px;
+  color: #f8fafc;
+}
+
+.admin-payment-row small {
+  font-size: 10.5px;
+  color: #94a3b8;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 850px) {
+  .admin-nav-group {
+    display: contents;
+  }
+}

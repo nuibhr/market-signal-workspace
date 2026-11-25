@@ -61,6 +61,19 @@ test('getBrokerStaffRole correctly classifies Super Admin vs Broker Officers', (
   // Random member (not admin)
   const nonAdminRole = getBrokerStaffRole({ line_id: 'U_NORMAL_USER' }, env);
   assert.equal(nonAdminRole, null);
+
+  // ASL sub-teams (ไก่จ๋า / Mira)
+  const subEnv = {
+    ...env,
+    BROKER_050_KAIJA_ADMIN_LINE_IDS: 'U_ASL_KAIJA_01',
+    BROKER_050_MIRA_ADMIN_LINE_IDS: 'U_ASL_MIRA_01',
+  };
+  const kaijaRole = getBrokerStaffRole({ line_id: 'U_ASL_KAIJA_01' }, subEnv);
+  assert.equal(kaijaRole.brokerId, '050');
+  assert.equal(kaijaRole.brokerTeam, 'kaija');
+  const miraRole = getBrokerStaffRole({ line_id: 'U_ASL_MIRA_01' }, subEnv);
+  assert.equal(miraRole.brokerId, '050');
+  assert.equal(miraRole.brokerTeam, 'mira');
 });
 
 test('admin partner-leads GET denies unauthorized users', async () => {
@@ -79,13 +92,19 @@ test('admin partner-leads POST denies unauthorized users', async () => {
   assert.equal(res.status, 403);
 });
 
-test('POST /api/admin/partner-leads record-commission enforces broker tenant isolation and extends 30d VIP at >= 1,000 THB', async () => {
+test('POST /api/admin/partner-leads record-commission enforces broker isolation and requires Super Admin approval to grant free 30d VIP', async () => {
+  const prevAdmins = process.env.ADMIN_LINE_IDS;
   const prevPi = process.env.BROKER_003_ADMIN_LINE_IDS;
   const prevTrinity = process.env.BROKER_022_ADMIN_LINE_IDS;
+  process.env.ADMIN_LINE_IDS = 'U_OWNER_ROUTE_TEST';
   process.env.BROKER_003_ADMIN_LINE_IDS = 'U_PI_OFFICER_ROUTE_TEST';
   process.env.BROKER_022_ADMIN_LINE_IDS = 'U_TRINITY_OFFICER_ROUTE_TEST';
 
   try {
+    const owner = await upsertLineMember({
+      lineId: 'U_OWNER_ROUTE_TEST',
+      displayName: 'Super Admin Owner',
+    });
     const customer = await upsertLineMember({
       lineId: 'U_PI_CUSTOMER_ROUTE_TEST',
       displayName: 'ลูกค้าพอร์ต Pi',
@@ -104,10 +123,11 @@ test('POST /api/admin/partner-leads record-commission enforces broker tenant iso
     await storage.run(
       `INSERT INTO partner_account_leads
         (id, member_id, broker_id, broker_name, full_name, phone, line_id, email, interests, status, notes, lead_type, account_no, created_at, updated_at)
-       VALUES (?, ?, '003', 'Pi Securities (บล.พาย)', 'สมชาย ทดสอบพาย', '0812345678', 'somchai_pi', 'somchai@example.com', '["หุ้นไทย Stage 2"]', 'account_opened', 'เปิดพอร์ตแล้ว', 'new_account', 'PI-778899', ?, ?)`,
+       VALUES (?, ?, '003', 'Pi Securities (บล.พาย)', 'สมชาย ทดสอบพาย', '0812345678', 'somchai_pi', 'somchai@example.com', '["หุ้นไทย Stage 2"]', 'contacted', 'เปิดพอร์ตแล้ว', 'new_account', 'PI-778899', ?, ?)`,
       leadId, customer.id, now, now
     );
 
+    const ownerSession = await createSession(owner.id);
     const piSession = await createSession(piStaff.id);
     const trinitySession = await createSession(trinityStaff.id);
 
@@ -131,7 +151,7 @@ test('POST /api/admin/partner-leads record-commission enforces broker tenant iso
     const crossData = await crossRes.json();
     assert.equal(crossData.error, 'FORBIDDEN_BROKER_MISMATCH');
 
-    // 2. Pi staff records 1,200 THB commission for Pi lead -> 200 & unlocks 30d VIP
+    // 2. Pi staff records 1,200 THB commission -> saved & queued for Super Admin approval (does NOT unlock free VIP directly!)
     const okReq = new Request('http://localhost:3000/api/admin/partner-leads', {
       method: 'POST',
       headers: {
@@ -151,34 +171,220 @@ test('POST /api/admin/partner-leads record-commission enforces broker tenant iso
     assert.equal(okRes.status, 200, JSON.stringify(okData));
     assert.equal(okData.success, true);
     assert.equal(okData.commissionThb, 1200);
+    assert.equal(okData.vipExtended, false);
+    assert.equal(okData.pendingOwnerApproval, true);
     assert.equal(okData.memberOutcome?.qualified, true);
+    assert.equal(okData.memberOutcome?.vipExtended, false);
 
-    const updatedMember = await storage.first('SELECT * FROM members WHERE id = ?', customer.id);
-    assert.equal(updatedMember.broker_monthly_volume_thb, 1200);
-    assert.equal(updatedMember.broker_volume_target_thb, 1000);
-    assert.equal(updatedMember.portfolio_status, 'verified');
-    assert.equal(updatedMember.broker, 'PI SECURITIES (003)');
-    assert.equal(membershipFor(updatedMember).tier, 'subscriber');
-    assert.equal(membershipFor(updatedMember).capabilities.telegramVip, true);
-    assert.equal(membershipFor(updatedMember).planName, 'PRO VIP (พาร์ทเนอร์)');
-    assert.equal(membershipFor(updatedMember).limits.dailyScanSymbols, 8);
+    const pendingMember = await storage.first('SELECT * FROM members WHERE id = ?', customer.id);
+    assert.equal(pendingMember.broker_monthly_volume_thb, 1200);
+    assert.equal(pendingMember.broker_volume_target_thb, 1000);
+    assert.equal(pendingMember.broker, 'PI SECURITIES (003)');
+    assert.equal(membershipFor(pendingMember).tier, 'onboarding', 'Broker staff cannot grant free VIP directly without Super Admin');
 
-    // 3. Pi staff GET sees enriched commission status
-    const getReq = new Request('http://localhost:3000/api/admin/partner-leads', {
+    // 2b. Pi staff trying approve-free-vip directly -> 403 SUPER_ADMIN_APPROVAL_REQUIRED
+    const staffApproveRes = await POST(new Request('http://localhost:3000/api/admin/partner-leads', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Cookie: `${SESSION_COOKIE}=${encodeURIComponent(piSession.value)}`,
+      },
+      body: JSON.stringify({ id: leadId, action: 'approve-free-vip', days: 30 }),
+    }));
+    assert.equal(staffApproveRes.status, 403);
+    assert.equal((await staffApproveRes.json()).error, 'SUPER_ADMIN_APPROVAL_REQUIRED');
+
+    // 3. GET shows pendingOwnerApproval before Owner approves
+    const getPendingRes = await GET(new Request('http://localhost:3000/api/admin/partner-leads?status=pending_owner_approval', {
+      headers: { Cookie: `${SESSION_COOKIE}=${encodeURIComponent(ownerSession.value)}` },
+    }));
+    assert.equal(getPendingRes.status, 200);
+    const getPendingData = await getPendingRes.json();
+    assert.equal(getPendingData.leads.length, 1);
+    assert.equal(getPendingData.leads[0].currentCommissionThb, 1200);
+    assert.equal(getPendingData.leads[0].vipPendingOwnerApproval, true);
+    assert.equal(getPendingData.summary.pendingOwnerApprovalLeads, 1);
+
+    // 4. Super Admin approves free 30d VIP -> unlocks PRO VIP!
+    const approveRes = await POST(new Request('http://localhost:3000/api/admin/partner-leads', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Cookie: `${SESSION_COOKIE}=${encodeURIComponent(ownerSession.value)}`,
+      },
+      body: JSON.stringify({ id: leadId, action: 'approve-free-vip', days: 30 }),
+    }));
+    const approveData = await approveRes.json();
+    assert.equal(approveRes.status, 200, JSON.stringify(approveData));
+    assert.equal(approveData.vipExtended, true);
+
+    const approvedMember = await storage.first('SELECT * FROM members WHERE id = ?', customer.id);
+    assert.equal(approvedMember.portfolio_status, 'verified');
+    assert.equal(membershipFor(approvedMember).tier, 'subscriber');
+    assert.equal(membershipFor(approvedMember).capabilities.telegramVip, true);
+    assert.equal(membershipFor(approvedMember).planName, 'PRO VIP (พาร์ทเนอร์)');
+    assert.equal(membershipFor(approvedMember).limits.dailyScanSymbols, 8);
+
+    // 5. After Owner approval, GET shows vipApprovedThisMonth=true & vipPendingOwnerApproval=false
+    const getAfterRes = await GET(new Request('http://localhost:3000/api/admin/partner-leads', {
       headers: { Cookie: `${SESSION_COOKIE}=${encodeURIComponent(piSession.value)}` },
-    });
-    const getRes = await GET(getReq);
-    assert.equal(getRes.status, 200);
-    const getData = await getRes.json();
-    assert.equal(getData.leads.length, 1);
-    assert.equal(getData.leads[0].currentCommissionThb, 1200);
-    assert.equal(getData.leads[0].targetCommissionThb, 1000);
-    assert.equal(getData.leads[0].commissionQualified, true);
+    }));
+    const getAfterData = await getAfterRes.json();
+    assert.equal(getAfterData.leads[0].vipApprovedThisMonth, true);
+    assert.equal(getAfterData.leads[0].vipPendingOwnerApproval, false);
   } finally {
+    if (prevAdmins === undefined) delete process.env.ADMIN_LINE_IDS;
+    else process.env.ADMIN_LINE_IDS = prevAdmins;
     if (prevPi === undefined) delete process.env.BROKER_003_ADMIN_LINE_IDS;
     else process.env.BROKER_003_ADMIN_LINE_IDS = prevPi;
     if (prevTrinity === undefined) delete process.env.BROKER_022_ADMIN_LINE_IDS;
     else process.env.BROKER_022_ADMIN_LINE_IDS = prevTrinity;
+  }
+});
+
+test('ASL sub-teams (kaija vs mira vs toke) support 1-click assign-team and strict sub-team isolation', async () => {
+  const prevAdmins = process.env.ADMIN_LINE_IDS;
+  const prevKaija = process.env.BROKER_050_KAIJA_ADMIN_LINE_IDS;
+  const prevMira = process.env.BROKER_050_MIRA_ADMIN_LINE_IDS;
+  const prevToke = process.env.BROKER_050_TOKE_ADMIN_LINE_IDS;
+  process.env.ADMIN_LINE_IDS = 'U_ASL_TEST_OWNER';
+  process.env.BROKER_050_KAIJA_ADMIN_LINE_IDS = 'U_ASL_KAIJA_OFFICER';
+  process.env.BROKER_050_MIRA_ADMIN_LINE_IDS = 'U_ASL_MIRA_OFFICER';
+  process.env.BROKER_050_TOKE_ADMIN_LINE_IDS = 'U_ASL_TOKE_OFFICER';
+
+  try {
+    const owner = await upsertLineMember({ lineId: 'U_ASL_TEST_OWNER', displayName: 'Owner' });
+    const kaijaStaff = await upsertLineMember({ lineId: 'U_ASL_KAIJA_OFFICER', displayName: 'ASL ไก่จ๋า' });
+    const miraStaff = await upsertLineMember({ lineId: 'U_ASL_MIRA_OFFICER', displayName: 'ASL Mira' });
+    const tokeStaff = await upsertLineMember({ lineId: 'U_ASL_TOKE_OFFICER', displayName: 'ASL Toke' });
+    const customer = await upsertLineMember({ lineId: 'U_ASL_SUBTEAM_CUST', displayName: 'ลูกค้า ASL' });
+    const tokeCustomer = await upsertLineMember({ lineId: 'U_ASL_TOKE_CUST', displayName: 'ลูกค้า ASL Toke' });
+
+    const now = new Date().toISOString();
+    const leadId = 'lead_asl_subteam_01';
+    const tokeLeadId = 'lead_asl_toke_01';
+    await storage.run(
+      `INSERT INTO partner_account_leads
+        (id, member_id, broker_id, broker_name, full_name, phone, interests, status, lead_type, account_no, created_at, updated_at)
+       VALUES (?, ?, '050', 'ASL Securities (บล.เอเอสแอล)', 'คุณสมหญิง เอเอสแอล', '0811112222', '[]', 'new', 'existing_port', 'ASL-112233', ?, ?)`,
+      leadId, customer.id, now, now
+    );
+    await storage.run(
+      `INSERT INTO partner_account_leads
+        (id, member_id, broker_id, broker_name, full_name, phone, interests, status, lead_type, account_no, created_at, updated_at)
+       VALUES (?, ?, '050', 'ASL Securities (บล.เอเอสแอล)', 'คุณโต๊ค พอร์ตใหม่', '0899998888', '[]', 'new', 'new_account', 'ASL-998877', ?, ?)`,
+      tokeLeadId, tokeCustomer.id, now, now
+    );
+
+    const ownerSession = await createSession(owner.id);
+    const kaijaSession = await createSession(kaijaStaff.id);
+    const miraSession = await createSession(miraStaff.id);
+    const tokeSession = await createSession(tokeStaff.id);
+
+    // Super Admin assigns lead to ASL ไก่จ๋า and second lead to ASL Toke
+    const assignRes = await POST(new Request('http://localhost:3000/api/admin/partner-leads', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Cookie: `${SESSION_COOKIE}=${encodeURIComponent(ownerSession.value)}`,
+      },
+      body: JSON.stringify({ id: leadId, action: 'assign-team', brokerTeam: 'kaija' }),
+    }));
+    assert.equal(assignRes.status, 200);
+    assert.equal((await assignRes.json()).brokerTeam, 'kaija');
+
+    const assignTokeRes = await POST(new Request('http://localhost:3000/api/admin/partner-leads', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Cookie: `${SESSION_COOKIE}=${encodeURIComponent(ownerSession.value)}`,
+      },
+      body: JSON.stringify({ id: tokeLeadId, action: 'assign-team', brokerTeam: 'toke' }),
+    }));
+    assert.equal(assignTokeRes.status, 200);
+    assert.equal((await assignTokeRes.json()).brokerTeam, 'toke');
+
+    // Mira staff cannot see or record commission on Kaija's or Toke's lead
+    const miraGet = await GET(new Request('http://localhost:3000/api/admin/partner-leads', {
+      headers: { Cookie: `${SESSION_COOKIE}=${encodeURIComponent(miraSession.value)}` },
+    }));
+    assert.equal((await miraGet.json()).leads.length, 0);
+
+    const miraPost = await POST(new Request('http://localhost:3000/api/admin/partner-leads', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Cookie: `${SESSION_COOKIE}=${encodeURIComponent(miraSession.value)}`,
+      },
+      body: JSON.stringify({ id: leadId, action: 'record-commission', commissionThb: 1200 }),
+    }));
+    assert.equal(miraPost.status, 403);
+
+    // Kaija staff sees only Kaija lead and records commission (pending Owner approval)
+    const kaijaGet = await GET(new Request('http://localhost:3000/api/admin/partner-leads', {
+      headers: { Cookie: `${SESSION_COOKIE}=${encodeURIComponent(kaijaSession.value)}` },
+    }));
+    assert.equal((await kaijaGet.json()).leads.length, 1);
+
+    const kaijaPost = await POST(new Request('http://localhost:3000/api/admin/partner-leads', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Cookie: `${SESSION_COOKIE}=${encodeURIComponent(kaijaSession.value)}`,
+      },
+      body: JSON.stringify({ id: leadId, action: 'record-commission', commissionThb: 1200, extendVip: true }),
+    }));
+    assert.equal(kaijaPost.status, 200);
+    const kaijaBody = await kaijaPost.json();
+    assert.equal(kaijaBody.vipExtended, false);
+    assert.equal(kaijaBody.pendingOwnerApproval, true);
+    const mRow = await storage.first('SELECT broker_team, broker_monthly_volume_thb, subscription_ends_at FROM members WHERE id = ?', customer.id);
+    assert.equal(mRow.broker_team, 'kaija');
+    assert.equal(mRow.broker_monthly_volume_thb, 1200);
+    assert.equal(mRow.subscription_ends_at, null);
+
+    // Toke staff sees only Toke's lead and cannot touch Kaija's lead
+    const tokeGet = await GET(new Request('http://localhost:3000/api/admin/partner-leads', {
+      headers: { Cookie: `${SESSION_COOKIE}=${encodeURIComponent(tokeSession.value)}` },
+    }));
+    const tokeData = await tokeGet.json();
+    assert.equal(tokeData.leads.length, 1);
+    assert.equal(tokeData.leads[0].id, tokeLeadId);
+    assert.equal(tokeData.leads[0].brokerTeamLabel, 'ASL Toke');
+
+    const tokeCross = await POST(new Request('http://localhost:3000/api/admin/partner-leads', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Cookie: `${SESSION_COOKIE}=${encodeURIComponent(tokeSession.value)}`,
+      },
+      body: JSON.stringify({ id: leadId, action: 'record-commission', commissionThb: 1500 }),
+    }));
+    assert.equal(tokeCross.status, 403);
+
+    const tokeOwn = await POST(new Request('http://localhost:3000/api/admin/partner-leads', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:3000',
+        Cookie: `${SESSION_COOKIE}=${encodeURIComponent(tokeSession.value)}`,
+      },
+      body: JSON.stringify({ id: tokeLeadId, action: 'record-commission', commissionThb: 1500, extendVip: true }),
+    }));
+    assert.equal(tokeOwn.status, 200);
+    assert.equal((await tokeOwn.json()).pendingOwnerApproval, true);
+  } finally {
+    if (prevAdmins === undefined) delete process.env.ADMIN_LINE_IDS; else process.env.ADMIN_LINE_IDS = prevAdmins;
+    if (prevKaija === undefined) delete process.env.BROKER_050_KAIJA_ADMIN_LINE_IDS; else process.env.BROKER_050_KAIJA_ADMIN_LINE_IDS = prevKaija;
+    if (prevMira === undefined) delete process.env.BROKER_050_MIRA_ADMIN_LINE_IDS; else process.env.BROKER_050_MIRA_ADMIN_LINE_IDS = prevMira;
+    if (prevToke === undefined) delete process.env.BROKER_050_TOKE_ADMIN_LINE_IDS; else process.env.BROKER_050_TOKE_ADMIN_LINE_IDS = prevToke;
   }
 });
 

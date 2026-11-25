@@ -3,6 +3,7 @@ import { thaiEquityTick } from '../analysis/thai-tick.mjs';
 import { dailyHistoryContext } from '../analysis/daily-history.mjs';
 import { nearestSwingHigh } from '../analysis/resistance.mjs';
 import { bangkokParts } from './engine.mjs';
+import { drDaySessionBoundsMinutes } from '../markets/dr-sessions.mjs';
 
 const VERSION = 'dr-orb-v3-swing-resistance-unvalidated';
 export const DR_ORB_RULE_VERSION = VERSION;
@@ -24,12 +25,14 @@ export function drSession(now = Date.now()) {
   const weekday = new Date(`${day}T12:00:00+07:00`).getUTCDay();
   const businessDay = weekday >= 1 && weekday <= 5;
   const session = night ? 'night' : 'day';
-  const start = at(day, night ? '19:00' : '10:00');
-  const end = night ? at(nextDay(day), '02:45') : at(day, '12:30');
+  const dayBounds = drDaySessionBoundsMinutes(day);
+  const start = at(day, night ? '19:00' : dayBounds.startTime);
+  const end = night ? at(nextDay(day), '02:45') : at(day, dayBounds.endTime);
   const openingEnd = start + (night ? 3600 : 1800);
   const timestamp = now / 1000;
   return {
     day, session, key: `${day}:${session}`, start, end, openingEnd,
+    daySessionLabel: night ? '19:00 - 02:45 น. (Night Session)' : `${dayBounds.startTime} - 16:30 น. (Day Session)`,
     monitorWindow: businessDay && timestamp >= start && timestamp < end + 900,
     candidateWindow: businessDay && timestamp >= openingEnd && timestamp < start + (night ? 9000 : 4500),
     entryEnd: start + (night ? 4 * 3600 : 90 * 60),

@@ -68,10 +68,22 @@ export async function checkout(member,planId,{stripe=stripeClient(),now=Math.flo
     WHERE billing_checkouts.expires_at<=? RETURNING *`,member.id,mode,checkoutPlanKey,randomUUID(),now+1800,now+30,now);
   if(!attempt){
     const previous=await storage.first('SELECT * FROM billing_checkouts WHERE member_id=? AND mode=?',member.id,mode);
-    if(previous?.plan_id!==checkoutPlanKey)throw Error('CHECKOUT_ALREADY_OPEN');
-    if(previous?.session_id)return {url:stripeRedirect(previous.url)};
-    attempt=await storage.first('UPDATE billing_checkouts SET lease_until=? WHERE member_id=? AND mode=? AND lease_until<=? AND session_id IS NULL RETURNING *',now+30,member.id,mode,now);
-    if(!attempt)throw Error('CHECKOUT_PENDING');
+    if(previous&&previous.plan_id!==checkoutPlanKey){
+      if(!previous.session_id&&previous.lease_until>now)throw Error('CHECKOUT_PENDING');
+      if(previous.session_id&&typeof stripe.checkout?.sessions?.expire==='function'){
+        try{await stripe.checkout.sessions.expire(previous.session_id);}catch(err){
+          const msg=String(err?.message||'');
+          if(!/expired|complete|already|not open|no such checkout/i.test(msg)&&err?.statusCode!==400&&err?.statusCode!==404)throw Error('CHECKOUT_ALREADY_OPEN');
+        }
+      }
+      attempt=await storage.first(`UPDATE billing_checkouts SET plan_id=?,request_key=?,session_id=NULL,url=NULL,expires_at=?,lease_until=? WHERE member_id=? AND mode=? AND request_key=? RETURNING *`,
+        checkoutPlanKey,randomUUID(),now+1800,now+30,member.id,mode,previous.request_key);
+      if(!attempt)throw Error('CHECKOUT_PENDING');
+    }else{
+      if(previous?.session_id)return {url:stripeRedirect(previous.url)};
+      attempt=await storage.first('UPDATE billing_checkouts SET lease_until=? WHERE member_id=? AND mode=? AND lease_until<=? AND session_id IS NULL RETURNING *',now+30,member.id,mode,now);
+      if(!attempt)throw Error('CHECKOUT_PENDING');
+    }
   }
   try{
     const origin=billingOrigin();
@@ -96,6 +108,52 @@ export async function portal(member,{stripe=stripeClient()}={}){
   if(!row)throw Error('BILLING_CUSTOMER_REQUIRED');
   const session=await stripe.billingPortal.sessions.create({customer:row.customer_id,return_url:`${billingOrigin()}/account`,...(configuration?{configuration}:{})});
   return {url:stripeRedirect(session.url)};
+}
+function resolvePaidInvoiceRecord({event,object,sub,plan,item,invoice,verified,mode}){
+  const candidate=event.type==='invoice.paid'&&object?.id?object:verified&&invoice?.status==='paid'&&invoice?.id?invoice:null;
+  if(!candidate||candidate.status!=='paid'||typeof candidate.id!=='string'||!candidate.id)return null;
+  if(candidate.customer&&idOf(candidate.customer)!==idOf(sub.customer))return null;
+  const plans=configuredPlans();
+  const lines=candidate.lines?.data?.length?candidate.lines.data:invoice?.lines?.data??[];
+  let matchedPlan=verified?plan:null;
+  let matchedPrice=verified?item?.price:null;
+  let matchedLine=lines.find(l=>matchedPlan&&[matchedPlan.priceId,matchedPlan.annualPriceId].filter(Boolean).includes(idOf(l.pricing?.price_details?.price??l.price)))??lines[0]??null;
+  if(!matchedPlan&&lines.length){
+    for(const line of lines){
+      const rawPrice=line.pricing?.price_details?.price??line.price;
+      const priceId=idOf(rawPrice);
+      const found=plans.find(p=>p.priceId===priceId||(p.annualPriceId&&p.annualPriceId===priceId));
+      if(found&&rawPrice&&typeof rawPrice==='object'&&validPlanPrice(rawPrice,found,mode)){
+        matchedPlan=found;
+        matchedPrice=rawPrice;
+        matchedLine=line;
+        break;
+      }
+    }
+  }
+  if(!matchedPlan||!matchedPrice)return null;
+  const amountPaidSatang=Number.isSafeInteger(candidate.amount_paid)&&candidate.amount_paid>=0
+    ?candidate.amount_paid
+    :Number.isSafeInteger(matchedPrice.unit_amount)&&matchedPrice.unit_amount>=0?matchedPrice.unit_amount:0;
+  const interval=matchedPrice?.recurring?.interval==='year'?'year':'month';
+  const paidEpoch=Number.isFinite(candidate.status_transitions?.paid_at)?candidate.status_transitions.paid_at
+    :Number.isFinite(candidate.created)?candidate.created:event.created;
+  const startEpoch=Number.isFinite(matchedLine?.period?.start)?matchedLine.period.start:item?.current_period_start;
+  const endEpoch=Number.isFinite(matchedLine?.period?.end)?matchedLine.period.end:item?.current_period_end??sub.current_period_end;
+  const hostedUrl=typeof candidate.hosted_invoice_url==='string'&&/^https:\/\/[a-z0-9.-]+/i.test(candidate.hosted_invoice_url)
+    ?candidate.hosted_invoice_url.slice(0,500):null;
+  return {
+    invoiceId:candidate.id,
+    planId:matchedPlan.id,
+    interval,
+    amountPaidSatang,
+    currency:String(candidate.currency||matchedPrice.currency||'thb').toLowerCase().slice(0,10),
+    periodStart:Number.isFinite(startEpoch)?new Date(startEpoch*1000).toISOString():null,
+    periodEnd:Number.isFinite(endEpoch)?new Date(endEpoch*1000).toISOString():null,
+    paidAt:new Date(paidEpoch*1000).toISOString(),
+    invoiceNumber:typeof candidate.number==='string'?candidate.number.slice(0,64):null,
+    hostedInvoiceUrl:hostedUrl,
+  };
 }
 export async function applyStripeEvent(event,{stripe=stripeClient()}={}){
   const mode=stripeMode();
@@ -124,6 +182,7 @@ export async function applyStripeEvent(event,{stripe=stripeClient()}={}){
   const verified=invoiceMatches&&plan&&item.quantity===1&&validPlanPrice(item.price,plan,mode)&&sub.status==='active'&&invoice?.status==='paid'&&Number.isFinite(periodEnd)&&periodEnd*1000>Date.now();
   let planId=verified?plan.id:previous?.plan_id??null,paidUntil=verified?new Date(periodEnd*1000).toISOString():previous?.paid_until??null;
   if(!plan||!['active','past_due'].includes(sub.status)){planId=null;paidUntil=null;}
+  const paidRecord=resolvePaidInvoiceRecord({event,object,sub,plan,item,invoice,verified,mode});
   const mutation=randomUUID(),now=new Date().toISOString();
   const queries=[
     op('INSERT OR IGNORE INTO billing_events(event_id,mode,event_created,mutation_token,received_at) VALUES(?,?,?,?,?)',event.id,mode,event.created,mutation,now),
@@ -133,22 +192,48 @@ export async function applyStripeEvent(event,{stripe=stripeClient()}={}){
       WHERE billing_subscriptions.last_event_created<=excluded.last_event_created`,sub.id,owner.member_id,mode,planId,sub.status,paidUntil,sub.cancel_at_period_end?1:0,event.created,now,event.id,mutation),
   ];
   if(['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type)&&object?.id)queries.push(op('UPDATE billing_checkouts SET expires_at=0 WHERE member_id=? AND mode=? AND session_id=? AND EXISTS(SELECT 1 FROM billing_events WHERE event_id=? AND mutation_token=?)',owner.member_id,mode,object.id,event.id,mutation));
+  if(paidRecord){
+    queries.push(op(`INSERT INTO billing_payments(invoice_id,member_id,mode,subscription_id,customer_id,plan_id,interval,amount_paid_satang,currency,status,period_start,period_end,paid_at,invoice_number,hosted_invoice_url,stripe_event_id,created_at)
+      SELECT ?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM billing_events WHERE event_id=? AND mutation_token=?)
+      ON CONFLICT(invoice_id) DO NOTHING`,
+      paidRecord.invoiceId,owner.member_id,mode,sub.id,idOf(sub.customer),paidRecord.planId,paidRecord.interval,
+      paidRecord.amountPaidSatang,paidRecord.currency,paidRecord.periodStart,paidRecord.periodEnd,paidRecord.paidAt,
+      paidRecord.invoiceNumber,paidRecord.hostedInvoiceUrl,event.id,now,event.id,mutation));
+  }
   const result=await storage.batch(queries);
   const processed=Boolean(result[1].changes);
-  if(processed&&verified&&invoice?.status==='paid'&&invoice?.id){
+  if(paidRecord&&paidRecord.amountPaidSatang>0){
+    let affiliateResult=null;
     try{
       const {recordStripeAffiliateCommission}=await import('../membership/affiliates.mjs');
-      const grossSatang=Number.isFinite(invoice.amount_paid)&&invoice.amount_paid>0?invoice.amount_paid:Number(item?.price?.unit_amount||0);
-      const interval=item?.price?.recurring?.interval==='year'?'year':'month';
-      await recordStripeAffiliateCommission({
+      affiliateResult=await recordStripeAffiliateCommission({
         memberId:owner.member_id,
-        planId,
-        interval,
-        invoiceId:invoice.id,
+        planId:paidRecord.planId,
+        interval:paidRecord.interval,
+        invoiceId:paidRecord.invoiceId,
         eventId:event.id,
-        grossAmountSatang:grossSatang,
+        grossAmountSatang:paidRecord.amountPaidSatang,
       });
-    }catch{}
+    }catch(error){console.error('[Stripe Affiliate Error]',error);}
+    if(processed){
+      try{
+        const memberRow=await storage.first('SELECT display_name, referred_by_code FROM members WHERE id=?',owner.member_id);
+        const {notifyStaffPaymentCompleted}=await import('../notifications/broadcaster.mjs');
+        await notifyStaffPaymentCompleted({
+          memberId:owner.member_id,
+          displayName:memberRow?.display_name||'',
+          planId:paidRecord.planId,
+          interval:paidRecord.interval,
+          amountPaidSatang:paidRecord.amountPaidSatang,
+          currency:paidRecord.currency,
+          invoiceNumber:paidRecord.invoiceNumber,
+          invoiceId:paidRecord.invoiceId,
+          affiliateCode:affiliateResult?.referrerCode||memberRow?.referred_by_code||'',
+          commissionSatang:affiliateResult?.commissionSatang||0,
+          paidUntil,
+        });
+      }catch{}
+    }
   }
   if(processed&&(!plan||!['active','past_due'].includes(sub.status))){
     try{

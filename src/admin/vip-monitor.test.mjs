@@ -133,7 +133,7 @@ test('Promo VIP & Partner ≥฿1,000/month commission monitor flow persists on 
       }),
       { message: 'FORBIDDEN' }
     );
-    // Trinity staff updates their own customer's commission to 1,200 THB & grants 30d VIP
+    // Trinity staff updates their own customer's commission to 1,200 THB -> queued for Super Admin approval (cannot unlock free VIP alone)
     const staffUpdate = await store.recordBrokerCommissionByStaff(trinityStaff, {
       memberId: partnerRisk.id,
       brokerId: '022',
@@ -143,6 +143,22 @@ test('Promo VIP & Partner ≥฿1,000/month commission monitor flow persists on 
     });
     assert.equal(staffUpdate.qualified, true);
     assert.equal(staffUpdate.monthlyCommissionThb, 1200);
+    assert.equal(staffUpdate.vipExtended, false);
+    assert.equal(staffUpdate.pendingOwnerApproval, true);
+    revokedRow = await storage.first('SELECT * FROM members WHERE id=?', partnerRisk.id);
+    assert.equal(revokedRow.vip_revoked_reason, 'VOLUME_BELOW_TARGET');
+    assert.notEqual(membershipFor(revokedRow).tier, 'subscriber');
+
+    // Super Admin (Owner) approves free 30d VIP -> clears revocation & unlocks VIP
+    const ownerApproval = await store.recordBrokerCommissionByStaff(admin, {
+      memberId: partnerRisk.id,
+      brokerId: '022',
+      commissionThb: 1200,
+      extendVipDays: 30,
+      note: 'Owner อนุมัติสิทธิ์ใช้ฟรี 30 วัน',
+    });
+    assert.equal(ownerApproval.vipExtended, true);
+    assert.equal(ownerApproval.pendingOwnerApproval, false);
     revokedRow = await storage.first('SELECT * FROM members WHERE id=?', partnerRisk.id);
     assert.equal(revokedRow.vip_revoked_reason, null);
     assert.equal(membershipFor(revokedRow).tier, 'subscriber');

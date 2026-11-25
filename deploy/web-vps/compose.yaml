@@ -8,8 +8,8 @@ services:
   restart: unless-stopped
   init: true
   env_file: /etc/nugaom-workspace/web.env
-  mem_limit: ${WEB_MEMORY_LIMIT:-768m}
-  cpus: ${WEB_CPU_LIMIT:-0.65}
+  mem_limit: ${WEB_MEMORY_LIMIT:-1536m}
+  cpus: ${WEB_CPU_LIMIT:-1.0}
   stop_grace_period: 90s
   volumes:
    - web_data:/var/lib/nugaom
@@ -28,6 +28,6 @@ services:
 networks:
  proxy:
   external: true
-  name: ${PROXY_NETWORK:-nugaom-forex-customer_default}
+  name: ${PROXY_NETWORK:-nugaom-proxy}
 volumes:
  web_data:

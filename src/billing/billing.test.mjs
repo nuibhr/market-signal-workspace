@@ -85,10 +85,13 @@ for(const [plan,limit] of [['starter',10],['pro',50]])test(`${plan}: atomic ${li
  quota=await memberStore.aiQuota(f.m);assert.equal(quota.freeRemaining,0);assert.equal(quota.credits,20);assert.equal(quota.freeUsed,limit);
  const before=quota.freeUsed;await portal(f.m,{stripe:f.stripe});assert.equal((await memberStore.aiQuota(f.m)).freeUsed,before,'Billing activity does not consume AI quota');
 });
-test('checkout reuses the open session, rejects active subscriptions and cannot choose an arbitrary price',async()=>{
- const f=await fixture();let creates=0;f.stripe.checkout.sessions.create=async body=>{creates++;assert.equal(body.mode,'subscription');assert.equal(body.line_items[0].price,'price_starter');assert.equal(body.customer,f.sub.customer);assert.match(body.integration_identifier,/^nugaom-membership-[a-z]{8}$/);return {id:'cs_test',url:'https://checkout.stripe.com/c/pay/fixture'};};
- const one=await checkout(f.m,'starter',{stripe:f.stripe});assert.equal(one.url,'https://checkout.stripe.com/c/pay/fixture');assert.deepEqual(await checkout(f.m,'starter',{stripe:f.stripe}),one);assert.equal(creates,1);
- await assert.rejects(checkout(f.m,'pro',{stripe:f.stripe}),/CHECKOUT_ALREADY_OPEN/);await assert.rejects(checkout(f.m,'price_attacker',{stripe:f.stripe}),/INVALID_PLAN/);
+test('checkout reuses the open session, expires old session when switching plans, rejects active subscriptions and cannot choose an arbitrary price',async()=>{
+ const f=await fixture();let creates=0;const expired=[];
+ f.stripe.checkout.sessions.expire=async id=>{expired.push(id);return {id,status:'expired'};};
+ f.stripe.checkout.sessions.create=async body=>{creates++;assert.equal(body.mode,'subscription');assert.equal(body.customer,f.sub.customer);assert.match(body.integration_identifier,/^nugaom-membership-[a-z]{8}$/);return {id:`cs_test_${creates}`,url:`https://checkout.stripe.com/c/pay/fixture_${creates}`};};
+ const one=await checkout(f.m,'starter',{stripe:f.stripe});assert.equal(one.url,'https://checkout.stripe.com/c/pay/fixture_1');assert.deepEqual(await checkout(f.m,'starter',{stripe:f.stripe}),one);assert.equal(creates,1);
+ const switched=await checkout(f.m,'pro',{stripe:f.stripe});assert.deepEqual(expired,['cs_test_1']);assert.equal(switched.url,'https://checkout.stripe.com/c/pay/fixture_2');assert.equal(creates,2);
+ await assert.rejects(checkout(f.m,'price_attacker',{stripe:f.stripe}),/INVALID_PLAN/);
  f.stripe.subscriptions.list=async()=>({data:[{status:'past_due'}]});await assert.rejects(checkout(f.m,'starter',{stripe:f.stripe}),/SUBSCRIPTION_EXISTS/);
 });
 test('portal pins the Nugaom configuration and rejects malformed configuration before creating a session',async()=>{
@@ -145,4 +148,97 @@ test('Stripe community entitlement follows the same current package and expiry',
  await storage.run('UPDATE billing_subscriptions SET paid_until=? WHERE member_id=?',new Date(Date.now()-1000).toISOString(),f.m.id);
  assert.equal((await communityAccess(f.m)).rooms,false);
  await assert.rejects(mutateCommunity(f.m,{action:'send',operationId:randomUUID(),kind:'room',channelId:'lounge',body:'Expired fixture message'}),/MEMBERSHIP_REQUIRED/);
+});
+
+test('Stripe payment ledger tracks per-customer totals, out-of-order invoice.paid + 30% affiliate commissions, and admin payment views',async()=>{
+ process.env.ADMIN_LINE_IDS='fixture-admin-payments';
+ const admin=await memberStore.upsertLineMember({lineId:'fixture-admin-payments',displayName:'Payment Admin'});
+ const partner=await memberStore.upsertLineMember({lineId:'fixture-aff-partner',displayName:'Partner Coach'});
+ const {createOrUpdateAffiliatePartner,attributeReferralToMember,listAffiliateDashboard}=await import('../membership/affiliates.mjs');
+ await createOrUpdateAffiliatePartner(admin,{memberId:partner.id,code:'PAY30',commissionRatePct:30});
+
+ const f1=await fixture('pro','month');
+ await attributeReferralToMember(f1.m.id,'PAY30');
+
+ // Simulate out-of-order delivery: customer.subscription.updated (without invoice id) arrives at T+5, then invoice.paid arrives at T
+ const baseTs=Math.floor(Date.now()/1000);
+ f1.sub.latest_invoice={status:'paid',lines:{data:[{price:price('pro','month'),period:{start:baseTs,end}}]}};
+ await applyStripeEvent(f1.event('customer.subscription.updated',baseTs+5),{stripe:f1.stripe});
+
+ const inv1={
+   id:`in_${randomUUID().slice(0,8)}`,
+   customer:f1.sub.customer,
+   status:'paid',
+   amount_paid:39900,
+   currency:'thb',
+   number:'INV-0001',
+   hosted_invoice_url:'https://invoice.stripe.com/i/acct_test/test1',
+   status_transitions:{paid_at:baseTs},
+   lines:{data:[{price:price('pro','month'),period:{start:baseTs,end}}]},
+ };
+ f1.sub.latest_invoice=inv1;
+ await applyStripeEvent({id:`evt_${randomUUID()}`,created:baseTs,type:'invoice.paid',livemode:false,data:{object:{...inv1,subscription:f1.sub.id}}},{stripe:f1.stripe});
+
+ // Second renewal bill for f1
+ const inv2={
+   id:`in_${randomUUID().slice(0,8)}`,
+   customer:f1.sub.customer,
+   status:'paid',
+   amount_paid:39900,
+   currency:'thb',
+   number:'INV-0002',
+   status_transitions:{paid_at:baseTs+10},
+   lines:{data:[{price:price('pro','month'),period:{start:baseTs+10,end}}]},
+ };
+ f1.sub.latest_invoice=inv2;
+ await applyStripeEvent({id:`evt_${randomUUID()}`,created:baseTs+10,type:'invoice.paid',livemode:false,data:{object:{...inv2,subscription:f1.sub.id}}},{stripe:f1.stripe});
+
+ // Customer 2 buys annual Starter (1,590 THB)
+ const f2=await fixture('starter','year');
+ const inv3={
+   id:`in_${randomUUID().slice(0,8)}`,
+   customer:f2.sub.customer,
+   status:'paid',
+   amount_paid:159000,
+   currency:'thb',
+   number:'INV-0003',
+   status_transitions:{paid_at:baseTs+20},
+   lines:{data:[{price:price('starter','year'),period:{start:baseTs+20,end}}]},
+ };
+ f2.sub.latest_invoice=inv3;
+ await applyStripeEvent({id:`evt_${randomUUID()}`,created:baseTs+20,type:'invoice.paid',livemode:false,data:{object:{...inv3,subscription:f2.sub.id}}},{stripe:f2.stripe});
+
+ const {adminMemberships,adminMemberDetail,adminStripePayments}=await import('../admin/operations.mjs');
+ const dir=await adminMemberships(admin,{filter:'stripe_paid',sort:'paid_desc'});
+ assert.ok(dir.members.some(m=>m.id===f1.m.id&&m.stripeTotalPaidThb===798&&m.stripePaymentCount===2));
+ assert.ok(dir.members.some(m=>m.id===f2.m.id&&m.stripeTotalPaidThb===1590&&m.stripePaymentCount===1));
+ assert.equal(dir.members[0].id,f2.m.id,'Highest paying customer ranks first with paid_desc');
+ assert.ok(dir.summary.stripeGrossRevenueThb>=2388);
+
+ const detail=await adminMemberDetail(admin,f1.m.id);
+ assert.equal(detail.billing.totalPaidThb,798);
+ assert.equal(detail.billing.paymentCount,2);
+ assert.equal(detail.billing.payments.length,2);
+ assert.equal(detail.affiliate.referredByCode,'PAY30');
+ assert.equal(detail.affiliate.commissions.length,2);
+
+ const custView=await adminStripePayments(admin,{view:'customers'});
+ const c1=custView.customers.find(c=>c.memberId===f1.m.id);
+ assert.equal(c1.totalPaidThb,798);
+ assert.equal(c1.paymentCount,2);
+ assert.equal(c1.commissionGeneratedThb,239.4);
+
+ const invView=await adminStripePayments(admin,{view:'invoices',q:'INV-0001'});
+ assert.equal(invView.payments.length,1);
+ assert.equal(invView.payments[0].amountThb,399);
+ assert.equal(invView.payments[0].affiliateCommissionThb,119.7);
+
+ const affDash=await listAffiliateDashboard(partner);
+ assert.equal(affDash.referrals.length,1);
+ assert.equal(affDash.referrals[0].total_paid_thb,798);
+ assert.equal(affDash.referrals[0].payment_count,2);
+
+ const paymentsRoute=await import('../app/api/admin/payments/route.js');
+ const denied=await paymentsRoute.GET(new Request('http://localhost/api/admin/payments'));
+ assert.equal(denied.status,403);
 });

@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { currentMember } from '../../../membership/server.mjs';
 import { isAdmin } from '../../../membership/store.mjs';
-import WebullLab from '../../../components/webull-lab.jsx';
+import WebullLab from '../../../components/webull/webull-lab.jsx';
 import './webull-lab.css';
 
 export const runtime = 'nodejs';

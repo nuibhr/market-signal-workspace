@@ -143,7 +143,7 @@ test("Forex has been extracted to standalone app while Thai/DR/TFEX retain the s
   for (const market of ["thai", "dr", "tfex"]) {
     const path = `src/app/${market}/page.jsx`;
     const source = readFileSync(new URL(path, root), 'utf8');
-    assert.match(source, /import Workspace from .*components\/workspace\.jsx/);
+    assert.match(source, /import Workspace from .*components\/workspace\/workspace\.jsx/);
     assert.ok(source.includes(`marketId="${market}"`));
     assert.doesNotMatch(source, /ForexWorkspace/);
   }
