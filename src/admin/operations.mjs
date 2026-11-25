@@ -1,7 +1,7 @@
 import {withBilling} from '../billing/store.mjs';
 import {configuredPlans,stripeMode} from '../billing/plans.mjs';
 import { storage } from '../storage/database.mjs';
-import { aiQuota, isAdmin } from '../membership/store.mjs';
+import { aiQuota, DEFAULT_BROKER_MONTHLY_TARGET_THB, isAdmin } from '../membership/store.mjs';
 import { membershipFor } from '../membership/rights.mjs';
 
 const fields=`m.id,m.display_name,m.picture_url,m.broker,m.portfolio_last4,m.portfolio_status,
@@ -33,7 +33,7 @@ function queryText(input){return typeof input==='string'?input.trim().slice(0,80
 const like=value=>`%${value.replace(/[\\%_]/g,'\\$&')}%`;
 const withTier=async(row,currentMonth=bangkokMonth())=>{
   const rights=membershipFor(await withBilling(row));
-  const targetThb=Math.max(0,Number(row.broker_volume_target_thb)||1_000);
+  const targetThb=Math.max(0,Number(row.broker_volume_target_thb)||DEFAULT_BROKER_MONTHLY_TARGET_THB);
   const monthlyVolumeThb=row.broker_volume_month===currentMonth?Math.max(0,Number(row.broker_monthly_volume_thb)||0):0;
   const expiresAt=rights.expiresAt||null;
   const daysRemaining=expiresAt?Math.ceil((Date.parse(expiresAt)-Date.now())/DAY):null;
@@ -113,8 +113,8 @@ export async function adminMemberships(admin,options={}){
   else if(filter==='stripe_starter')where.push("stripe_plan_id='starter'");
   else if(filter==='stripe_paid')where.push("stripe_payment_count>0");
   else if(filter==='stripe_cancel_pending')where.push("stripe_cancel_at_period_end=1 AND stripe_status IN ('active','past_due')");
-  else if(filter==='volume_pass'){where.push("tier='subscriber' AND stripe_plan_id IS NULL AND COALESCE(broker_volume_month,'')=? AND COALESCE(broker_monthly_volume_thb,0)>=COALESCE(broker_volume_target_thb,1000)");params.push(currentMonth);}
-  else if(filter==='volume_risk'){where.push("tier='subscriber' AND stripe_plan_id IS NULL AND (COALESCE(broker_volume_month,'')<>? OR COALESCE(broker_monthly_volume_thb,0)<COALESCE(broker_volume_target_thb,1000))");params.push(currentMonth);}
+  else if(filter==='volume_pass'){where.push(`tier='subscriber' AND stripe_plan_id IS NULL AND COALESCE(broker_volume_month,'')=? AND COALESCE(broker_monthly_volume_thb,0)>=COALESCE(broker_volume_target_thb,${DEFAULT_BROKER_MONTHLY_TARGET_THB})`);params.push(currentMonth);}
+  else if(filter==='volume_risk'){where.push(`tier='subscriber' AND stripe_plan_id IS NULL AND (COALESCE(broker_volume_month,'')<>? OR COALESCE(broker_monthly_volume_thb,0)<COALESCE(broker_volume_target_thb,${DEFAULT_BROKER_MONTHLY_TARGET_THB}))`);params.push(currentMonth);}
   else if(filter==='expiring_7d'){where.push("subscription_ends_at IS NOT NULL AND subscription_ends_at>? AND subscription_ends_at<=?");params.push(now,soon7d);}
   else if(filter==='revoked')where.push("vip_revoked_at IS NOT NULL");
   else if(filter==='telegram_active')where.push("tg_status='active'");
@@ -138,8 +138,8 @@ export async function adminMemberships(admin,options={}){
     COALESCE(SUM(stripe_plan_id='starter'),0) AS stripeStarterCount,
     COALESCE(SUM(CASE WHEN stripe_cancel_at_period_end=1 AND stripe_status IN ('active','past_due') THEN 1 ELSE 0 END),0) AS stripeCancelPendingCount,
     COALESCE(SUM(tier='subscriber' AND stripe_plan_id IS NULL),0) AS partnerVipCount,
-    COALESCE(SUM(CASE WHEN tier='subscriber' AND stripe_plan_id IS NULL AND COALESCE(broker_volume_month,'')=? AND COALESCE(broker_monthly_volume_thb,0)>=COALESCE(broker_volume_target_thb,1000) THEN 1 ELSE 0 END),0) AS volumePassedCount,
-    COALESCE(SUM(CASE WHEN tier='subscriber' AND stripe_plan_id IS NULL AND (COALESCE(broker_volume_month,'')<>? OR COALESCE(broker_monthly_volume_thb,0)<COALESCE(broker_volume_target_thb,1000)) THEN 1 ELSE 0 END),0) AS volumeRiskCount,
+    COALESCE(SUM(CASE WHEN tier='subscriber' AND stripe_plan_id IS NULL AND COALESCE(broker_volume_month,'')=? AND COALESCE(broker_monthly_volume_thb,0)>=COALESCE(broker_volume_target_thb,${DEFAULT_BROKER_MONTHLY_TARGET_THB}) THEN 1 ELSE 0 END),0) AS volumePassedCount,
+    COALESCE(SUM(CASE WHEN tier='subscriber' AND stripe_plan_id IS NULL AND (COALESCE(broker_volume_month,'')<>? OR COALESCE(broker_monthly_volume_thb,0)<COALESCE(broker_volume_target_thb,${DEFAULT_BROKER_MONTHLY_TARGET_THB})) THEN 1 ELSE 0 END),0) AS volumeRiskCount,
     COALESCE(SUM(CASE WHEN subscription_ends_at IS NOT NULL AND subscription_ends_at>? AND subscription_ends_at<=? THEN 1 ELSE 0 END),0) AS expiring7dCount,
     COALESCE(SUM(vip_revoked_at IS NOT NULL),0) AS revokedCount,
     COALESCE(SUM(tg_status='active'),0) AS telegramActiveCount,

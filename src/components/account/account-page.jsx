@@ -356,7 +356,7 @@ export default function AccountPage({initialData=null}) {
                   <p>
                     {rights?.capabilities?.telegramVip
                       ? 'รับโพยหุ้นไทยเช้า 09:30 & เย็น 17:30, DR หุ้นนอก และสัญญาณ TFEX Real-time ด้วยลิงก์เฉพาะตัว 1 สิทธิ์'
-                      : 'สงวนสิทธิ์เฉพาะสมาชิก PRO VIP (฿399/ด.) หรือสมาชิกพอร์ตพาร์ทเนอร์ค่าคอม ≥ 1,000 บาท/เดือน'}
+                      : 'สงวนสิทธิ์เฉพาะสมาชิก PRO VIP (฿399/ด.) หรือสมาชิกพอร์ตพาร์ทเนอร์ค่าคอม ≥ 4,000 บาท/เดือน'}
                   </p>
                   <div className="account-bento-foot">
                     {rights?.capabilities?.telegramVip ? (
@@ -397,32 +397,32 @@ export default function AccountPage({initialData=null}) {
                   )}
                 </div>
 
-                {/* Right Bento: Partner Commission Monitor OR Next Action */}
+                {/* Right Bento: Partner Verification Status (Pass/Fail — No Gauge) OR Next Action */}
                 {account.portfolioStatus === 'verified' ? (
                   <div className="account-bento-tile account-partner-tile">
                     <div className="account-bento-head">
                       <span className="account-mini-icon green"><ShieldCheck size={20} /></span>
                       <div style={{ flex: 1 }}>
-                        <span className="account-kicker">PARTNER COMMISSION ({account.brokerVolumeMonth || 'เดือนนี้'})</span>
-                        <strong>ค่าคอมพอร์ต {account.broker || 'Partner'}</strong>
+                        <span className="account-kicker">PARTNER BROKER ({account.brokerVolumeMonth || 'เดือนนี้'})</span>
+                        <strong>พอร์ต {account.broker || 'Partner'} · {account.displayName}</strong>
                       </div>
                       <span className={`account-mini-pill ${account.volumeQualified ? 'green' : 'amber'}`}>
-                        {account.volumeQualified ? 'ผ่านเกณฑ์ ≥ ฿1,000' : `ขาด ฿${Math.max(0, (Number(account.brokerVolumeTargetThb) || 1000) - (Number(account.brokerMonthlyVolumeThb) || 0)).toLocaleString('en-US')}`}
+                        {account.volumeQualified ? '✓ ผ่านเกณฑ์ ≥ ฿4,000' : 'รอตรวจเกณฑ์ ≥ ฿4,000'}
                       </span>
                     </div>
-                    <div className="account-commission-figure">
-                      <strong>฿{(Number(account.brokerMonthlyVolumeThb) || 0).toLocaleString('en-US')}</strong>
-                      <span>/ ฿{(Number(account.brokerVolumeTargetThb) || 1000).toLocaleString('en-US')} บาท</span>
-                    </div>
-                    <div className="account-progress-track">
-                      <div
-                        className={`account-progress-fill ${account.volumeQualified ? 'is-pass' : 'is-warn'}`}
-                        style={{ width: `${Math.min(100, Math.round(((Number(account.brokerMonthlyVolumeThb) || 0) / Math.max(1, Number(account.brokerVolumeTargetThb) || 1000)) * 100))}%` }}
-                      />
+                    <div className={`account-partner-status-box ${account.volumeQualified ? 'is-pass' : 'is-pending'}`}>
+                      <strong>
+                        {account.volumeQualified
+                          ? '✅ เจ้าหน้าที่ บล. ยืนยันผ่านเกณฑ์ค่าคอม ≥ ฿4,000/เดือนแล้ว'
+                          : '⏳ รอเจ้าหน้าที่ บล. ติ๊กยืนยันเกณฑ์ค่าคอม ≥ ฿4,000/เดือน'}
+                      </strong>
+                      <small>
+                        แอดมินจะตรวจชื่อและอนุมัติโค้ด NUG-... เฉพาะบัญชี LINE ของคุณ เพื่อป้องกันการผิดคนหรือสวมสิทธิ์
+                      </small>
                     </div>
                     <div className="account-bento-foot">
                       <button className="account-secondary" onClick={() => setSection('renewal')}>
-                        จัดการต่ออายุ / กรอกโค้ด <ArrowRight size={14} />
+                        กรอกโค้ดต่อสิทธิ์ / จัดการแพ็กเกจ <ArrowRight size={14} />
                       </button>
                     </div>
                   </div>
@@ -510,7 +510,7 @@ export default function AccountPage({initialData=null}) {
                 <div className="account-renewal-option">
                   <span className="account-kicker">โค้ด VIP จากแอดมิน</span>
                   <h3>ใช้โค้ดต่อโปร / โค้ดรายเดือน (NUG-...)</h3>
-                  <p>นำโค้ด 1-Time ที่ได้รับจากแอดมินมากรอกเพื่อเปิดหรือต่ออายุ PRO VIP ทันที (สิทธิ์พอร์ตพาร์ทเนอร์มีเกณฑ์ค่าคอม ≥ 1,000 บาท/เดือน)</p>
+                  <p>นำโค้ด 1-Time ที่แอดมินอนุมัติเฉพาะบัญชี LINE ของคุณมากรอกเพื่อเปิดหรือต่ออายุ PRO VIP ทันที (สิทธิ์พอร์ตพาร์ทเนอร์มีเกณฑ์ค่าคอม ≥ 4,000 บาท/เดือน)</p>
                   <form onSubmit={event => { event.preventDefault(); action('/api/account', { action: 'redeem', code }, 'ใช้โค้ดสำเร็จ เพิ่มสิทธิ VIP แล้ว'); setCode(''); }}>
                     <input value={code} onChange={event => setCode(event.target.value)} placeholder="NUG-••••••••••••••••••••••••" aria-label="โค้ดรายเดือน" required />
                     <button className="account-primary" disabled={busy}>เปิดใช้งานโค้ด</button>
@@ -519,22 +519,22 @@ export default function AccountPage({initialData=null}) {
                 {account.portfolioStatus === 'verified' ? (
                   <div className="account-renewal-option">
                     <span className="account-kicker">พอร์ตพาร์ทเนอร์ ({account.broker || 'Verified'})</span>
-                    <h3>ขอต่ออายุผ่านแอดมิน (ค่าคอม ≥ ฿1,000/ด.)</h3>
-                    <p>ค่าคอมเดือนนี้: <strong>฿{(Number(account.brokerMonthlyVolumeThb) || 0).toLocaleString('en-US')}</strong> / ฿{(Number(account.brokerVolumeTargetThb) || 1000).toLocaleString('en-US')} บาท — เจ้าหน้าที่ บล. / แอดมินอัปเดตยอดแล้วต่ออายุ VIP ให้อัตโนมัติ</p>
+                    <h3>ขอตรวจสิทธิ์ต่ออายุผ่านแอดมิน (เกณฑ์ ≥ ฿4,000/ด.)</h3>
+                    <p>สถานะเดือนนี้: <strong>{account.volumeQualified ? '✅ ผ่านเกณฑ์ค่าคอม ≥ ฿4,000 แล้ว' : '⏳ รอเจ้าหน้าที่ บล. ติ๊กยืนยันเกณฑ์ ≥ ฿4,000'}</strong> — เมื่อเจ้าหน้าที่ บล. ติ๊กผ่าน แอดมินจะตรวจชื่อและส่งโค้ด NUG-... เฉพาะตัวให้คุณต่อสิทธิ์</p>
                     <button className="account-secondary" disabled={busy || account.renewalPending} onClick={() => action('/api/account', { action: 'renewal' }, 'ส่งคำขอต่ออายุแล้ว รอแอดมินตรวจสอบ')}>
-                      {account.renewalPending ? 'ส่งคำขอแล้ว · รอตรวจ' : 'ส่งคำขอตรวจยอดต่ออายุ'} <ArrowRight size={15} />
+                      {account.renewalPending ? 'ส่งคำขอแล้ว · รอตรวจ' : 'ส่งคำขอตรวจสิทธิ์ต่ออายุ'} <ArrowRight size={15} />
                     </button>
                   </div>
                 ) : (
                   <div className="account-renewal-option account-renewal-partner">
                     <span className="account-kicker">PARTNER VIP FREE</span>
                     <h3>รับสิทธิ์ PRO VIP ฟรีผ่านพอร์ตพาร์ทเนอร์</h3>
-                    <p>เปิดพอร์ตกับ บล.พาย (003), บล.ทรีนีตี้ (022) หรือ บล.เอเอสแอล (050) เมื่อมีค่าคอม ≥ 1,000 บาท/เดือน รับสิทธิ์ PRO VIP + ห้อง Telegram VIP ฟรีทุกเดือน</p>
+                    <p>เปิดพอร์ตกับ บล.พาย (003), บล.ทรีนีตี้ (022) หรือ บล.เอเอสแอล (050) เมื่อมีค่าคอม ≥ 4,000 บาท/เดือน เจ้าหน้าที่ บล. ติ๊กยืนยันและแอดมินอนุมัติโค้ดต่อสิทธิ์ PRO VIP + Telegram VIP ฟรีทุกเดือน</p>
                     <a className="account-secondary" href="/open-account">เปิดพอร์ต VIP ฟรี (3 โบรก) <ArrowRight size={15} /></a>
                   </div>
                 )}
               </div>
-              <p className="account-fineprint">แพ็กเกจ Stripe BASIC / PRO VIP สามารถสมัครหรือจัดการได้จากส่วนแพ็กเกจด้านบน · หากใช้สิทธิ์ฟรีผ่านพอร์ตพาร์ทเนอร์ กรุณารักษาค่าคอม ≥ 1,000 บาท/คน/เดือน</p>
+              <p className="account-fineprint">แพ็กเกจ Stripe BASIC / PRO VIP สามารถสมัครหรือจัดการได้จากส่วนแพ็กเกจด้านบน · หากใช้สิทธิ์ฟรีผ่านพอร์ตพาร์ทเนอร์ เกณฑ์ค่าคอมคือ ≥ 4,000 บาท/คน/เดือน โดยแอดมินอนุมัติโค้ดเฉพาะบัญชี LINE ของคุณ</p>
             </section>
           </>}
           {section === 'profile' && (

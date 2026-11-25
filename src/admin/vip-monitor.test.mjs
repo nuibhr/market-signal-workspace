@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-test('Promo VIP & Partner ≥฿1,000/month commission monitor flow persists on SQLite and powers adminMemberships KPIs & filters', async () => {
+test('Promo VIP & Partner ≥฿4,000/month commission monitor flow persists on SQLite and powers adminMemberships KPIs & filters', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'nugaom-vip-monitor-'));
   const prevDbPath = process.env.DATABASE_PATH;
   const prevSession = process.env.SESSION_SECRET;
@@ -64,21 +64,21 @@ test('Promo VIP & Partner ≥฿1,000/month commission monitor flow persists on 
     assert.equal(membershipFor(updatedPromoMember).tier, 'subscriber');
     assert.equal(membershipFor(updatedPromoMember).capabilities.telegramVip, true);
 
-    // 3. Admin links & verifies Partner Brokers (PI / TRINITY) with 1,000 THB/month commission targets
+    // 3. Admin links & verifies Partner Brokers (PI / TRINITY) with 4,000 THB/month commission targets
     const passRes = await store.verifyPartnerBrokerByAdmin(admin, partnerPass.id, {
       broker: 'PI',
       accountNo: 'PI-88990011',
-      targetThb: 1000,
-      monthlyVolumeThb: 1500,
-      note: 'พอร์ต Pi ค่าคอม 1,500',
+      targetThb: 4000,
+      monthlyVolumeThb: 4500,
+      note: 'พอร์ต Pi ค่าคอม 4,500',
     });
     assert.equal(passRes.qualified, true);
-    assert.equal(passRes.monthlyVolumeThb, 1500);
+    assert.equal(passRes.monthlyVolumeThb, 4500);
 
     const riskRes = await store.verifyPartnerBrokerByAdmin(admin, partnerRisk.id, {
       broker: 'TRINITY',
       accountNo: 'TR-55667788',
-      targetThb: 1000,
+      targetThb: 4000,
       monthlyVolumeThb: 200,
       note: 'เริ่มเทรดเดือนแรก ค่าคอม 200',
     });
@@ -88,14 +88,14 @@ test('Promo VIP & Partner ≥฿1,000/month commission monitor flow persists on 
     const passCode = await store.issueCode(admin, partnerPass.id, 'op-partner-pass-01', {
       grantType: 'partner_vip',
       durationDays: 30,
-      minVolumeThb: 1000,
+      minVolumeThb: 4000,
     });
     await store.redeemCode(await storage.first('SELECT * FROM members WHERE id=?', partnerPass.id), passCode);
 
     const riskCode = await store.issueCode(admin, partnerRisk.id, 'op-partner-risk-01', {
       grantType: 'partner_vip',
       durationDays: 30,
-      minVolumeThb: 1000,
+      minVolumeThb: 4000,
     });
     await store.redeemCode(await storage.first('SELECT * FROM members WHERE id=?', partnerRisk.id), riskCode);
 
@@ -133,16 +133,16 @@ test('Promo VIP & Partner ≥฿1,000/month commission monitor flow persists on 
       }),
       { message: 'FORBIDDEN' }
     );
-    // Trinity staff updates their own customer's commission to 1,200 THB -> queued for Super Admin approval (cannot unlock free VIP alone)
+    // Trinity staff updates their own customer's commission to 4,200 THB -> queued for Super Admin approval (cannot unlock free VIP alone)
     const staffUpdate = await store.recordBrokerCommissionByStaff(trinityStaff, {
       memberId: partnerRisk.id,
       brokerId: '022',
-      commissionThb: 1200,
+      commissionThb: 4200,
       extendVipDays: 30,
-      note: 'ค่าคอมครบ 1,200 บ.',
+      note: 'ค่าคอมครบ 4,200 บ.',
     });
     assert.equal(staffUpdate.qualified, true);
-    assert.equal(staffUpdate.monthlyCommissionThb, 1200);
+    assert.equal(staffUpdate.monthlyCommissionThb, 4200);
     assert.equal(staffUpdate.vipExtended, false);
     assert.equal(staffUpdate.pendingOwnerApproval, true);
     revokedRow = await storage.first('SELECT * FROM members WHERE id=?', partnerRisk.id);
@@ -153,7 +153,7 @@ test('Promo VIP & Partner ≥฿1,000/month commission monitor flow persists on 
     const ownerApproval = await store.recordBrokerCommissionByStaff(admin, {
       memberId: partnerRisk.id,
       brokerId: '022',
-      commissionThb: 1200,
+      commissionThb: 4200,
       extendVipDays: 30,
       note: 'Owner อนุมัติสิทธิ์ใช้ฟรี 30 วัน',
     });
@@ -165,10 +165,10 @@ test('Promo VIP & Partner ≥฿1,000/month commission monitor flow persists on 
 
     // 6. Verify adminMemberDetail returns enriched commission & code metadata
     const detail = await ops.adminMemberDetail(admin, partnerPass.id);
-    assert.equal(detail.member.monthlyVolumeThb, 1500);
+    assert.equal(detail.member.monthlyVolumeThb, 4500);
     assert.equal(detail.codes[0].grant_type, 'partner_vip');
     assert.equal(detail.codes[0].duration_days, 30);
-    assert.equal(detail.codes[0].min_volume_thb, 1000);
+    assert.equal(detail.codes[0].min_volume_thb, 4000);
   } finally {
     if (prevDbPath === undefined) delete process.env.DATABASE_PATH;
     else process.env.DATABASE_PATH = prevDbPath;

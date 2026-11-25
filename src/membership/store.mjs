@@ -7,7 +7,7 @@ import {isDemoIdentity} from './demo-policy.mjs';
 import { ASL_TEAMS, BUILTIN_ASL_STAFF_LINE_IDS, getBrokerStaffRole, isAdmin, normalizeBrokerTeam } from './roles.mjs';
 export { ASL_TEAMS, BUILTIN_ASL_STAFF_LINE_IDS, getBrokerStaffRole, isAdmin, normalizeBrokerTeam };
 const DAY = 86_400_000;
-export const DEFAULT_BROKER_MONTHLY_TARGET_THB = 1_000;
+export const DEFAULT_BROKER_MONTHLY_TARGET_THB = 4_000;
 
 export function bangkokMonth(now = Date.now()) {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit' }).formatToParts(new Date(now));
@@ -276,7 +276,7 @@ export async function extendVipSubscription(admin,memberId,{days=30,reason='PART
   });
   return {subscriptionEndsAt:endsAt,days:safeDays};
 }
-export async function recordBrokerCommissionByStaff(actor,{memberId,brokerId,brokerTeam=null,accountNo='',commissionThb=0,targetThb=DEFAULT_BROKER_MONTHLY_TARGET_THB,volumeMonth=null,extendVipDays=0,note=''}={}) {
+export async function recordBrokerCommissionByStaff(actor,{memberId,brokerId,brokerTeam=null,accountNo='',commissionThb=0,targetThb=DEFAULT_BROKER_MONTHLY_TARGET_THB,volumeMonth=null,extendVipDays=0,markOwnerApproved=false,note=''}={}) {
   const role=getBrokerStaffRole(actor);
   const cleanBrokerId=String(brokerId??'').trim();
   const cleanTeam=normalizeBrokerTeam(cleanBrokerId,brokerTeam??role?.brokerTeam);
@@ -293,12 +293,13 @@ export async function recordBrokerCommissionByStaff(actor,{memberId,brokerId,bro
   const safeDays=Math.max(0,Math.min(365,Math.floor(Number(extendVipDays)||0)));
   const roundedCommission=Math.round(safeCommission);
   const qualified=roundedCommission>=safeTarget;
-  // Security policy: Only Super Admin (Owner) can grant or extend free Partner VIP access.
-  // Broker / affiliate staff can record monthly commission and submit for Super Admin approval.
+  // Security policy: Only Super Admin (Owner) can grant or extend free Partner VIP access or approve a renewal code.
+  // Broker / affiliate staff can mark pass/fail (≥ 4,000 THB) and submit for Super Admin approval.
   const canGrantFreeVip=Boolean(role.isSuper);
   const effectiveDays=canGrantFreeVip&&qualified?safeDays:0;
+  const ownerApproved=Boolean(canGrantFreeVip&&qualified&&(effectiveDays>0||markOwnerApproved));
   const pendingOwnerApproval=Boolean(!canGrantFreeVip&&qualified);
-  const eventType=effectiveDays>0?'broker_vip_approved':pendingOwnerApproval?'broker_commission_submitted':'broker_trade_verified';
+  const eventType=ownerApproved?'broker_vip_approved':pendingOwnerApproval?'broker_commission_submitted':'broker_trade_verified';
   let subscriptionEndsAt=null;
   let last4=null;
   await mutateMember(memberId,actor.id,eventType,member=>{
@@ -354,9 +355,10 @@ export async function recordBrokerCommissionByStaff(actor,{memberId,brokerId,bro
         volumeMonth:cleanMonth,
         targetThb:safeTarget,
         qualified,
-        approvedByOwner:effectiveDays>0,
+        approvedByOwner:ownerApproved,
         pendingOwnerApproval,
         extendedDays:effectiveDays,
+        codeApprovalOnly:Boolean(ownerApproved&&effectiveDays===0),
         note:note.trim(),
       }),
     };

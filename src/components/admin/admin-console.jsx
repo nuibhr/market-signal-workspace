@@ -23,8 +23,8 @@ const DEFAULT_NAV_GROUPS = [
     label: 'สมาชิก & พอร์ตพาร์ทเนอร์',
     items: [
       ['members', 'สมาชิก & ยอดรายบุคคล', Users],
-      ['vip_monitor', 'พอร์ตพาร์ทเนอร์ (≥฿1,000)', TrendingUp],
-      ['partner_leads', 'ลูกค้าเปิดพอร์ต / ยืนยัน VIP', UserPlus],
+      ['vip_monitor', 'พอร์ตพาร์ทเนอร์ (≥฿4,000)', TrendingUp],
+      ['partner_leads', 'ลูกค้าเปิดพอร์ต / ติ๊กตรวจ VIP', UserPlus],
       ['renewals', 'คำขอต่ออายุ', Wallet],
     ],
   },
@@ -72,7 +72,6 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
   const [copiedInviteMsg, setCopiedInviteMsg] = useState(false);
   const [sweepBusy, setSweepBusy] = useState(false);
   const [sweepResult, setSweepResult] = useState(null);
-  const [commDrafts, setCommDrafts] = useState({});
   const [commBusyId, setCommBusyId] = useState('');
 
   const memberParams = new URLSearchParams({ q: search, filter, sort, page: String(page), renewalState, renewalPage: String(renewalPage) });
@@ -103,7 +102,7 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
       const payload=await response.json();
       if(!response.ok){setError(ERRORS[payload.error]||'ทำรายการไม่สำเร็จ กรุณารีเฟรชข้อมูล');return;}
       setMessage(`${draft.title}สำเร็จ · ${draft.memberName}`);
-      if(payload.code){setIssued({code:payload.code,id:payload.codeId,name:draft.memberName,grantType:payload.grantType||'partner_vip',durationDays:payload.durationDays||30,minVolumeThb:payload.minVolumeThb??1000});setCopied(false);setCopiedInviteMsg(false);setSelected(null);}
+      if(payload.code){setIssued({code:payload.code,id:payload.codeId,name:draft.memberName,grantType:payload.grantType||'partner_vip',durationDays:payload.durationDays||30,minVolumeThb:payload.minVolumeThb??4000});setCopied(false);setCopiedInviteMsg(false);setSelected(null);}
       setDraft(null);setDetailVersion(value=>value+1);members.reload();audit.reload();
     }catch{setError(['issue-code','grant-ai-credits'].includes(body.action)?'ยังไม่ได้รับคำตอบจากเซิร์ฟเวอร์ กดยืนยันรายการเดิมอีกครั้งได้ ระบบจะไม่ทำซ้ำ':'ยังไม่ได้รับคำตอบจากเซิร์ฟเวอร์ กรุณาปิดหน้าต่างและรีเฟรชตรวจสถานะก่อนทำรายการอีกครั้ง');}
     finally{setBusy(false);}
@@ -131,8 +130,8 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
   async function copyCode(){try{await navigator.clipboard.writeText(issued.code);setCopied(true);}catch{setError('คัดลอกไม่ได้ กรุณาเลือกโค้ดแล้วคัดลอกด้วยตนเอง');}}
   async function copyPromoMessage(){
     const origin=typeof window!=='undefined'?window.location.origin:'https://app.nugaom.com';
-    const condText=Number(issued.minVolumeThb)>0?`\n📌 เงื่อนไขต่อสิทธิ์: รักษาค่าคอมพอร์ตพาร์ทเนอร์ ≥ ${thb(issued.minVolumeThb)}/เดือน`:'';
-    const text=`🎁 โค้ดต่อโปร Nugaom AI Pick (${issued.grantType==='promo_vip'?'Promo VIP':'Partner VIP'} · ${issued.durationDays} วัน)\nสำหรับคุณ: ${issued.name}\n\n🔑 โค้ดของคุณ (ใช้ได้ 1 ครั้ง): ${issued.code}${condText}\n\n👉 วิธีเปิดใช้งาน:\n1. เข้าเว็บ ${origin}/account (ล็อกอิน LINE)\n2. เลือกหัวข้อ "ต่ออายุสมาชิก / กรอกโค้ด"\n3. วางโค้ดนี้เพื่อรับสิทธิ์ PRO VIP & ลิงก์เข้าห้อง Telegram VIP ทันที`;
+    const condText=Number(issued.minVolumeThb)>0?`\n📌 เงื่อนไขต่อสิทธิ์: ผ่านเกณฑ์ค่าคอมพอร์ตพาร์ทเนอร์ ≥ ${thb(issued.minVolumeThb)}/เดือน (อนุมัติเฉพาะบัญชี LINE ของคุณ ป้องกันการสวมสิทธิ์)`:'';
+    const text=`🎁 โค้ดต่อโปร Nugaom AI Pick (${issued.grantType==='promo_vip'?'Promo VIP':'Partner VIP'} · ${issued.durationDays} วัน)\nสำหรับคุณ: ${issued.name}\n\n🔑 โค้ดเฉพาะบัญชีของคุณ (ใช้ได้ 1 ครั้ง): ${issued.code}${condText}\n\n👉 วิธีเปิดใช้งาน:\n1. เข้าเว็บ ${origin}/account (ล็อกอินด้วย LINE ของคุณเอง)\n2. เลือกหัวข้อ "ต่ออายุสมาชิก / กรอกโค้ด"\n3. วางโค้ดนี้เพื่อรับสิทธิ์ PRO VIP & ลิงก์เข้าห้อง Telegram VIP ทันที`;
     try{await navigator.clipboard.writeText(text);setCopiedInviteMsg(true);}catch{setError('คัดลอกข้อความไม่ได้ กรุณาคัดลอกโค้ดด้วยตนเอง');}
   }
   return <div className="account-page admin-page admin-operations">
@@ -160,12 +159,12 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
         {!draft&&error&&<div className="account-alert error" role="alert"><CircleAlert size={17}/>{error}</div>}{message&&<div className="account-alert success" role="status"><Check size={17}/>{message}</div>}
         {issued&&<div className="account-issued" role="status"><div className="admin-issued-head"><strong>โค้ด {issued.grantType==='promo_vip'?'Promo VIP':'Partner VIP'} ({issued.durationDays} วัน) ของ {issued.name}</strong><button className="account-secondary" onClick={()=>setIssued(null)} aria-label="ซ่อนโค้ด"><X size={16}/></button></div><code>{issued.code}</code><span>อ้างอิง {issued.id?.slice(0,8)} · ใช้ได้ 1 ครั้งภายใน 30 วัน{Number(issued.minVolumeThb)>0?` · เงื่อนไขค่าคอม ≥ ${thb(issued.minVolumeThb)}/เดือน`:' · ไม่บังคับยอดค่าคอม (Promo VIP)'}</span><div style={{display:'flex',gap:'8px',flexWrap:'wrap'}}><button className="account-secondary" onClick={copyCode}><Copy size={15}/>{copied?'คัดลอกโค้ดแล้ว':'คัดลอกโค้ด'}</button><button className="account-primary" onClick={copyPromoMessage}><Copy size={15}/>{copiedInviteMsg?'คัดลอกข้อความส่งลูกค้าแล้ว!':'คัดลอกข้อความส่ง LINE / Telegram'}</button></div></div>}
         {tab==='overview'&&<>
-          <section className="account-card"><SectionTitle title="ภาพรวมรายได้ Stripe &amp; สถานะสมาชิก" detail={`ข้อมูลสมาชิกอัปเดต ${date(data?.updatedAt)}`} onRefresh={refresh} loading={members?.loading||system?.loading}/><ResourceNotice resource={members}/>{summary&&<><div className="admin-stat-grid"><article><span>ยอดรับ Stripe เดือนนี้ ({summary.currentMonth})</span><strong style={{color:'#38bdf8'}}>{thb(summary.stripeMonthRevenueThb)}</strong><small>สะสมทั้งหมด {thb(summary.stripeGrossRevenueThb)} · {summary.stripePayingCustomersCount??0} ลูกค้า</small></article><article><span>Stripe Active (Est. MRR)</span><strong style={{color:'#34d399'}}>{thb(summary.estimatedMrrThb)}/ด.</strong><small>PRO {summary.stripeProCount??0} · BASIC {summary.stripeStarterCount??0}{summary.stripeCancelPendingCount>0?` · รอยกเลิก ${summary.stripeCancelPendingCount}`:''}</small></article><article><span>Partner VIP (ค่าคอมโบรก ≥฿1,000)</span><strong style={{color:'#c084fc'}}>{summary.partnerVipCount??0} ราย</strong><small>ผ่านเป้า {summary.volumePassedCount??0} · เสี่ยง &lt;฿1,000 {summary.volumeRiskCount??0}</small></article><article><span>ลูกค้า LINE &amp; Telegram VIP</span><strong>{summary.total} ราย</strong><small>VIP Active {summary.subscribers} · TG Active {summary.telegramActiveCount??0} · ทดลอง {summary.trials}</small></article></div><div className="admin-queue-grid"><button onClick={()=>{setTab('payments');}}><span><CreditCard size={20}/>ยอดจ่าย Stripe รายคน &amp; ประวัติบิล</span><strong>{summary.stripePaidInvoicesCount??0} บิล</strong><ArrowRight size={18}/></button><button onClick={()=>{setTab('affiliates');}}><span><Gift size={20}/>ค่าคอม Affiliate 30%</span><strong>ดูยอด</strong><ArrowRight size={18}/></button><button onClick={()=>{setTab('vip_monitor');}}><span><TrendingUp size={20}/>พอร์ตพาร์ทเนอร์ (ค่าคอม ≥฿1,000)</span><strong>{summary.volumeRiskCount??0} เสี่ยง</strong><ArrowRight size={18}/></button><button onClick={openPending}><span><ShieldCheck size={20}/>บัญชีหุ้นรอตรวจ</span><strong>{summary.pendingPortfolios}</strong><ArrowRight size={18}/></button><button onClick={()=>{setTab('renewals');setRenewalState('pending');setRenewalPage(1);}}><span><Wallet size={20}/>คำขอต่ออายุ</span><strong>{summary.pendingRenewals}</strong><ArrowRight size={18}/></button><button onClick={()=>{setTab('partner_leads');}}><span><UserPlus size={20}/>ลูกค้าเปิดพอร์ต / ยืนยัน VIP</span><strong>{partnerLeads.data?.summary?.newLeads ?? 0}</strong><ArrowRight size={18}/></button></div><p className="admin-explainer">AI ถามฟรีวันนี้ {summary.aiUsedTodayTotal??0} ครั้ง · ลูกค้ายังไม่ผูกพอร์ต {summary.onboarding} คน · โค้ดพร้อมใช้ {summary.availableCodesCount??0} โค้ด · กดดูบิล Stripe รายบุคคลได้ที่ &quot;ยอดจ่าย Stripe รายคน&quot; หรือคลิกดูรายชื่อใน &quot;สมาชิก&quot;</p></>}</section>
+          <section className="account-card"><SectionTitle title="ภาพรวมรายได้ Stripe &amp; สถานะสมาชิก" detail={`ข้อมูลสมาชิกอัปเดต ${date(data?.updatedAt)}`} onRefresh={refresh} loading={members?.loading||system?.loading}/><ResourceNotice resource={members}/>{summary&&<><div className="admin-stat-grid"><article><span>ยอดรับ Stripe เดือนนี้ ({summary.currentMonth})</span><strong style={{color:'#38bdf8'}}>{thb(summary.stripeMonthRevenueThb)}</strong><small>สะสมทั้งหมด {thb(summary.stripeGrossRevenueThb)} · {summary.stripePayingCustomersCount??0} ลูกค้า</small></article><article><span>Stripe Active (Est. MRR)</span><strong style={{color:'#34d399'}}>{thb(summary.estimatedMrrThb)}/ด.</strong><small>PRO {summary.stripeProCount??0} · BASIC {summary.stripeStarterCount??0}{summary.stripeCancelPendingCount>0?` · รอยกเลิก ${summary.stripeCancelPendingCount}`:''}</small></article><article><span>Partner VIP (ค่าคอมโบรก ≥฿4,000)</span><strong style={{color:'#c084fc'}}>{summary.partnerVipCount??0} ราย</strong><small>ผ่านเกณฑ์ {summary.volumePassedCount??0} · ไม่ผ่าน/รอตรวจ {summary.volumeRiskCount??0}</small></article><article><span>ลูกค้า LINE &amp; Telegram VIP</span><strong>{summary.total} ราย</strong><small>VIP Active {summary.subscribers} · TG Active {summary.telegramActiveCount??0} · ทดลอง {summary.trials}</small></article></div><div className="admin-queue-grid"><button onClick={()=>{setTab('payments');}}><span><CreditCard size={20}/>ยอดจ่าย Stripe รายคน &amp; ประวัติบิล</span><strong>{summary.stripePaidInvoicesCount??0} บิล</strong><ArrowRight size={18}/></button><button onClick={()=>{setTab('affiliates');}}><span><Gift size={20}/>ค่าคอม Affiliate 30%</span><strong>ดูยอด</strong><ArrowRight size={18}/></button><button onClick={()=>{setTab('vip_monitor');}}><span><TrendingUp size={20}/>พอร์ตพาร์ทเนอร์ (ค่าคอม ≥฿4,000)</span><strong>{summary.volumeRiskCount??0} ไม่ผ่าน</strong><ArrowRight size={18}/></button><button onClick={openPending}><span><ShieldCheck size={20}/>บัญชีหุ้นรอตรวจ</span><strong>{summary.pendingPortfolios}</strong><ArrowRight size={18}/></button><button onClick={()=>{setTab('renewals');setRenewalState('pending');setRenewalPage(1);}}><span><Wallet size={20}/>คำขอต่ออายุ</span><strong>{summary.pendingRenewals}</strong><ArrowRight size={18}/></button><button onClick={()=>{setTab('partner_leads');}}><span><UserPlus size={20}/>ลูกค้าเปิดพอร์ต / ติ๊กตรวจ VIP</span><strong>{partnerLeads.data?.summary?.pendingOwnerApprovalLeads ?? partnerLeads.data?.summary?.newLeads ?? 0}</strong><ArrowRight size={18}/></button></div><p className="admin-explainer">AI ถามฟรีวันนี้ {summary.aiUsedTodayTotal??0} ครั้ง · ลูกค้ายังไม่ผูกพอร์ต {summary.onboarding} คน · โค้ดพร้อมใช้ {summary.availableCodesCount??0} โค้ด · กดดูบิล Stripe รายบุคคลได้ที่ &quot;ยอดจ่าย Stripe รายคน&quot; หรือคลิกดูรายชื่อใน &quot;สมาชิก&quot;</p></>}</section>
           <ResourceNotice resource={system}/>{system?.data&&<><LaunchPanel launch={system.data.launch}/><section className="account-card"><SectionTitle title="สัญญาณที่กำลังติดตาม" detail="แสดงสถานะจากบันทึกระบบ" onRefresh={system.reload} loading={system.loading}/><div className="admin-stat-grid compact"><article><span>รอเข้าเงื่อนไข</span><strong>{system.data.outcomes.WAITING_FOR_ENTRY||0}</strong></article><article><span>เข้าแล้ว ยังติดตาม</span><strong>{system.data.outcomes.OPEN||0}</strong></article><article><span>ถึงเป้าหมาย</span><strong>{system.data.outcomes.TARGET||0}</strong></article><article><span>รอตรวจข้อมูล</span><strong>{(system.data.outcomes.REVIEW||0)+(system.data.outcomes.AMBIGUOUS||0)}</strong></article></div><button className="account-secondary" onClick={()=>setTab('signals')}>ดูราคาเข้า–ออกและผลลัพธ์<ArrowRight size={16}/></button></section></>}
         </>}
         {tab==='payments'&&<AdminPayments onSelectMember={setSelected} />}
-        {tab==='vip_monitor'&&<section className="account-card"><SectionTitle title="พอร์ตพาร์ทเนอร์ &amp; เกณฑ์ค่าคอมโบรกเกอร์ ≥ 1,000 บาท/คน/เดือน" detail={`ติดตามค่าคอมพอร์ตโบรกเกอร์รายเดือน, สิทธิ Telegram VIP, วันหมดอายุ และการออกโค้ดต่อโปร (${summary?.currentMonth || 'เดือนนี้'})`} onRefresh={refresh} loading={members.loading}/><ResourceNotice resource={members}/>{data&&<VipMonitorPanel data={data} loading={members.loading} filter={filter} onFilter={val=>{setFilter(val);setPage(1);}} query={query} setQuery={setQuery} onSearch={()=>{setSearch(query.trim());setPage(1);}} onPage={setPage} onSelectMember={setSelected} onReview={review} onRunVolumeSweep={runVolumeSweep} sweepResult={sweepResult} sweepBusy={sweepBusy}/>}</section>}
-        {tab==='members'&&<section className="account-card"><SectionTitle title="สมาชิกทั้งหมด &amp; ยอดจ่ายรายบุคคล" detail="ค้นหาลูกค้า LINE ดูยอดชำระ Stripe สะสม ค่าคอมพอร์ต และจัดการสิทธิ์รายคน" onRefresh={members.reload} loading={members.loading}/><div className="admin-toolbar"><form className="admin-search" onSubmit={event=>{event.preventDefault();setSearch(query.trim());setPage(1);}}><Search size={17}/><input aria-label="ค้นหาสมาชิก" value={query} maxLength={80} onChange={event=>setQuery(event.target.value)} placeholder="ชื่อ โบรกเกอร์ เลขพอร์ตท้าย @TG หรือรหัส ?ref="/><button className="account-secondary">ค้นหา</button></form><label>สถานะ<select value={filter} onChange={event=>{setFilter(event.target.value);setPage(1);}}><option value="all">ทั้งหมด</option><option value="stripe_paid">จ่าย Stripe แล้ว</option><option value="stripe_pro">Stripe PRO VIP</option><option value="stripe_starter">Stripe BASIC</option><option value="stripe_cancel_pending">Stripe รอยกเลิกสิ้นรอบ</option><option value="partner_vip">พอร์ตพาร์ทเนอร์ VIP</option><option value="volume_pass">ค่าคอมโบรก ≥฿1,000</option><option value="volume_risk">เสี่ยงค่าคอมโบรก &lt;฿1,000</option><option value="expiring_7d">ใกล้หมด ≤7 วัน</option><option value="telegram_active">ผูก Telegram VIP</option><option value="pending">รอตรวจพอร์ต</option><option value="trial">กำลังทดลอง</option><option value="subscriber">สมาชิก Active</option><option value="expired">หมดอายุ</option><option value="onboarding">ยังไม่แจ้งพอร์ต</option><option value="portfolio-fix">ต้องแจ้งใหม่</option><option value="revoked">เคยถูกระงับ</option></select></label><label>เรียงตาม<select value={sort} onChange={event=>{setSort(event.target.value);setPage(1);}}><option value="recent">อัปเดตล่าสุด</option><option value="paid_desc">ยอดจ่าย Stripe สูงสุด</option><option value="expires_asc">ใกล้หมดอายุก่อน</option></select></label></div><ResourceNotice resource={members}/>{data&&<><div className="admin-member-list">{data.members.map(member=><article key={member.id}><MemberIdentity member={member}/><div className="admin-member-meta"><div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap'}}><Status value={member.tier}>{member.tierLabel}</Status>{member.stripeCancelAtPeriodEnd&&<Status value="negative">ยกเลิกสิ้นรอบ</Status>}</div><small>{member.stripePaymentCount>0?<>จ่าย Stripe <strong style={{color:'#38bdf8'}}>{thb(member.stripeTotalPaidThb)}</strong> ({member.stripePaymentCount} บิล)</>:member.portfolio_status==='pending'?'รอตรวจพอร์ต':member.portfolio_status==='verified'?`พอร์ตยืนยัน · ค่าคอมโบรก ${thb(member.monthlyVolumeThb)}/${thb(member.volumeTargetThb)}`:'ยังไม่ผูกพอร์ต'}{member.referredByCode?` · แนะนำโดย ${member.referredByCode}`:''}</small><small>AI วันนี้ {member.aiUsedToday??0}/{member.aiDailyLimit??3} · เครดิต {member.ai_credits}{member.daysRemaining!==null?` · ${member.daysRemaining>0?`เหลือ ${member.daysRemaining} วัน`:'หมดแล้ว'}`:''}</small></div><div className="admin-row-actions"><button className="account-secondary" onClick={()=>review({body:{action:'issue-code',memberId:member.id,grantType:member.portfolio_status==='verified'?'partner_vip':'promo_vip',durationDays:30,minVolumeThb:member.portfolio_status==='verified'?1000:0,allowUnverified:member.portfolio_status!=='verified',note:'ต่อโปร 30 วัน'},title:'ออกโค้ดต่อโปร (30 วัน)',detail:'ออกโค้ด NUG-... ใช้ได้ 1 ครั้งให้ลูกค้า',memberName:member.display_name})} disabled={members.loading}><KeyRound size={14}/>ออกโค้ด</button><button className="account-secondary" onClick={()=>setSelected(member.id)} disabled={members.loading}>ดูบิลและจัดการ<ArrowRight size={15}/></button></div></article>)}</div>{!data.members.length&&<p className="account-empty">ไม่พบสมาชิกในตัวกรองนี้</p>}<Pager data={data} onPage={setPage} loading={members.loading}/></>}</section>}
+        {tab==='vip_monitor'&&<section className="account-card"><SectionTitle title="พอร์ตพาร์ทเนอร์ &amp; เกณฑ์ค่าคอมโบรกเกอร์ ≥ 4,000 บาท/คน/เดือน" detail={`ตรวจสอบสถานะผ่าน/ไม่ผ่านเกณฑ์ค่าคอมรายเดือน, สิทธิ Telegram VIP, วันหมดอายุ และการออกโค้ดต่อโปร (${summary?.currentMonth || 'เดือนนี้'})`} onRefresh={refresh} loading={members.loading}/><ResourceNotice resource={members}/>{data&&<VipMonitorPanel data={data} loading={members.loading} filter={filter} onFilter={val=>{setFilter(val);setPage(1);}} query={query} setQuery={setQuery} onSearch={()=>{setSearch(query.trim());setPage(1);}} onPage={setPage} onSelectMember={setSelected} onReview={review} onRunVolumeSweep={runVolumeSweep} sweepResult={sweepResult} sweepBusy={sweepBusy}/>}</section>}
+        {tab==='members'&&<section className="account-card"><SectionTitle title="สมาชิกทั้งหมด &amp; ยอดจ่ายรายบุคคล" detail="ค้นหาลูกค้า LINE ดูยอดชำระ Stripe สะสม สถานะพอร์ตพาร์ทเนอร์ และจัดการสิทธิ์รายคน" onRefresh={members.reload} loading={members.loading}/><div className="admin-toolbar"><form className="admin-search" onSubmit={event=>{event.preventDefault();setSearch(query.trim());setPage(1);}}><Search size={17}/><input aria-label="ค้นหาสมาชิก" value={query} maxLength={80} onChange={event=>setQuery(event.target.value)} placeholder="ชื่อ โบรกเกอร์ เลขพอร์ตท้าย @TG หรือรหัส ?ref="/><button className="account-secondary">ค้นหา</button></form><label>สถานะ<select value={filter} onChange={event=>{setFilter(event.target.value);setPage(1);}}><option value="all">ทั้งหมด</option><option value="stripe_paid">จ่าย Stripe แล้ว</option><option value="stripe_pro">Stripe PRO VIP</option><option value="stripe_starter">Stripe BASIC</option><option value="stripe_cancel_pending">Stripe รอยกเลิกสิ้นรอบ</option><option value="partner_vip">พอร์ตพาร์ทเนอร์ VIP</option><option value="volume_pass">ผ่านเกณฑ์ ≥฿4,000</option><option value="volume_risk">ไม่ผ่าน/รอตรวจ &lt;฿4,000</option><option value="expiring_7d">ใกล้หมด ≤7 วัน</option><option value="telegram_active">ผูก Telegram VIP</option><option value="pending">รอตรวจพอร์ต</option><option value="trial">กำลังทดลอง</option><option value="subscriber">สมาชิก Active</option><option value="expired">หมดอายุ</option><option value="onboarding">ยังไม่แจ้งพอร์ต</option><option value="portfolio-fix">ต้องแจ้งใหม่</option><option value="revoked">เคยถูกระงับ</option></select></label><label>เรียงตาม<select value={sort} onChange={event=>{setSort(event.target.value);setPage(1);}}><option value="recent">อัปเดตล่าสุด</option><option value="paid_desc">ยอดจ่าย Stripe สูงสุด</option><option value="expires_asc">ใกล้หมดอายุก่อน</option></select></label></div><ResourceNotice resource={members}/>{data&&<><div className="admin-member-list">{data.members.map(member=><article key={member.id}><MemberIdentity member={member}/><div className="admin-member-meta"><div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap'}}><Status value={member.tier}>{member.tierLabel}</Status>{member.stripeCancelAtPeriodEnd&&<Status value="negative">ยกเลิกสิ้นรอบ</Status>}</div><small>{member.stripePaymentCount>0?<>จ่าย Stripe <strong style={{color:'#38bdf8'}}>{thb(member.stripeTotalPaidThb)}</strong> ({member.stripePaymentCount} บิล)</>:member.portfolio_status==='pending'?'รอตรวจพอร์ต':member.portfolio_status==='verified'?`พอร์ตยืนยัน · ${member.volumeQualified?'✅ ผ่านเกณฑ์ ≥฿4,000':'❌ ยังไม่ผ่านเกณฑ์ ฿4,000'}`:'ยังไม่ผูกพอร์ต'}{member.referredByCode?` · แนะนำโดย ${member.referredByCode}`:''}</small><small>AI วันนี้ {member.aiUsedToday??0}/{member.aiDailyLimit??3} · เครดิต {member.ai_credits}{member.daysRemaining!==null?` · ${member.daysRemaining>0?`เหลือ ${member.daysRemaining} วัน`:'หมดแล้ว'}`:''}</small></div><div className="admin-row-actions"><button className="account-secondary" onClick={()=>review({body:{action:'issue-code',memberId:member.id,grantType:member.portfolio_status==='verified'?'partner_vip':'promo_vip',durationDays:30,minVolumeThb:member.portfolio_status==='verified'?4000:0,allowUnverified:member.portfolio_status!=='verified',note:'ต่อโปร 30 วัน'},title:'ออกโค้ดต่อโปร (30 วัน)',detail:'ออกโค้ด NUG-... ใช้ได้ 1 ครั้งเฉพาะบัญชี LINE ของลูกค้ารายนี้',memberName:member.display_name})} disabled={members.loading}><KeyRound size={14}/>ออกโค้ด</button><button className="account-secondary" onClick={()=>setSelected(member.id)} disabled={members.loading}>ดูบิลและจัดการ<ArrowRight size={15}/></button></div></article>)}</div>{!data.members.length&&<p className="account-empty">ไม่พบสมาชิกในตัวกรองนี้</p>}<Pager data={data} onPage={setPage} loading={members.loading}/></>}</section>}
         {tab==='renewals'&&<section className="account-card"><SectionTitle title="คำขอต่ออายุ" detail="อนุมัติหลังตรวจยอดรับชำระจริง สิทธิเดิมที่เหลืออยู่จะต่อเนื่อง" onRefresh={members.reload} loading={members.loading}/><div className="admin-toolbar"><label>รายการ<select value={renewalState} onChange={event=>{setRenewalState(event.target.value);setRenewalPage(1);}}><option value="pending">รอตรวจ</option><option value="approved">อนุมัติแล้ว</option><option value="rejected">ปฏิเสธแล้ว</option><option value="all">ทั้งหมด</option></select></label></div><ResourceNotice resource={members}/>{data&&<><div className="admin-renewal-list">{data.renewals.map(item=><article key={item.id}><div><strong>{item.display_name}</strong><p>{item.broker} · ••{item.portfolio_last4}</p><small>ขอเมื่อ {date(item.created_at)}</small>{item.resolved_at&&<small>จัดการ {date(item.resolved_at)} · {item.resolved_by_name}</small>}</div><div className="admin-row-actions"><Status value={item.status}>{({pending:'รอตรวจ',approved:'อนุมัติแล้ว',rejected:'ปฏิเสธแล้ว'})[item.status]}</Status><button className="account-secondary" onClick={()=>setSelected(item.member_id)}>รายละเอียดสมาชิก</button>{item.status==='pending'&&<><button className="account-primary" disabled={members.loading} onClick={()=>review({body:{action:'approve-renewal',requestId:item.id},title:'อนุมัติต่ออายุ',detail:'เปิดสิทธิอีก 30 วันหลังตรวจยอดชำระแล้ว',memberName:item.display_name})}>ตรวจยอดและเปิดสิทธิ</button><button className="account-secondary" disabled={members.loading} onClick={()=>review({body:{action:'reject-renewal',requestId:item.id},title:'ปฏิเสธคำขอต่ออายุ',detail:'สิทธิเดิมยังคงอยู่ ลูกค้าสามารถส่งคำขอใหม่ได้',memberName:item.display_name})}>ปฏิเสธคำขอ</button></>}</div></article>)}</div>{!data.renewals.length&&<p className="account-empty">ไม่มีคำขอในตัวกรองนี้</p>}<Pager data={{total:data.renewalTotal,page:data.renewalPage,pageSize:data.renewalPageSize}} onPage={setRenewalPage} loading={members.loading}/></>}</section>}
         {tab==='partner_leads'&&<section className="account-card">
           <SectionTitle
@@ -179,7 +178,7 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
             {isBrokerStaff && (
               <div style={{ padding: '12px 16px', borderRadius: '14px', background: 'rgba(56, 189, 248, 0.1)', color: '#7dd3fc', fontSize: '12px', fontWeight: 600, marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span>🛡️</span>
-                <span>ระบบ Multi-Tenant จำกัดสิทธิ์: ท่านดูรายชื่อและบันทึกยอดค่าคอมได้เฉพาะลูกค้าของ {initialBrokerRole.brokerName} เท่านั้น · การอนุมัติสิทธิ์ให้ลูกค้าใช้ฟรีต้องผ่านเจ้าของระบบ (Super Admin)</span>
+                <span>สิทธิ์เจ้าหน้าที่ บล. {initialBrokerRole.brokerName}: ติ๊ก ✅ ผ่านเกณฑ์ (ค่าคอม ≥ ฿4,000) หรือ ❌ ไม่ผ่านเกณฑ์ เพื่อส่งผลไปยังเจ้าของระบบ (Owner) ตรวจชื่อลูกค้าและอนุมัติออกโค้ดต่อสิทธิ์เฉพาะบัญชี LINE นั้นๆ (ป้องกันการสวมสิทธิ์)</span>
               </div>
             )}
 
@@ -188,7 +187,8 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
               <article><span>รอติดต่อ (ใหม่)</span><strong style={{color:'#f59e0b'}}>{partnerLeads.data.summary?.newLeads||0}</strong></article>
               <article><span>ติดต่อแล้ว</span><strong style={{color:'#38bdf8'}}>{partnerLeads.data.summary?.contactedLeads||0}</strong></article>
               <article><span>อนุมัติ/เปิดพอร์ตแล้ว</span><strong style={{color:'#10b981'}}>{partnerLeads.data.summary?.openedLeads||0}</strong></article>
-              <article><span>🔐 รออนุมัติใช้ฟรี (Owner)</span><strong style={{color:'#f97316'}}>{partnerLeads.data.summary?.pendingOwnerApprovalLeads||0}</strong></article>
+              <article><span>🔑 รอ Owner อนุมัติโค้ด</span><strong style={{color:'#f97316'}}>{partnerLeads.data.summary?.pendingOwnerApprovalLeads||0}</strong></article>
+              <article><span>❌ ไม่ผ่านเกณฑ์ (฿4,000)</span><strong style={{color:'#f43f5e'}}>{partnerLeads.data.summary?.failedCommissionLeads||0}</strong></article>
               <article><span>👤 มีพอร์ตแล้ว (ยืนยันสิทธิ์)</span><strong style={{color:'#34d399'}}>{partnerLeads.data.summary?.existingPortLeads||0}</strong></article>
               <article><span>✨ ขอเปิดบัญชีใหม่</span><strong style={{color:'#818cf8'}}>{partnerLeads.data.summary?.newAccountLeads||0}</strong></article>
               {!isBrokerStaff&&<>
@@ -302,10 +302,11 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
                 <small style={{ color: '#94a3b8', fontSize: '11px', fontWeight: 700, marginRight: '4px' }}>สถานะ:</small>
                 {[
                   ['all', 'ทั้งหมด'],
-                  ['pending_owner_approval', '🔐 รออนุมัติใช้ฟรี (Owner)'],
+                  ['pending_owner_approval', '🔑 รอ Owner อนุมัติโค้ด'],
+                  ['failed_commission', '❌ ไม่ผ่านเกณฑ์ ฿4,000'],
                   ['new', '⏳ รอติดต่อ'],
                   ['contacted', '📞 ติดต่อแล้ว'],
-                  ['account_opened', '👑 สำเร็จแล้ว'],
+                  ['account_opened', '👑 อนุมัติแล้ว'],
                 ].map(([sVal, sLabel]) => (
                   <button
                     key={sVal}
@@ -394,69 +395,95 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
                       <strong style={{ fontSize: '15px' }}>{lead.full_name}</strong>
                     </div>
                     <p style={{margin:'6px 0 4px', fontSize: '13px'}}>
-                      📞 <b>{lead.phone}</b> {lead.line_id?`· LINE: ${lead.line_id}`:''} {lead.email?`· ${lead.email}`:''}
+                      📞 <b>{lead.phone}</b> {lead.line_id?`· LINE ID: ${lead.line_id}`:''} {lead.email?`· ${lead.email}`:''}
                     </p>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', margin: '4px 0' }}>
+                      <span style={{ fontSize: '11.5px', padding: '3px 9px', borderRadius: '9999px', background: lead.member_id ? 'rgba(56,189,248,0.14)' : 'rgba(244,63,94,0.16)', color: lead.member_id ? '#7dd3fc' : '#fda4af', fontWeight: 700 }}>
+                        {lead.member_id ? `🪪 บัญชี LINE ในระบบ: ${lead.member_display_name || 'เชื่อมแล้ว'}` : '⚠️ ยังไม่ผูกบัญชี LINE ในระบบ'}
+                      </span>
+                    </div>
                     {interestsList.length>0&&<small style={{display:'block',color:'#94a3b8', marginTop:'2px'}}>🎯 สนใจ: {interestsList.join(', ')}</small>}
                     {lead.notes&&<small style={{display:'block',color:'#cbd5e1', marginTop:'2px'}}>📝 หมายเหตุ: {lead.notes}</small>}
                     {lead.member_id&&(
-                      <div style={{marginTop:'8px',padding:'8px 10px',borderRadius:'10px',background:lead.vipPendingOwnerApproval?'rgba(249,115,22,0.12)':'rgba(16,185,129,0.08)',border:lead.vipPendingOwnerApproval?'1px solid rgba(249,115,22,0.35)':'1px solid rgba(16,185,129,0.2)',display:'flex',alignItems:'center',gap:'8px',flexWrap:'wrap',fontSize:'12px'}}>
-                        <span>ค่าคอม {lead.currentMonth||'เดือนนี้'}: <strong style={{color:lead.commissionQualified?'#34d399':'#fbbf24'}}>{thb(lead.currentCommissionThb)}</strong> / {thb(lead.targetCommissionThb||1000)}</span>
-                        {lead.vipPendingOwnerApproval&&(
-                          <span style={{background:'rgba(249,115,22,0.2)',color:'#fdba74',padding:'2px 8px',borderRadius:'9999px',fontSize:'11px',fontWeight:700}}>
-                            🔐 ผ่านเกณฑ์แล้ว · รอ Owner อนุมัติใช้ฟรี
+                      <div style={{marginTop:'10px',padding:'10px 12px',borderRadius:'12px',background:lead.vipPendingOwnerApproval?'rgba(249,115,22,0.12)':lead.commissionStatus==='failed'?'rgba(244,63,94,0.1)':'rgba(16,185,129,0.08)',border:lead.vipPendingOwnerApproval?'1px solid rgba(249,115,22,0.35)':lead.commissionStatus==='failed'?'1px solid rgba(244,63,94,0.3)':'1px solid rgba(16,185,129,0.22)',display:'flex',alignItems:'center',gap:'8px',flexWrap:'wrap',fontSize:'12px'}}>
+                        <span style={{fontWeight:700,color:'#e2e8f0'}}>
+                          เกณฑ์ค่าคอม {lead.currentMonth||'เดือนนี้'} (≥ {thb(lead.targetCommissionThb||4000)}):
+                        </span>
+                        {lead.vipApprovedThisMonth ? (
+                          <span style={{background:'rgba(16,185,129,0.22)',color:'#6ee7b7',padding:'3px 9px',borderRadius:'9999px',fontSize:'11px',fontWeight:800}}>
+                            👑 Owner อนุมัติ &amp; ออกโค้ดรอบนี้แล้ว
+                          </span>
+                        ) : lead.vipPendingOwnerApproval ? (
+                          <span style={{background:'rgba(249,115,22,0.22)',color:'#fdba74',padding:'3px 9px',borderRadius:'9999px',fontSize:'11px',fontWeight:800}}>
+                            🔔 ติ๊กผ่านแล้ว · รอ Owner ตรวจชื่อ &amp; อนุมัติโค้ด
+                          </span>
+                        ) : lead.commissionStatus === 'failed' ? (
+                          <span style={{background:'rgba(244,63,94,0.22)',color:'#fda4af',padding:'3px 9px',borderRadius:'9999px',fontSize:'11px',fontWeight:800}}>
+                            ❌ ติ๊กไม่ผ่านเกณฑ์ (&lt; ฿4,000)
+                          </span>
+                        ) : (
+                          <span style={{background:'rgba(148,163,184,0.18)',color:'#cbd5e1',padding:'3px 9px',borderRadius:'9999px',fontSize:'11px',fontWeight:700}}>
+                            ⏳ ยังไม่ได้ติ๊กตรวจเดือนนี้
                           </span>
                         )}
-                        {lead.vipApprovedThisMonth&&(
-                          <span style={{background:'rgba(16,185,129,0.2)',color:'#6ee7b7',padding:'2px 8px',borderRadius:'9999px',fontSize:'11px',fontWeight:700}}>
-                            👑 Owner อนุมัติใช้ฟรีเดือนนี้แล้ว
-                          </span>
-                        )}
-                        <input
-                          type="number"
-                          min="0"
-                          step="100"
-                          placeholder="ค่าคอม ฿"
-                          aria-label={`ค่าคอมเดือนนี้ของ ${lead.full_name}`}
-                          value={commDrafts[lead.id]??String(lead.currentCommissionThb??'')}
-                          onChange={e=>setCommDrafts(prev=>({...prev,[lead.id]:e.target.value}))}
-                          style={{width:'92px',padding:'4px 8px',borderRadius:'8px',fontSize:'12px'}}
-                        />
+
                         <button
                           type="button"
                           className="account-primary"
-                          style={{padding:'5px 10px',fontSize:'12px'}}
+                          style={{padding:'5px 12px',fontSize:'12px',background:lead.commissionQualified?'linear-gradient(135deg,#059669,#10b981)':'rgba(16,185,129,0.2)',color:'#fff',border:'1px solid rgba(52,211,153,0.4)'}}
                           disabled={commBusyId===lead.id}
                           onClick={async()=>{
-                            const val=Number(commDrafts[lead.id]??lead.currentCommissionThb??0);
-                            if(!Number.isFinite(val)||val<0){setError('ค่าคอมต้องเป็นตัวเลขตั้งแต่ 0 บาทขึ้นไป');return;}
                             setCommBusyId(lead.id);setError('');setMessage('');
                             try{
                               const res=await fetch('/api/admin/partner-leads',{
                                 method:'POST',
                                 headers:{'Content-Type':'application/json'},
-                                body:JSON.stringify({id:lead.id,action:'record-commission',commissionThb:val,extendVip:!isBrokerStaff&&val>=1000}),
+                                body:JSON.stringify({id:lead.id,action:'record-commission',passed:true,targetThb:4000,extendVip:false}),
                               });
                               const payload=await res.json();
-                              if(!res.ok){setError(payload.message||payload.error||'บันทึกค่าคอมไม่สำเร็จ');return;}
+                              if(!res.ok){setError(payload.message||payload.error||'บันทึกผลตรวจไม่สำเร็จ');return;}
                               setMessage(
-                                payload.vipExtended
-                                  ? `บันทึกค่าคอม ${lead.full_name}: ${thb(payload.commissionThb)} (Owner อนุมัติเปิดสิทธิ์ใช้ฟรี 30 วันแล้ว)`
-                                  : payload.pendingOwnerApproval
-                                    ? `บันทึกค่าคอม ${lead.full_name}: ${thb(payload.commissionThb)} (ผ่านเกณฑ์แล้ว · ส่งคำขอรอ Super Admin อนุมัติใช้ฟรี)`
-                                    : `บันทึกค่าคอม ${lead.full_name}: ${thb(payload.commissionThb)} แล้ว`
+                                payload.pendingOwnerApproval
+                                  ? `✅ ติ๊กผ่านเกณฑ์ (≥ ฿4,000) ให้ ${lead.full_name} แล้ว · ส่งแจ้ง Owner เพื่อตรวจชื่อและอนุมัติออกโค้ดต่อสิทธิ์`
+                                  : `✅ บันทึกผ่านเกณฑ์ (≥ ฿4,000) ให้ ${lead.full_name} แล้ว · กดปุ่ม "อนุมัติ & ออกโค้ด" เพื่อส่งโค้ดเฉพาะตัว`
                               );
                               partnerLeads.reload();
                               if(!isBrokerStaff)members.reload();
                             }finally{setCommBusyId('');}
                           }}
                         >
-                          {commBusyId===lead.id?'กำลังบันทึก…':isBrokerStaff?'บันทึกค่าคอม (ส่งขออนุมัติ Owner)':'บันทึกค่าคอม (≥฿1,000 เปิด VIP)'}
+                          <Check size={14}/> {commBusyId===lead.id?'กำลังบันทึก…':'ผ่านเกณฑ์ (≥ ฿4,000)'}
                         </button>
-                        {!isBrokerStaff&&lead.vipPendingOwnerApproval&&(
+
+                        <button
+                          type="button"
+                          className="account-secondary"
+                          style={{padding:'5px 12px',fontSize:'12px',background:lead.commissionStatus==='failed'?'rgba(244,63,94,0.28)':'rgba(244,63,94,0.12)',color:'#fda4af',border:'1px solid rgba(244,63,94,0.35)'}}
+                          disabled={commBusyId===lead.id}
+                          onClick={async()=>{
+                            setCommBusyId(lead.id);setError('');setMessage('');
+                            try{
+                              const res=await fetch('/api/admin/partner-leads',{
+                                method:'POST',
+                                headers:{'Content-Type':'application/json'},
+                                body:JSON.stringify({id:lead.id,action:'record-commission',passed:false,targetThb:4000}),
+                              });
+                              const payload=await res.json();
+                              if(!res.ok){setError(payload.message||payload.error||'บันทึกผลตรวจไม่สำเร็จ');return;}
+                              setMessage(`❌ ติ๊กไม่ผ่านเกณฑ์ (< ฿4,000) ให้ ${lead.full_name} แล้ว · แจ้งผลไปยัง Owner เรียบร้อย`);
+                              partnerLeads.reload();
+                              if(!isBrokerStaff)members.reload();
+                            }finally{setCommBusyId('');}
+                          }}
+                        >
+                          <X size={14}/> ไม่ผ่านเกณฑ์
+                        </button>
+
+                        {!isBrokerStaff&&(lead.vipPendingOwnerApproval||lead.commissionQualified)&&(
                           <button
                             type="button"
                             className="account-primary"
-                            style={{padding:'5px 12px',fontSize:'12px',background:'linear-gradient(135deg,#10b981,#059669)',color:'#fff'}}
+                            style={{padding:'5px 12px',fontSize:'12px',background:'linear-gradient(135deg,#0284c7,#2563eb)',color:'#fff'}}
                             disabled={commBusyId===lead.id}
                             onClick={async()=>{
                               setCommBusyId(lead.id);setError('');setMessage('');
@@ -464,17 +491,53 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
                                 const res=await fetch('/api/admin/partner-leads',{
                                   method:'POST',
                                   headers:{'Content-Type':'application/json'},
-                                  body:JSON.stringify({id:lead.id,action:'approve-free-vip',days:30}),
+                                  body:JSON.stringify({id:lead.id,action:'approve-issue-code',days:30,targetThb:4000,operationId:crypto.randomUUID()}),
                                 });
                                 const payload=await res.json();
-                                if(!res.ok){setError(payload.message||payload.error||'อนุมัติใช้ฟรีไม่สำเร็จ');return;}
-                                setMessage(`✅ อนุมัติสิทธิ์ใช้ฟรี 30 วันให้ ${lead.full_name} เรียบร้อยแล้ว`);
+                                if(!res.ok){setError(payload.message||payload.error||'อนุมัติออกโค้ดไม่สำเร็จ');return;}
+                                setIssued({
+                                  code:payload.code,
+                                  id:payload.codeId,
+                                  name:`${payload.memberName}${payload.lineDisplayName?` (LINE: ${payload.lineDisplayName})`:''}`,
+                                  grantType:payload.grantType||'partner_vip',
+                                  durationDays:payload.durationDays||30,
+                                  minVolumeThb:payload.minVolumeThb??4000,
+                                });
+                                setCopied(false);
+                                setCopiedInviteMsg(false);
+                                setMessage(`🔑 อนุมัติและออกโค้ดต่อสิทธิ์เฉพาะบัญชี ${lead.full_name} เรียบร้อยแล้ว (คัดลอกโค้ดด้านบนได้เลย)`);
                                 partnerLeads.reload();
                                 members.reload();
                               }finally{setCommBusyId('');}
                             }}
                           >
-                            ✅ อนุมัติให้ใช้ฟรี 30 วัน (Owner)
+                            <KeyRound size={14}/> อนุมัติ &amp; ออกโค้ดต่อสิทธิ์ (NUG-...)
+                          </button>
+                        )}
+
+                        {!isBrokerStaff&&lead.vipPendingOwnerApproval&&(
+                          <button
+                            type="button"
+                            className="account-secondary"
+                            style={{padding:'5px 10px',fontSize:'12px',color:'#fb7185'}}
+                            disabled={commBusyId===lead.id}
+                            onClick={async()=>{
+                              setCommBusyId(lead.id);setError('');setMessage('');
+                              try{
+                                const res=await fetch('/api/admin/partner-leads',{
+                                  method:'POST',
+                                  headers:{'Content-Type':'application/json'},
+                                  body:JSON.stringify({id:lead.id,action:'reject-owner-approval',notes:'ชื่อ/บัญชี LINE ไม่ตรงหรือไม่ผ่านการอนุมัติจาก Owner'}),
+                                });
+                                const payload=await res.json();
+                                if(!res.ok){setError(payload.message||payload.error||'ปฏิเสธไม่สำเร็จ');return;}
+                                setMessage(`🚫 ปฏิเสธคำขออนุมัติของ ${lead.full_name} เรียบร้อยแล้ว`);
+                                partnerLeads.reload();
+                                members.reload();
+                              }finally{setCommBusyId('');}
+                            }}
+                          >
+                            🚫 ปฏิเสธ (ชื่อไม่ตรง)
                           </button>
                         )}
                       </div>
@@ -512,8 +575,8 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
                     <button className="account-secondary" onClick={async()=>{try{await navigator.clipboard.writeText(`${lead.full_name} | โทร: ${lead.phone}${lead.line_id?` | LINE: ${lead.line_id}`:''}${lead.account_no?` | เลขพอร์ต: ${lead.account_no}`:''}`);setMessage(`คัดลอกข้อมูลติดต่อของ ${lead.full_name} แล้ว`);}catch{}}}>
                       <Copy size={14}/> คัดลอกติดต่อ
                     </button>
-                    {!isBrokerStaff&&lead.member_id&&<button className="account-primary" onClick={()=>review({body:{action:'link-partner-broker',memberId:lead.member_id,broker:lead.broker_id==='003'?'PI':lead.broker_id==='022'?'TRINITY':lead.broker_id==='050'?'ASL':'OTHER',accountNo:lead.account_no||lead.phone||'00000',targetThb:1000,note:`Partner Lead ${lead.broker_name}`},title:'ยืนยันพอร์ต & ผูก VIP ทันที',detail:`ผูกพอร์ต บล.${lead.broker_name} (${lead.account_no||'ข้อมูล Lead'}) เข้ากับบัญชี LINE นี้ พร้อมเกณฑ์ค่าคอม 1,000 บาท/เดือน`,memberName:lead.full_name})}>
-                      <ShieldCheck size={14}/> ยืนยันพอร์ต &amp; ผูก VIP ทันที
+                    {!isBrokerStaff&&lead.member_id&&<button className="account-primary" onClick={()=>review({body:{action:'link-partner-broker',memberId:lead.member_id,broker:lead.broker_id==='003'?'PI':lead.broker_id==='022'?'TRINITY':lead.broker_id==='050'?'ASL':'OTHER',accountNo:lead.account_no||lead.phone||'00000',targetThb:4000,note:`Partner Lead ${lead.broker_name}`},title:'ยืนยันพอร์ต & ผูกบัญชี',detail:`ผูกพอร์ต บล.${lead.broker_name} (${lead.account_no||'ข้อมูล Lead'}) เข้ากับบัญชี LINE นี้ พร้อมเกณฑ์ค่าคอม 4,000 บาท/เดือน`,memberName:lead.full_name})}>
+                      <ShieldCheck size={14}/> ยืนยันพอร์ต &amp; ผูกบัญชี
                     </button>}
                     {!isBrokerStaff&&<button className="account-secondary" onClick={()=>{setTab('members');setFilter('all');setQuery(lead.full_name||'');setSearch((lead.full_name||'').trim());setPage(1);}}>
                       ค้นหาสมาชิก & ออกโค้ด VIP

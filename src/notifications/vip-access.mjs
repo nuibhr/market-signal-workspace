@@ -351,7 +351,7 @@ export async function kickMemberFromVipIfExpired(
 
 export async function kickInactivePartnerBrokerMembers({
   inactivityDays = 30,
-  minMonthlyVolumeThb = 1_000,
+  minMonthlyVolumeThb = 4_000,
   requireMinVolume = false,
   volumeMonth = null,
   graceDays = 0,
@@ -366,7 +366,7 @@ export async function kickInactivePartnerBrokerMembers({
   await ensureTelegramVipTables(db);
   const days = Math.max(1, Math.min(365, Math.floor(Number(inactivityDays) || 30)));
   const grace = Math.max(0, Math.min(365, Math.floor(Number(graceDays) || 0)));
-  const defaultTarget = Math.max(0, Math.floor(Number(minMonthlyVolumeThb) || 1_000));
+  const defaultTarget = Math.max(0, Math.floor(Number(minMonthlyVolumeThb) || 4_000));
   const activeMonth = (typeof volumeMonth === 'string' && /^\d{4}-\d{2}$/.test(volumeMonth))
     ? volumeMonth
     : new Date(now + 7 * 3600 * 1000).toISOString().slice(0, 7);

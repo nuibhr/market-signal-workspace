@@ -77,7 +77,7 @@ const COMPARISON_ROWS = [
     feature: 'ช่องทางรับสิทธิ์ & ค่าบริการ',
     trial: { type: 'text', label: 'ฟรี 14 วัน (ล็อกอิน LINE)' },
     basic: { type: 'text', label: '฿159/ด. (รายปี ฿1,590)' },
-    vip: { type: 'yes', label: '฿399/ด. หรือ ฟรีพอร์ต Pi/Trinity/ASL (ค่าคอม ≥ ฿1,000/ด.)' },
+    vip: { type: 'yes', label: '฿399/ด. หรือ ฟรีพอร์ต Pi/Trinity/ASL (ค่าคอม ≥ ฿4,000/ด.)' },
   },
 ];
 
@@ -195,7 +195,7 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
      <li><Check size={16} className="feat-icon-ok"/> <b>DR Arbitrage Shield</b> คำนวณ Fair Value &amp; ส่วนต่างเต็มระบบ</li>
      <li><Check size={16} className="feat-icon-ok"/> <b>Backtest กฎ 2R, TFEX S50 Options</b> &amp; โต๊ะคำนวณไม้ 2R ครบ 5 ตลาด</li>
      <li><Check size={16} className="feat-icon-ok"/> <b>สิทธิ์โพสต์พูดคุยในห้องโค้ช &amp; VIP Community</b></li>
-     <li><Check size={16} className="feat-icon-ok"/> โควตาถาม AI ลึกระดับ Pro 50 คำถาม/วัน (หรือรับฟรีเมื่อเปิดพอร์ต ค่าคอม ≥ ฿1,000/ด.)</li>
+     <li><Check size={16} className="feat-icon-ok"/> โควตาถาม AI ลึกระดับ Pro 50 คำถาม/วัน (หรือรับฟรีเมื่อเปิดพอร์ต ค่าคอม ≥ ฿4,000/ด.)</li>
     </ul>
     {!account?<a href="/api/auth/line/start" className="account-primary">เข้าสู่ระบบ LINE</a>:<button className="account-primary" disabled={Boolean(busy)||!catalog?.configured||proAnnualUnavailable} onClick={()=>go(managed?'portal':'checkout',proPlan.id)}>{busy===proPlan.id?'กำลังเปิด…':proAnnualUnavailable?'รายปียังไม่เปิดใช้':rights?.planId==='pro'?'แพ็กเกจปัจจุบัน':managed?'อัปเกรดเป็น PRO VIP':billingCycle==='year'?'สมัคร PRO VIP รายปี':'สมัคร PRO VIP'} <ArrowUpRight size={15}/></button>}
    </article>
@@ -206,7 +206,7 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
    <div>
     <span style={{ fontSize: '11px', fontWeight: 800, color: '#34d399', letterSpacing: '0.8px', display: 'block', marginBottom: '4px' }}>🏛️ PARTNER BROKER VIP PRIVILEGE</span>
     <strong style={{ color: '#ffffff', fontSize: '15px', display: 'block' }}>เปิดพอร์ตกับ บล.พาย (003), บล.ทรีนีตี้ (022) หรือ บล.เอเอสแอล (050) รับสิทธิ์ PRO VIP ฟรี!</strong>
-    <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: '#cbd5e1' }}>เพียงมียอดค่าคอม ≥ 1,000 บาท/เดือน เจ้าหน้าที่ บล. ยืนยันสิทธิ์เปิด PRO VIP + ห้อง Telegram VIP 30 วันให้ทันที (หรือรับโค้ด NUG-... จากแอดมิน)</p>
+    <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: '#cbd5e1' }}>เพียงมียอดค่าคอม ≥ 4,000 บาท/เดือน เจ้าหน้าที่ บล. ติ๊กยืนยันส่งให้แอดมินตรวจชื่อและอนุมัติโค้ดต่อสิทธิ์ (NUG-...) เฉพาะบัญชี LINE ของคุณ ป้องกันการสวมสิทธิ์</p>
    </div>
    <a href="/open-account" className="account-secondary" style={{ whiteSpace: 'nowrap' }}>ยื่นเปิดพอร์ต / ผูกสิทธิ์ VIP ฟรี ↗</a>
   </div>
@@ -224,7 +224,7 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
        <th>ความสามารถ / ฟีเจอร์จริงในระบบ</th>
        <th>🎁 ทดลอง 14 วัน<small>ฟรี (LINE Login)</small></th>
        <th>🟢 BASIC<small>฿159/ด. · ฿1,590/ปี</small></th>
-       <th className="th-vip">👑 PRO VIP &amp; พอร์ตพาร์ทเนอร์<small>฿399/ด. หรือ ค่าคอม ≥ ฿1,000/ด.</small></th>
+       <th className="th-vip">👑 PRO VIP &amp; พอร์ตพาร์ทเนอร์<small>฿399/ด. หรือ ค่าคอม ≥ ฿4,000/ด.</small></th>
       </tr>
      </thead>
      <tbody>

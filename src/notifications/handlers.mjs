@@ -166,7 +166,7 @@ export function createTelegramHandlers({
     if(!isAdmin(member)) return error('FORBIDDEN', 403);
     const inactivityDays = Number(body.inactivityDays) || 30;
     const requireMinVolume = Boolean(body.requireMinVolume);
-    const minMonthlyVolumeThb = Number(body.minMonthlyVolumeThb) || 1_000;
+    const minMonthlyVolumeThb = Number(body.minMonthlyVolumeThb) || 4_000;
     const graceDays = Number.isFinite(Number(body.graceDays)) ? Number(body.graceDays) : 0;
     const volumeMonth = typeof body.volumeMonth === 'string' ? body.volumeMonth : null;
     const dryRun = Boolean(body.dryRun);

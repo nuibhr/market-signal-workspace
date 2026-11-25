@@ -404,7 +404,7 @@ test('kickInactivePartnerBrokerMembers revokes and kicks non-trading Partner VIP
   assert.equal(db.vipMembers.get('admin-vip').status, 'active');
 });
 
-test('kickInactivePartnerBrokerMembers enforces 1,000 THB/month commission when requireMinVolume=true and respects graceDays & Stripe', async () => {
+test('kickInactivePartnerBrokerMembers enforces 4,000 THB/month commission when requireMinVolume=true and respects graceDays & Stripe', async () => {
   const future = '2099-01-01T00:00:00Z';
   const activeMonth = new Date(now + 7 * 3600 * 1000).toISOString().slice(0, 7);
   const twentyDaysAgo = new Date(now - 20 * 86400000).toISOString();
@@ -422,19 +422,19 @@ test('kickInactivePartnerBrokerMembers enforces 1,000 THB/month commission when 
         broker_last_trade_at: yesterday,
         broker_volume_month: activeMonth,
         broker_monthly_volume_thb: 450,
-        broker_volume_target_thb: 1000,
+        broker_volume_target_thb: 4000,
         subscription_ends_at: future,
       },
       'qualified-1k': {
         id: 'qualified-1k',
         line_id: 'U_QUAL',
-        display_name: 'Qualified 1.5k Comm',
+        display_name: 'Qualified 4.5k Comm',
         broker: 'TRINITY',
         portfolio_verified_at: twentyDaysAgo,
         broker_last_trade_at: yesterday,
         broker_volume_month: activeMonth,
-        broker_monthly_volume_thb: 1500,
-        broker_volume_target_thb: 1000,
+        broker_monthly_volume_thb: 4500,
+        broker_volume_target_thb: 4000,
         subscription_ends_at: future,
       },
       'new-grace': {
@@ -471,7 +471,7 @@ test('kickInactivePartnerBrokerMembers enforces 1,000 THB/month commission when 
   const preview = await kickInactivePartnerBrokerMembers({
     inactivityDays: 30,
     requireMinVolume: true,
-    minMonthlyVolumeThb: 1000,
+    minMonthlyVolumeThb: 4000,
     graceDays: 7,
     dryRun: true,
     env,
@@ -485,13 +485,13 @@ test('kickInactivePartnerBrokerMembers enforces 1,000 THB/month commission when 
   assert.equal(preview.matchedCount, 1);
   assert.equal(preview.candidates[0].memberId, 'under-target');
   assert.equal(preview.candidates[0].reason, 'VOLUME_BELOW_TARGET');
-  assert.equal(preview.candidates[0].deficitThb, 550);
+  assert.equal(preview.candidates[0].deficitThb, 3550);
 
   const kicked = [];
   const res = await kickInactivePartnerBrokerMembers({
     inactivityDays: 30,
     requireMinVolume: true,
-    minMonthlyVolumeThb: 1000,
+    minMonthlyVolumeThb: 4000,
     graceDays: 7,
     dryRun: false,
     env,

@@ -16,7 +16,8 @@ test('authenticated account overview renders its Pro tools and package section w
  assert.match(markup,/ทดลอง 14 วัน/);
  assert.match(markup,/DR Arbitrage Fair Value/);
  assert.match(markup,/Backtest กฎ 2R · TFEX S50/);
- assert.match(markup,/ค่าคอม ≥ ฿1,000/);
+ assert.match(markup,/ค่าคอม ≥ ฿4,000/);
+ assert.ok(!markup.includes('account-progress-track'),'Partner commission gauge must be removed');
 });
 test('customer account has no portfolio enrollment CTA or broker number form and displays the selected-market cap',async()=>{
  const result=await build({entryPoints:['src/components/account/account-page.jsx'],bundle:true,platform:'node',format:'cjs',write:false,packages:'external',jsx:'automatic',logLevel:'silent'});

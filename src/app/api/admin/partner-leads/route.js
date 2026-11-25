@@ -1,6 +1,6 @@
 import { storage } from '../../../../storage/database.mjs';
 import { currentMember, sameOrigin } from '../../../../membership/server.mjs';
-import { ASL_TEAMS, getBrokerStaffRole, normalizeBrokerTeam, recordBrokerCommissionByStaff, bangkokMonth } from '../../../../membership/store.mjs';
+import { ASL_TEAMS, DEFAULT_BROKER_MONTHLY_TARGET_THB, digest, getBrokerStaffRole, issueCode, normalizeBrokerTeam, recordBrokerCommissionByStaff, bangkokMonth } from '../../../../membership/store.mjs';
 import { readJsonBody, requestErrorResponse } from '../../../../security/request-guard.mjs';
 import { resolveTelegramStaffPaymentDestination, sendTelegramMessage } from '../../../../notifications/broadcaster.mjs';
 
@@ -37,7 +37,8 @@ export async function GET(request) {
   const approvedMonthNeedle = `"volumeMonth":"${currentMonth}"`;
   let sql = `SELECT l.*, m.display_name AS member_display_name, m.portfolio_status AS member_portfolio_status,
     m.broker_monthly_volume_thb AS member_commission_thb, m.broker_volume_month AS member_volume_month,
-    COALESCE(m.broker_volume_target_thb, 1000) AS member_target_thb, m.subscription_ends_at AS member_subscription_ends_at,
+    m.broker_trade_checked_at AS member_trade_checked_at,
+    COALESCE(m.broker_volume_target_thb, ${DEFAULT_BROKER_MONTHLY_TARGET_THB}) AS member_target_thb, m.subscription_ends_at AS member_subscription_ends_at,
     m.vip_revoked_reason AS member_vip_revoked_reason,
     EXISTS(
       SELECT 1 FROM membership_events e
@@ -63,7 +64,7 @@ export async function GET(request) {
     sql += ' AND l.lead_type = ?';
     params.push(leadType);
   }
-  if (status && status !== 'pending_owner_approval') {
+  if (status && !['pending_owner_approval', 'failed_commission'].includes(status)) {
     sql += ' AND l.status = ?';
     params.push(status);
   }
@@ -73,17 +74,22 @@ export async function GET(request) {
   try {
     const rawLeads = await storage.all(sql, ...params);
     const enrichedLeads = rawLeads.map(row => {
-      const target = Math.max(0, Number(row.member_target_thb) || 1000);
+      const target = Math.max(0, Number(row.member_target_thb) || DEFAULT_BROKER_MONTHLY_TARGET_THB);
+      const checkedThisMonth = Boolean(row.member_volume_month === currentMonth && row.member_trade_checked_at);
       const comm = row.member_volume_month === currentMonth ? Math.max(0, Number(row.member_commission_thb) || 0) : 0;
       const vipApprovedThisMonth = Boolean(row.member_vip_approved_month);
       const vipActive = Boolean(row.member_subscription_ends_at && Date.parse(row.member_subscription_ends_at) > Date.now());
-      const vipPendingOwnerApproval = Boolean(row.member_id && comm >= target && !vipApprovedThisMonth);
+      const commissionQualified = comm >= target;
+      const commissionStatus = !checkedThisMonth ? 'unchecked' : commissionQualified ? 'passed' : 'failed';
+      const vipPendingOwnerApproval = Boolean(row.member_id && commissionQualified && !vipApprovedThisMonth);
       return {
         ...row,
         brokerTeamLabel: row.broker_team ? (ASL_TEAMS[row.broker_team] || row.broker_team) : null,
         currentCommissionThb: comm,
         targetCommissionThb: target,
-        commissionQualified: comm >= target,
+        commissionQualified,
+        commissionCheckedThisMonth: checkedThisMonth,
+        commissionStatus,
         vipActive,
         vipApprovedThisMonth,
         vipPendingOwnerApproval,
@@ -92,7 +98,9 @@ export async function GET(request) {
     });
     const leads = status === 'pending_owner_approval'
       ? enrichedLeads.filter(row => row.vipPendingOwnerApproval)
-      : enrichedLeads;
+      : status === 'failed_commission'
+        ? enrichedLeads.filter(row => row.commissionStatus === 'failed')
+        : enrichedLeads;
 
     // Summary scope: if broker admin (or sub-team), count only their own scope!
     const summaryClauses = [];
@@ -124,18 +132,24 @@ export async function GET(request) {
         COALESCE(SUM(
           l.member_id IS NOT NULL
           AND m.broker_volume_month = ?
-          AND COALESCE(m.broker_monthly_volume_thb, 0) >= COALESCE(m.broker_volume_target_thb, 1000)
+          AND COALESCE(m.broker_monthly_volume_thb, 0) >= COALESCE(m.broker_volume_target_thb, ${DEFAULT_BROKER_MONTHLY_TARGET_THB})
           AND NOT EXISTS(
             SELECT 1 FROM membership_events e
             WHERE e.member_id = l.member_id
               AND e.event_type = 'broker_vip_approved'
               AND e.details LIKE ?
           )
-        ), 0) as pendingOwnerApprovalLeads
+        ), 0) as pendingOwnerApprovalLeads,
+        COALESCE(SUM(
+          l.member_id IS NOT NULL
+          AND m.broker_volume_month = ?
+          AND m.broker_trade_checked_at IS NOT NULL
+          AND COALESCE(m.broker_monthly_volume_thb, 0) < COALESCE(m.broker_volume_target_thb, ${DEFAULT_BROKER_MONTHLY_TARGET_THB})
+        ), 0) as failedCommissionLeads
       FROM partner_account_leads l
       LEFT JOIN members m ON m.id = l.member_id
       ${summaryFilter}
-    `, currentMonth, `%${approvedMonthNeedle}%`, ...summaryParams);
+    `, currentMonth, `%${approvedMonthNeedle}%`, currentMonth, ...summaryParams);
 
     return Response.json({ success: true, leads, summary, brokerRole: role }, { headers: NO_STORE });
   } catch (err) {
@@ -205,6 +219,112 @@ export async function POST(request) {
       return Response.json({ success: true, id, brokerTeam: nextTeam, brokerTeamLabel: nextTeam ? ASL_TEAMS[nextTeam] : null, updatedAt: now }, { headers: NO_STORE });
     }
 
+    if (body?.action === 'approve-issue-code') {
+      if (!role.isSuper) {
+        return Response.json(
+          { success: false, error: 'SUPER_ADMIN_APPROVAL_REQUIRED', message: 'เฉพาะเจ้าของระบบ (Super Admin) เท่านั้นที่อนุมัติออกโค้ดต่อสิทธิ์ได้' },
+          { status: 403, headers: NO_STORE }
+        );
+      }
+      if (!existing.member_id) {
+        return Response.json(
+          { success: false, error: 'MEMBER_NOT_LINKED', message: 'ลูกค้ารายนี้ยังไม่ได้ผูกบัญชี LINE ในระบบ ไม่สามารถออกโค้ดผูกตัวตนได้' },
+          { status: 400, headers: NO_STORE }
+        );
+      }
+      const linkedMember = await storage.first('SELECT * FROM members WHERE id = ?', existing.member_id);
+      const currentMonth = bangkokMonth();
+      const targetThb = Number(body.targetThb) || Number(linkedMember?.broker_volume_target_thb) || DEFAULT_BROKER_MONTHLY_TARGET_THB;
+      const approveDays = Math.max(1, Math.min(365, Math.floor(Number(body.days) || 30)));
+      const memberOutcome = await recordBrokerCommissionByStaff(member, {
+        memberId: existing.member_id,
+        brokerId: existing.broker_id,
+        brokerTeam: existing.broker_team || null,
+        accountNo: body.accountNo || existing.account_no || existing.phone || '',
+        commissionThb: targetThb,
+        targetThb,
+        extendVipDays: 0,
+        markOwnerApproved: true,
+        note: typeof notes === 'string' && notes.trim()
+          ? notes.trim()
+          : `Owner อนุมัติ & ออกโค้ดต่อสิทธิ์ ${approveDays} วัน (บล.${existing.broker_name} เกณฑ์ ≥ ฿${targetThb.toLocaleString('en-US')})`,
+      });
+      const code = await issueCode(member, existing.member_id, body.operationId || undefined, {
+        grantType: 'partner_vip',
+        durationDays: approveDays,
+        minVolumeThb: targetThb,
+        note: `Owner อนุมัติต่อสิทธิ์ ${currentMonth} · ${existing.full_name} (${existing.broker_name})`,
+      });
+      const approvalNote = `[Owner อนุมัติ & ออกโค้ดต่อสิทธิ์ ${approveDays} วัน · ${currentMonth} · เกณฑ์ ≥ ฿${targetThb.toLocaleString('en-US')}]`;
+      await storage.run(
+        "UPDATE partner_account_leads SET status = 'account_opened', notes = ?, updated_at = ? WHERE id = ?",
+        approvalNote,
+        now,
+        id
+      );
+      return Response.json(
+        {
+          success: true,
+          id,
+          status: 'account_opened',
+          code,
+          codeId: digest(code),
+          grantType: 'partner_vip',
+          durationDays: approveDays,
+          minVolumeThb: targetThb,
+          memberName: existing.full_name,
+          lineDisplayName: linkedMember?.display_name || '',
+          commissionThb: targetThb,
+          vipExtended: false,
+          codeIssued: true,
+          memberOutcome,
+          updatedAt: now,
+        },
+        { headers: NO_STORE }
+      );
+    }
+
+    if (body?.action === 'reject-owner-approval') {
+      if (!role.isSuper) {
+        return Response.json(
+          { success: false, error: 'SUPER_ADMIN_APPROVAL_REQUIRED', message: 'เฉพาะเจ้าของระบบ (Super Admin) เท่านั้นที่ปฏิเสธคำขออนุมัติได้' },
+          { status: 403, headers: NO_STORE }
+        );
+      }
+      const currentMonth = bangkokMonth();
+      const targetThb = Number(body.targetThb) || DEFAULT_BROKER_MONTHLY_TARGET_THB;
+      const reasonText = typeof notes === 'string' && notes.trim() ? notes.trim().slice(0, 180) : 'ชื่อ/พอร์ตไม่ตรงหรือไม่ผ่านเกณฑ์';
+      if (existing.member_id) {
+        await recordBrokerCommissionByStaff(member, {
+          memberId: existing.member_id,
+          brokerId: existing.broker_id,
+          brokerTeam: existing.broker_team || null,
+          accountNo: existing.account_no || existing.phone || '',
+          commissionThb: 0,
+          targetThb,
+          extendVipDays: 0,
+          note: `Owner ปฏิเสธการต่อสิทธิ์ ${currentMonth}: ${reasonText}`,
+        });
+      }
+      const rejectNote = `[Owner ปฏิเสธ · ${currentMonth} · ${reasonText}]`;
+      await storage.run(
+        'UPDATE partner_account_leads SET notes = ?, updated_at = ? WHERE id = ?',
+        rejectNote,
+        now,
+        id
+      );
+      return Response.json(
+        {
+          success: true,
+          id,
+          rejected: true,
+          commissionStatus: 'failed',
+          updatedAt: now,
+        },
+        { headers: NO_STORE }
+      );
+    }
+
     if (body?.action === 'approve-free-vip') {
       if (!role.isSuper) {
         return Response.json(
@@ -220,7 +340,7 @@ export async function POST(request) {
       }
       const linkedMember = await storage.first('SELECT * FROM members WHERE id = ?', existing.member_id);
       const currentMonth = bangkokMonth();
-      const targetThb = Number(body.targetThb) || Number(linkedMember?.broker_volume_target_thb) || 1000;
+      const targetThb = Number(body.targetThb) || Number(linkedMember?.broker_volume_target_thb) || DEFAULT_BROKER_MONTHLY_TARGET_THB;
       const recordedComm = linkedMember?.broker_volume_month === currentMonth ? Number(linkedMember?.broker_monthly_volume_thb || 0) : 0;
       const effectiveComm = body.commissionThb !== undefined ? Math.round(Number(body.commissionThb)) : Math.max(recordedComm, targetThb);
       if (!Number.isFinite(effectiveComm) || effectiveComm < 0) {
@@ -261,13 +381,15 @@ export async function POST(request) {
     }
 
     if (body?.action === 'record-commission') {
-      const comm = Number(body.commissionThb);
+      const targetThb = Number(body.targetThb) || DEFAULT_BROKER_MONTHLY_TARGET_THB;
+      const isPassFailMode = typeof body.passed === 'boolean';
+      const comm = isPassFailMode ? (body.passed ? targetThb : 0) : Number(body.commissionThb);
       if (!Number.isFinite(comm) || comm < 0) {
         return Response.json({ success: false, error: 'INVALID_COMMISSION' }, { status: 400, headers: NO_STORE });
       }
       const roundedComm = Math.round(comm);
-      const targetThb = Number(body.targetThb) || 1000;
-      const canAutoExtend = role.isSuper && body.extendVip !== false && roundedComm >= targetThb;
+      const passed = roundedComm >= targetThb;
+      const canAutoExtend = role.isSuper && (isPassFailMode ? body.extendVip === true : body.extendVip !== false) && passed;
       let memberOutcome = null;
       if (existing.member_id) {
         memberOutcome = await recordBrokerCommissionByStaff(member, {
@@ -278,19 +400,25 @@ export async function POST(request) {
           commissionThb: roundedComm,
           targetThb,
           extendVipDays: canAutoExtend ? 30 : 0,
-          note: typeof notes === 'string' && notes.trim() ? notes.trim() : `บันทึกค่าคอม บล.${existing.broker_name} ฿${roundedComm.toLocaleString('en-US')}`,
+          note: typeof notes === 'string' && notes.trim()
+            ? notes.trim()
+            : passed
+              ? `ติ๊กผ่านเกณฑ์ค่าคอม ≥ ฿${targetThb.toLocaleString('en-US')} (บล.${existing.broker_name})`
+              : `ติ๊กไม่ผ่านเกณฑ์ค่าคอม < ฿${targetThb.toLocaleString('en-US')} (บล.${existing.broker_name})`,
         });
       }
       const monthLabel = bangkokMonth();
-      const pendingOwnerApproval = Boolean(!role.isSuper && existing.member_id && roundedComm >= targetThb);
+      const pendingOwnerApproval = Boolean(!role.isSuper && existing.member_id && passed);
       const autoNote = typeof notes === 'string' && notes.trim()
         ? notes.trim().slice(0, 500)
-        : pendingOwnerApproval
-          ? `[ค่าคอม ${monthLabel}: ฿${roundedComm.toLocaleString('en-US')} · รอ Super Admin อนุมัติใช้ฟรี]`
-          : `[ค่าคอม ${monthLabel}: ฿${roundedComm.toLocaleString('en-US')}]`;
+        : passed
+          ? pendingOwnerApproval
+            ? `[ผลตรวจ ${monthLabel}: ✅ ผ่านเกณฑ์ ≥ ฿${targetThb.toLocaleString('en-US')} · รอ Owner อนุมัติโค้ด]`
+            : `[ผลตรวจ ${monthLabel}: ✅ ผ่านเกณฑ์ ≥ ฿${targetThb.toLocaleString('en-US')}]`
+          : `[ผลตรวจ ${monthLabel}: ❌ ไม่ผ่านเกณฑ์ < ฿${targetThb.toLocaleString('en-US')}]`;
       const nextStatus = canAutoExtend && existing.status !== 'account_opened'
         ? 'account_opened'
-        : existing.status === 'new' && roundedComm > 0
+        : existing.status === 'new' && passed
           ? 'contacted'
           : existing.status;
       await storage.run(
@@ -300,20 +428,31 @@ export async function POST(request) {
         now,
         id
       );
-      if (pendingOwnerApproval && process.env.NODE_ENV !== 'test') {
+      if (!role.isSuper && existing.member_id && (pendingOwnerApproval || isPassFailMode) && process.env.NODE_ENV !== 'test') {
         const ownerDest = resolveTelegramStaffPaymentDestination();
         if (process.env.TELEGRAM_BOT_TOKEN && ownerDest?.chatId) {
+          const linkedMember = await storage.first('SELECT display_name FROM members WHERE id = ?', existing.member_id);
           const teamTag = existing.broker_team ? ` (${ASL_TEAMS[existing.broker_team] || existing.broker_team})` : '';
+          const lineName = linkedMember?.display_name || 'ไม่พบชื่อบัญชี LINE';
+          const text = passed
+            ? `✅ <b>บล.ติ๊กผ่านเกณฑ์ค่าคอม ≥ ฿${targetThb.toLocaleString('en-US')} (รอ Owner อนุมัติออกโค้ด)</b>\n` +
+              `• ผู้ตรวจ: ${escapeHtml(role.brokerName)}${escapeHtml(teamTag)}\n` +
+              `• ชื่อลูกค้าที่ยื่นพอร์ต: <b>${escapeHtml(existing.full_name)}</b>\n` +
+              `• ชื่อบัญชี LINE ในระบบ: <b>${escapeHtml(lineName)}</b>\n` +
+              `• เลขพอร์ต: <code>${escapeHtml(existing.account_no || 'ไม่ระบุ')}</code> · โทร: ${escapeHtml(existing.phone || '-')}\n` +
+              `• ผลตรวจเดือน ${escapeHtml(monthLabel)}: <b>✅ ผ่านเกณฑ์ (≥ ฿${targetThb.toLocaleString('en-US')})</b>\n` +
+              `👉 เข้าหน้า /admin เพื่อตรวจเทียบชื่อและกดอนุมัติออกโค้ด NUG-... เฉพาะบัญชีนี้`
+            : `❌ <b>บล.ติ๊กไม่ผ่านเกณฑ์ค่าคอมเดือน ${escapeHtml(monthLabel)}</b>\n` +
+              `• ผู้ตรวจ: ${escapeHtml(role.brokerName)}${escapeHtml(teamTag)}\n` +
+              `• ชื่อลูกค้าที่ยื่นพอร์ต: <b>${escapeHtml(existing.full_name)}</b>\n` +
+              `• ชื่อบัญชี LINE ในระบบ: <b>${escapeHtml(lineName)}</b>\n` +
+              `• เลขพอร์ต: <code>${escapeHtml(existing.account_no || 'ไม่ระบุ')}</code>\n` +
+              `• ผลตรวจ: <b>❌ ไม่ผ่านเกณฑ์ (&lt; ฿${targetThb.toLocaleString('en-US')})</b> — ยังไม่อนุมัติต่อสิทธิ์รอบนี้`;
           sendTelegramMessage({
             token: process.env.TELEGRAM_BOT_TOKEN,
             chatId: ownerDest.chatId,
             messageThreadId: ownerDest.messageThreadId,
-            text:
-              `🔔 <b>คำขออนุมัติสิทธิ์ใช้ฟรี 30 วัน (รออนุมัติโดย Owner)</b>\n` +
-              `• ผู้บันทึก: ${escapeHtml(role.brokerName)}${escapeHtml(teamTag)}\n` +
-              `• ลูกค้า: ${escapeHtml(existing.full_name)} (พอร์ต: ${escapeHtml(existing.account_no || 'ไม่ระบุ')})\n` +
-              `• ค่าคอมเดือน ${escapeHtml(monthLabel)}: <b>฿${roundedComm.toLocaleString('en-US')}</b> (เกณฑ์ ≥ ฿${targetThb.toLocaleString('en-US')})\n` +
-              `👉 เข้าหน้า /admin เพื่อกดอนุมัติสิทธิ์ใช้ฟรี`,
+            text,
           }).catch((err) => {
             console.warn('[Admin Partner Leads] Owner Telegram notification failed:', err?.message);
           });
@@ -324,7 +463,10 @@ export async function POST(request) {
           success: true,
           id,
           status: nextStatus,
+          passed,
+          commissionStatus: passed ? 'passed' : 'failed',
           commissionThb: roundedComm,
+          targetCommissionThb: targetThb,
           vipExtended: Boolean(memberOutcome?.vipExtended),
           pendingOwnerApproval,
           memberOutcome,

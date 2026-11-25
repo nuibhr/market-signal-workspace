@@ -315,7 +315,7 @@ export default function AdminTelegramVip() {
     if (kickingInactiveBroker) return;
     const days = Math.max(1, Math.min(365, Number(inactivityDays) || 30));
     const confirmLabel = requireMinVolume
-      ? `ตรวจสมาชิก VIP พอร์ตพาร์ทเนอร์ที่ค่าคอม < 1,000 บาท/เดือน หรือไม่เทรดเกิน ${days} วัน และสั่งปิดสิทธิ์ + เตะออกจากกลุ่ม Telegram VIP?`
+      ? `ตรวจสมาชิก VIP พอร์ตพาร์ทเนอร์ที่ค่าคอม < 4,000 บาท/เดือน หรือไม่เทรดเกิน ${days} วัน และสั่งปิดสิทธิ์ + เตะออกจากกลุ่ม Telegram VIP?`
       : `ตรวจสมาชิก VIP พอร์ตพาร์ทเนอร์ที่ไม่มีบันทึกการเทรดเกิน ${days} วัน และสั่งปิดสิทธิ์ + เตะออกจากกลุ่ม Telegram VIP?`;
     if (!confirm(confirmLabel)) return;
     setKickingInactiveBroker(true);
@@ -325,7 +325,7 @@ export default function AdminTelegramVip() {
         action: 'auto-kick-inactive-broker',
         inactivityDays: days,
         requireMinVolume,
-        minMonthlyVolumeThb: 1000,
+        minMonthlyVolumeThb: 4000,
         graceDays: 7,
         ...(!botStatus.serverConfigured && telegramConfig ? telegramConfig : {}),
       };
@@ -957,7 +957,7 @@ ${stage === 'ENTRY' ? '1. เปิดแอป MT4/MT5 กรอก Entry, SL, 
                   checked={requireMinVolume}
                   onChange={e => setRequireMinVolume(e.target.checked)}
                 />
-                บังคับเกณฑ์ค่าคอม ≥ 1,000 บาท/เดือน (ยกเว้นพอร์ตใหม่ 7 วัน)
+                บังคับเกณฑ์ค่าคอม ≥ 4,000 บาท/เดือน (ยกเว้นพอร์ตใหม่ 7 วัน)
               </label>
               <button
                 type="button"

@@ -1,6 +1,6 @@
 import { rateLimit, readJsonBody, requestErrorResponse, RequestError } from '../../../../security/request-guard.mjs';
 import { currentMember, errorResponse, privateHeaders, sameOrigin } from '../../../../membership/server.mjs';
-import { approveRenewal, digest, extendVipSubscription, grantAiCredits, isAdmin, issueCode, recordBrokerTradeActivity, rejectPortfolio, rejectRenewal, revokeCode, revokePartnerVip, verifyPartnerBrokerByAdmin, verifyPortfolio } from '../../../../membership/store.mjs';
+import { approveRenewal, DEFAULT_BROKER_MONTHLY_TARGET_THB, digest, extendVipSubscription, grantAiCredits, isAdmin, issueCode, recordBrokerTradeActivity, rejectPortfolio, rejectRenewal, revokeCode, revokePartnerVip, verifyPartnerBrokerByAdmin, verifyPortfolio } from '../../../../membership/store.mjs';
 import { adminMemberships } from '../../../../admin/operations.mjs';
 
 export const runtime = 'nodejs';
@@ -73,7 +73,7 @@ export async function POST(request) {
     else if (body.action === 'issue-code') {
       const grantType=body.grantType==='promo_vip'?'promo_vip':'partner_vip';
       const durationDays=body.durationDays??30;
-      const minVolumeThb=body.minVolumeThb??(grantType==='partner_vip'?1_000:0);
+      const minVolumeThb=body.minVolumeThb??(grantType==='partner_vip'?DEFAULT_BROKER_MONTHLY_TARGET_THB:0);
       const code = (await issueCode(member, body.memberId,body.operationId,{
         grantType,
         durationDays,

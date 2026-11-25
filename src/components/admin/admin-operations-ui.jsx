@@ -22,17 +22,17 @@ export function MemberDialog({id,onClose,onReview,version,message}){
   const resource=useAdminResource(`/api/admin/members/${encodeURIComponent(id)}?v=${version}`);
   const [number,setNumber]=useState(''),[amount,setAmount]=useState('10'),[note,setNote]=useState('');
   const [brokerCode,setBrokerCode]=useState('ASL'),[accountNo,setAccountNo]=useState('');
-  const [volumeInput,setVolumeInput]=useState('1000'),[targetInput,setTargetInput]=useState('1000'),[tradeNote,setTradeNote]=useState('');
-  const [codeGrantType,setCodeGrantType]=useState('partner_vip'),[codeDays,setCodeDays]=useState('30'),[codeMinVol,setCodeMinVol]=useState('1000'),[codeNote,setCodeNote]=useState('');
+  const [volumeInput,setVolumeInput]=useState('4000'),[targetInput,setTargetInput]=useState('4000'),[tradeNote,setTradeNote]=useState('');
+  const [codeGrantType,setCodeGrantType]=useState('partner_vip'),[codeDays,setCodeDays]=useState('30'),[codeMinVol,setCodeMinVol]=useState('4000'),[codeNote,setCodeNote]=useState('');
   useEffect(()=>{setNumber('');setNote('');},[version]);
   const data=resource.data,member=data?.member;
   useEffect(()=>{
     if(!member)return;
     setVolumeInput(String(member.monthlyVolumeThb??0));
-    setTargetInput(String(member.volumeTargetThb??1000));
+    setTargetInput(String(member.volumeTargetThb??4000));
     if(member.portfolio_status==='verified'){
       setCodeGrantType('partner_vip');
-      setCodeMinVol(String(member.volumeTargetThb??1000));
+      setCodeMinVol(String(member.volumeTargetThb??4000));
     }else{
       setCodeGrantType('promo_vip');
       setCodeMinVol('0');
@@ -46,7 +46,7 @@ export function MemberDialog({id,onClose,onReview,version,message}){
       <div><span>ทดลองถึง</span><strong>{date(member.trial_ends_at)}</strong></div>
       <div><span>สมาชิกถึง</span><strong>{date(member.subscription_ends_at || data.billing?.subscription?.paidUntil)}{member.daysRemaining!==null?` (${member.daysRemaining>0?`เหลือ ${member.daysRemaining} วัน`:'หมดแล้ว'})`:''}</strong></div>
       <div><span>ยอดจ่าย Stripe สะสม</span><strong style={{color:'#34d399'}}>{thb(data.billing?.totalPaidThb ?? member.stripeTotalPaidThb ?? 0)} ({data.billing?.paymentCount ?? member.stripePaymentCount ?? 0} บิล)</strong></div>
-      <div><span>ค่าคอมพอร์ต {member.broker_volume_month||'ปัจจุบัน'}</span><strong>{thb(member.monthlyVolumeThb)} / {thb(member.volumeTargetThb)} ({member.volumeProgressPct}%)</strong></div>
+      <div><span>เกณฑ์ค่าคอม {member.broker_volume_month||'ปัจจุบัน'}</span><strong style={{color:member.volumeQualified?'#34d399':'#fbbf24'}}>{member.volumeQualified?`✅ ผ่านเกณฑ์ (≥ ${thb(member.volumeTargetThb)})`:`❌ ยังไม่ผ่าน (${thb(member.volumeTargetThb)})`}</strong></div>
       <div><span>Telegram VIP</span><strong>{member.tg_status==='active'?`✅ Active (${member.telegram_username?`@${member.telegram_username}`:member.telegram_user_id})`:member.tg_status==='kicked'?`🚫 Kicked (${member.tg_kick_reason||'expired'})`:'ยังไม่เข้ากลุ่ม'}</strong></div>
       <div><span>สถานะระงับ VIP</span><strong>{member.vip_revoked_reason?`${member.vip_revoked_reason} (${date(member.vip_revoked_at)})`:'ปกติ'}</strong></div>
       <div><span>ผู้แนะนำ (Affiliate)</span><strong>{data.affiliate?.referredByCode ? `${data.affiliate.referredByCode}${data.affiliate.partnerName ? ` (${data.affiliate.partnerName})` : ''}` : 'ไม่มี'}</strong></div>
@@ -111,21 +111,19 @@ export function MemberDialog({id,onClose,onReview,version,message}){
         <button className="account-secondary" disabled={resource.loading} onClick={()=>review({action:'reject-portfolio'},'ปฏิเสธบัญชีหุ้น','ลูกค้าจะแจ้งเลขพอร์ตใหม่ได้ ระยะทดลองเดิมยังนับต่อ')}>เลขพอร์ตไม่ผ่าน</button>
       </>}
       {member.portfolio_status!=='verified'&&member.portfolio_status!=='pending'&&(
-        <form className="admin-credit-form" onSubmit={event=>{event.preventDefault();review({action:'link-partner-broker',broker:brokerCode,accountNo,targetThb:Number(targetInput)||1000,monthlyVolumeThb:Number(volumeInput)||0,note:tradeNote},'ผูก & ยืนยันพอร์ตพาร์ทเนอร์',`ผูกพอร์ต ${brokerCode} (${accountNo}) พร้อมเป้าหมายค่าคอม ${thb(targetInput)}/เดือน`);}}>
+        <form className="admin-credit-form" onSubmit={event=>{event.preventDefault();review({action:'link-partner-broker',broker:brokerCode,accountNo,targetThb:Number(targetInput)||4000,monthlyVolumeThb:Number(volumeInput)||0,note:tradeNote},'ผูก & ยืนยันพอร์ตพาร์ทเนอร์',`ผูกพอร์ต ${brokerCode} (${accountNo}) พร้อมเป้าหมายค่าคอม ${thb(targetInput)}/เดือน`);}}>
           <label>โบรกเกอร์พาร์ทเนอร์<select value={brokerCode} onChange={e=>setBrokerCode(e.target.value)}><option value="ASL">บล.เอเอสแอล (050)</option><option value="TRINITY">บล.ทรีนีตี้ (022)</option><option value="OTHER">พาร์ทเนอร์อื่น</option></select></label>
           <label>เลขพอร์ตพาร์ทเนอร์<input required minLength={5} maxLength={30} value={accountNo} onChange={e=>setAccountNo(e.target.value)} placeholder="กรอกเลขพอร์ตจากโบรกเกอร์"/></label>
-          <label>ค่าคอมเริ่มต้นเดือนนี้ (บาท)<input type="number" min="0" value={volumeInput} onChange={e=>setVolumeInput(e.target.value)}/></label>
+          <label>สถานะค่าคอมเดือนนี้<select value={Number(volumeInput)>=4000?'4000':'0'} onChange={e=>setVolumeInput(e.target.value)}><option value="4000">✅ ผ่านเกณฑ์ (≥ ฿4,000)</option><option value="0">❌ ยังไม่ผ่านเกณฑ์</option></select></label>
           <button className="account-primary" disabled={resource.loading}><ShieldCheck size={16}/>ผูกและยืนยันพอร์ตทันที</button>
         </form>
       )}
       {member.portfolio_status==='verified'&&(
         <>
-          <form className="admin-credit-form" style={{marginTop:'10px'}} onSubmit={event=>{event.preventDefault();review({action:'record-broker-trade',monthlyVolumeThb:Number(volumeInput)||0,targetThb:Number(targetInput)||1000,note:tradeNote},'บันทึกค่าคอมประจำเดือน',`อัปเดตค่าคอม ${thb(volumeInput)} / เป้าหมาย ${thb(targetInput)} บาท/เดือน`);}}>
-            <label>ค่าคอมเดือนนี้ (บาท)<input type="number" min="0" step="100" required value={volumeInput} onChange={e=>setVolumeInput(e.target.value)}/></label>
-            <label>เป้าหมายขั้นต่ำ (บาท/เดือน)<input type="number" min="0" step="100" required value={targetInput} onChange={e=>setTargetInput(e.target.value)}/></label>
-            <label>หมายเหตุ<input maxLength={180} value={tradeNote} onChange={e=>setTradeNote(e.target.value)} placeholder="เช่น ยอดค่าคอม ASL / Trinity เดือนนี้"/></label>
-            <button className="account-primary" disabled={resource.loading}><TrendingUp size={16}/>บันทึกค่าคอม (บาท)</button>
-          </form>
+          <div className="admin-row-actions" style={{marginTop:'10px'}}>
+            <button type="button" className="account-primary" style={{background:'linear-gradient(135deg,#059669,#10b981)'}} disabled={resource.loading} onClick={()=>review({action:'record-broker-trade',monthlyVolumeThb:Number(targetInput)||4000,targetThb:Number(targetInput)||4000,note:'ติ๊กผ่านเกณฑ์ค่าคอม ≥ ฿4,000'},'ติ๊กผ่านเกณฑ์ค่าคอม (≥ ฿4,000)',`ยืนยันว่า ${member.display_name} ผ่านเกณฑ์ค่าคอม ≥ ${thb(Number(targetInput)||4000)} เดือนนี้`)}><Check size={15}/>ติ๊กผ่านเกณฑ์ (≥ ฿4,000)</button>
+            <button type="button" className="account-secondary" style={{color:'#fda4af'}} disabled={resource.loading} onClick={()=>review({action:'record-broker-trade',monthlyVolumeThb:0,targetThb:Number(targetInput)||4000,note:'ติ๊กไม่ผ่านเกณฑ์ค่าคอม < ฿4,000'},'ติ๊กไม่ผ่านเกณฑ์ค่าคอม','บันทึกว่าลูกค้ารายนี้ยังไม่ผ่านเกณฑ์ค่าคอม 4,000 บาทในเดือนนี้')}><X size={15}/>ติ๊กไม่ผ่านเกณฑ์</button>
+          </div>
           <div className="admin-row-actions" style={{marginTop:'10px'}}>
             <button className="account-secondary" disabled={resource.loading} onClick={()=>review({action:'extend-vip',days:30,reason:'PARTNER_VOLUME_QUALIFIED',note:'ต่อโปร +30 วันโดยแอดมิน'},'ต่ออายุ VIP +30 วัน','เพิ่มสิทธิ์ PRO VIP 30 วันและปลดสถานะระงับ (ถ้ามี)')}><PlusCircle size={15}/>ต่ออายุ VIP +30 วัน</button>
             {member.tier==='subscriber'&&<button className="account-secondary" style={{color:'#fb7185'}} disabled={resource.loading} onClick={()=>review({action:'revoke-vip',reason:member.volumeQualified?'NO_TRADING_ACTIVITY':'VOLUME_BELOW_TARGET'},'ระงับ VIP & เตะ Telegram','ปิดสิทธิ์บนเว็บและเตะออกจากกลุ่ม Telegram VIP ทันที')}>🚫 ระงับ VIP + เตะกลุ่ม</button>}
@@ -135,19 +133,19 @@ export function MemberDialog({id,onClose,onReview,version,message}){
     </section>
 
     <section className="admin-detail-section">
-      <h3>ออกโค้ดต่อโปร / โค้ด VIP (1-Time Code)</h3>
-      <p>เลือกได้ทั้งโค้ดพอร์ตพาร์ทเนอร์ (เกณฑ์ค่าคอม ≥ ฿1,000/ด.) หรือโค้ดโปรพิเศษ (Promo VIP ไม่ต้องรอผูกพอร์ต)</p>
-      <form className="admin-credit-form" onSubmit={event=>{event.preventDefault();const allowUnverified=codeGrantType==='promo_vip';review({action:'issue-code',grantType:codeGrantType,durationDays:Number(codeDays)||30,minVolumeThb:Number(codeMinVol)||0,note:codeNote,allowUnverified},'ออกโค้ด VIP ใหม่',`ประเภท ${codeGrantType==='promo_vip'?'Promo VIP':'Partner VIP ≥฿1,000'} · อายุสิทธิ์ ${codeDays} วัน · เกณฑ์ค่าคอม ${thb(codeMinVol)}/เดือน`);}}>
-        <label>ประเภทโค้ด<select value={codeGrantType} onChange={e=>{const val=e.target.value;setCodeGrantType(val);if(val==='promo_vip')setCodeMinVol('0');else setCodeMinVol(String(member.volumeTargetThb||1000));}}><option value="partner_vip" disabled={member.portfolio_status!=='verified'}>Partner VIP (ต้องยืนยันพอร์ต)</option><option value="promo_vip">Promo VIP (ต่อโปรพิเศษได้เลย)</option></select></label>
+      <h3>ออกโค้ดต่อโปร / โค้ด VIP (1-Time Code เฉพาะบัญชี LINE นี้)</h3>
+      <p>เลือกได้ทั้งโค้ดพอร์ตพาร์ทเนอร์ (เกณฑ์ค่าคอม ≥ ฿4,000/ด.) หรือโค้ดโปรพิเศษ (Promo VIP ไม่ต้องรอผูกพอร์ต) — ผูกตัวตนกับบัญชี LINE นี้เท่านั้น ป้องกันการสวมสิทธิ์</p>
+      <form className="admin-credit-form" onSubmit={event=>{event.preventDefault();const allowUnverified=codeGrantType==='promo_vip';review({action:'issue-code',grantType:codeGrantType,durationDays:Number(codeDays)||30,minVolumeThb:Number(codeMinVol)||0,note:codeNote,allowUnverified},'ออกโค้ด VIP ใหม่',`ประเภท ${codeGrantType==='promo_vip'?'Promo VIP':'Partner VIP ≥฿4,000'} · อายุสิทธิ์ ${codeDays} วัน · เกณฑ์ค่าคอม ${thb(codeMinVol)}/เดือน`);}}>
+        <label>ประเภทโค้ด<select value={codeGrantType} onChange={e=>{const val=e.target.value;setCodeGrantType(val);if(val==='promo_vip')setCodeMinVol('0');else setCodeMinVol(String(member.volumeTargetThb||4000));}}><option value="partner_vip" disabled={member.portfolio_status!=='verified'}>Partner VIP (ต้องยืนยันพอร์ต)</option><option value="promo_vip">Promo VIP (ต่อโปรพิเศษได้เลย)</option></select></label>
         <label>จำนวนวัน VIP<select value={codeDays} onChange={e=>setCodeDays(e.target.value)}><option value="7">7 วัน (ทดลองพิเศษ)</option><option value="14">14 วัน</option><option value="30">30 วัน (1 เดือน)</option><option value="90">90 วัน (3 เดือน)</option></select></label>
-        <label>เกณฑ์ค่าคอมขั้นต่ำ (บาท/เดือน)<input type="number" min="0" step="100" value={codeMinVol} onChange={e=>setCodeMinVol(e.target.value)}/></label>
-        <label>หมายเหตุโค้ด<input maxLength={160} value={codeNote} onChange={e=>setCodeNote(e.target.value)} placeholder="เช่น ต่อโปรลูกค้า VIP เดือน พ.ย."/></label>
+        <label>เกณฑ์ค่าคอมขั้นต่ำ (บาท/เดือน)<input type="number" min="0" step="500" value={codeMinVol} onChange={e=>setCodeMinVol(e.target.value)}/></label>
+        <label>หมายเหตุโค้ด<input maxLength={160} value={codeNote} onChange={e=>setCodeNote(e.target.value)} placeholder="เช่น ต่อโปรลูกค้า VIP เดือนนี้"/></label>
         <button className="account-primary" disabled={resource.loading}><KeyRound size={16}/>ออกโค้ด NUG-...</button>
       </form>
     </section>
 
     <section className="admin-detail-section"><h3>เครดิตน้องนักออม AI</h3><p>คงเหลือ {data.quota.credits} เครดิต · คำถามฟรีวันนี้ใช้ไป {member.aiUsedToday ?? data.quota.freeUsed}/{member.aiDailyLimit ?? data.quota.freeLimit} (เหลือ {data.quota.freeRemaining})</p><form className="admin-credit-form" onSubmit={event=>{event.preventDefault();review({action:'grant-ai-credits',amount:Number(amount),note},'เพิ่มเครดิต AI',`เพิ่ม ${amount} เครดิตให้สมาชิกคนนี้`);}}><label>จำนวนเครดิต<input type="number" min="1" max="1000" required value={amount} onChange={event=>setAmount(event.target.value)}/></label><label>หมายเหตุ / อ้างอิงรายการ<input maxLength={200} value={note} onChange={event=>setNote(event.target.value)} placeholder="ระบุเพื่อค้นประวัติภายหลัง"/></label><button className="account-secondary" disabled={resource.loading}>ตรวจรายการเพิ่มเครดิต</button></form></section>
-    <section className="admin-detail-section"><h3>โค้ดรายเดือนล่าสุด</h3>{data.codes.length?data.codes.map(code=><div key={code.id} className="admin-code-row"><div><Status value={code.status}>{({available:'ยังใช้ได้',redeemed:'ใช้แล้ว',revoked:'ยกเลิกแล้ว',expired:'หมดอายุ'})[code.status]}</Status><small>อ้างอิง {code.id.slice(0,8)} · {code.grant_type==='promo_vip'?'Promo VIP':'Partner ≥฿1,000'} · {code.duration_days||30} วัน{Number(code.min_volume_thb)>0?` · เกณฑ์ ${thb(code.min_volume_thb)}/ด.`:''} · ออก {date(code.created_at)}{code.note?` · ${code.note}`:''}</small></div>{code.status==='available'&&<button className="account-secondary" disabled={resource.loading} onClick={()=>review({action:'revoke-code',codeId:code.id},'ยกเลิกโค้ดรายเดือน','โค้ดนี้จะใช้ต่ออายุไม่ได้ โดยไม่กระทบสิทธิสมาชิกปัจจุบัน')}>ยกเลิกโค้ด</button>}</div>):<p className="account-empty">ยังไม่เคยออกโค้ด</p>}</section>
+    <section className="admin-detail-section"><h3>โค้ดรายเดือนล่าสุด</h3>{data.codes.length?data.codes.map(code=><div key={code.id} className="admin-code-row"><div><Status value={code.status}>{({available:'ยังใช้ได้',redeemed:'ใช้แล้ว',revoked:'ยกเลิกแล้ว',expired:'หมดอายุ'})[code.status]}</Status><small>อ้างอิง {code.id.slice(0,8)} · {code.grant_type==='promo_vip'?'Promo VIP':'Partner ≥฿4,000'} · {code.duration_days||30} วัน{Number(code.min_volume_thb)>0?` · เกณฑ์ ${thb(code.min_volume_thb)}/ด.`:''} · ออก {date(code.created_at)}{code.note?` · ${code.note}`:''}</small></div>{code.status==='available'&&<button className="account-secondary" disabled={resource.loading} onClick={()=>review({action:'revoke-code',codeId:code.id},'ยกเลิกโค้ดรายเดือน','โค้ดนี้จะใช้ต่ออายุไม่ได้ โดยไม่กระทบสิทธิสมาชิกปัจจุบัน')}>ยกเลิกโค้ด</button>}</div>):<p className="account-empty">ยังไม่เคยออกโค้ด</p>}</section>
     <section className="admin-detail-section"><h3>การใช้งานที่บันทึก</h3><div className="admin-detail-grid"><div><span>หุ้นโปรด</span><strong>{data.workspace.favorites} ตัว</strong></div><div><span>รายการพอร์ต</span><strong>{data.workspace.holdings} ตัว</strong></div><div><span>การเข้าสู่ระบบที่ยังมีอายุ</span><strong>{data.workspace.sessions}</strong></div><div><span>สมัครครั้งแรก</span><strong>{date(member.created_at)}</strong></div></div></section>
     <section className="admin-detail-section"><h3>ประวัติล่าสุด</h3><AuditList events={data.audit.events}/><small>แสดง {data.audit.events.length} จาก {data.audit.total} รายการ</small></section>
   </>}</Modal>;
@@ -168,7 +166,7 @@ export function VipMonitorPanel({
   sweepResult,
   sweepBusy,
 }) {
-  const [minVolumeThb, setMinVolumeThb] = useState(1000);
+  const [minVolumeThb, setMinVolumeThb] = useState(4000);
   const [graceDays, setGraceDays] = useState(7);
   const [inactivityDays, setInactivityDays] = useState(30);
   const summary = data?.summary;
@@ -177,8 +175,8 @@ export function VipMonitorPanel({
   const filterChips = [
     ['all', `ทั้งหมด (${summary?.total ?? 0})`],
     ['partner_vip', `พอร์ตพาร์ทเนอร์ (${summary?.partnerVipCount ?? 0})`],
-    ['volume_pass', `ค่าคอมผ่าน ≥฿1,000 (${summary?.volumePassedCount ?? 0})`],
-    ['volume_risk', `เสี่ยงไม่ถึง ฿1,000 (${summary?.volumeRiskCount ?? 0})`],
+    ['volume_pass', `ผ่านเกณฑ์ ≥฿4,000 (${summary?.volumePassedCount ?? 0})`],
+    ['volume_risk', `ไม่ผ่าน/รอตรวจ ฿4,000 (${summary?.volumeRiskCount ?? 0})`],
     ['expiring_7d', `ใกล้หมด ≤7วัน (${summary?.expiring7dCount ?? 0})`],
     ['stripe_pro', `Stripe PRO (${summary?.stripeProCount ?? 0})`],
     ['stripe_starter', `Stripe BASIC (${summary?.stripeStarterCount ?? 0})`],
@@ -198,7 +196,7 @@ export function VipMonitorPanel({
           <article>
             <span>Partner VIP ({summary.currentMonth || 'เดือนนี้'})</span>
             <strong style={{ color: '#34d399' }}>{summary.partnerVipCount ?? 0} ราย</strong>
-            <small>ค่าคอม ≥฿1,000: {summary.volumePassedCount ?? 0} · เสี่ยง: {summary.volumeRiskCount ?? 0}</small>
+            <small>ผ่านเกณฑ์ ≥฿4,000: {summary.volumePassedCount ?? 0} · ไม่ผ่าน: {summary.volumeRiskCount ?? 0}</small>
           </article>
           <article>
             <span>ใกล้หมดอายุ (≤ 7 วัน)</span>
@@ -339,15 +337,22 @@ export function VipMonitorPanel({
                   </small>
                 )}
               </div>
-              {/* ฿1,000 Commission Bar */}
-              <div style={{ marginTop: '6px', width: '100%', maxWidth: '300px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '2px' }}>
-                  <span>ค่าคอมเดือนนี้: <strong>{thb(member.monthlyVolumeThb)}</strong> / {thb(member.volumeTargetThb)}</span>
-                  <span style={{ color: member.volumeQualified ? '#34d399' : '#fbbf24', fontWeight: 700 }}>{member.volumeProgressPct}%</span>
-                </div>
-                <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(148,163,184,0.2)', overflow: 'hidden' }}>
-                  <div style={{ width: `${member.volumeProgressPct}%`, height: '100%', background: member.volumeQualified ? '#10b981' : '#f59e0b' }} />
-                </div>
+              {/* Pass/Fail Status Badge (No Commission Gauge) */}
+              <div style={{ marginTop: '6px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    padding: '3px 10px',
+                    borderRadius: '999px',
+                    fontSize: '11.5px',
+                    fontWeight: 800,
+                    background: member.volumeQualified ? 'rgba(16, 185, 129, 0.18)' : 'rgba(244, 63, 94, 0.16)',
+                    color: member.volumeQualified ? '#34d399' : '#fda4af',
+                  }}
+                >
+                  {member.volumeQualified
+                    ? `✅ ผ่านเกณฑ์ค่าคอม ≥ ${thb(member.volumeTargetThb)}`
+                    : `❌ ยังไม่ผ่านเกณฑ์ค่าคอม (${thb(member.volumeTargetThb)}/เดือน)`}
+                </span>
               </div>
               <small>AI วันนี้ {member.aiUsedToday ?? 0}/{member.aiDailyLimit ?? 3} · เครดิต {member.ai_credits}{member.vip_revoked_reason ? ` · ⚠️ ${member.vip_revoked_reason}` : ''}</small>
             </div>
@@ -362,32 +367,47 @@ export function VipMonitorPanel({
                     memberId: member.id,
                     grantType: member.portfolio_status === 'verified' ? 'partner_vip' : 'promo_vip',
                     durationDays: 30,
-                    minVolumeThb: member.portfolio_status === 'verified' ? 1000 : 0,
+                    minVolumeThb: member.portfolio_status === 'verified' ? 4000 : 0,
                     allowUnverified: member.portfolio_status !== 'verified',
-                    note: 'ต่อโปร 30 วันจาก Admin Monitor',
+                    note: 'อนุมัติต่อสิทธิ์ 30 วันจาก Admin Monitor',
                   },
-                  title: member.portfolio_status === 'verified' ? 'ออกโค้ดพอร์ต (ค่าคอม ≥ ฿1,000/ด.)' : 'ออกโค้ดโปร VIP (30 วัน)',
-                  detail: 'ออกโค้ด NUG-... ใช้ได้ 1 ครั้งสำหรับส่งให้ลูกค้ารายนี้',
+                  title: member.portfolio_status === 'verified' ? 'อนุมัติ & ออกโค้ดต่อสิทธิ์ (≥ ฿4,000/ด.)' : 'ออกโค้ดโปร VIP (30 วัน)',
+                  detail: 'ออกโค้ด NUG-... ใช้ได้ 1 ครั้งเฉพาะบัญชี LINE ของลูกค้ารายนี้เท่านั้น',
                   memberName: member.display_name,
                 })}
               >
-                <KeyRound size={14} /> ออกโค้ดโปร
+                <KeyRound size={14} /> อนุมัติออกโค้ด
               </button>
               <button
                 type="button"
                 className="account-secondary"
+                style={{ color: '#34d399' }}
                 disabled={loading}
                 onClick={() => onReview({
-                  body: { action: 'extend-vip', memberId: member.id, days: 30, reason: 'PARTNER_VOLUME_QUALIFIED', note: 'ต่ออายุ +30 วันจาก Admin Monitor' },
-                  title: 'ต่ออายุ VIP +30 วัน',
-                  detail: 'เพิ่มสิทธิ PRO VIP 30 วันทันที (พร้อมปลดระงับหากถูกพักอยู่)',
+                  body: { action: 'record-broker-trade', memberId: member.id, monthlyVolumeThb: member.volumeTargetThb || 4000, targetThb: member.volumeTargetThb || 4000, note: 'ติ๊กผ่านเกณฑ์ ≥ ฿4,000' },
+                  title: 'ติ๊กผ่านเกณฑ์ (≥ ฿4,000)',
+                  detail: 'บันทึกว่าลูกค้ารายนี้ผ่านเกณฑ์ค่าคอม ≥ ฿4,000 ในเดือนนี้',
                   memberName: member.display_name,
                 })}
               >
-                +30 วัน
+                <Check size={14} /> ผ่าน
+              </button>
+              <button
+                type="button"
+                className="account-secondary"
+                style={{ color: '#fda4af' }}
+                disabled={loading}
+                onClick={() => onReview({
+                  body: { action: 'record-broker-trade', memberId: member.id, monthlyVolumeThb: 0, targetThb: member.volumeTargetThb || 4000, note: 'ติ๊กไม่ผ่านเกณฑ์ < ฿4,000' },
+                  title: 'ติ๊กไม่ผ่านเกณฑ์ (< ฿4,000)',
+                  detail: 'บันทึกว่าลูกค้ารายนี้ยังไม่ผ่านเกณฑ์ค่าคอม 4,000 บาทในเดือนนี้',
+                  memberName: member.display_name,
+                })}
+              >
+                <X size={14} /> ไม่ผ่าน
               </button>
               <button type="button" className="account-secondary" disabled={loading} onClick={() => onSelectMember(member.id)}>
-                จัดการ / กรอกค่าคอม
+                จัดการ
               </button>
             </div>
           </article>
