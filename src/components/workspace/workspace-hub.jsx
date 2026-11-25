@@ -75,6 +75,17 @@ export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, acco
     <div className="hub-sidebar-scroll">
       <Link href="/" className="brand" aria-label="Nugaom กลับเลือกตลาด"><div className="brand-mark"><Image src="/nugaom-mascot.png" width={52} height={52} alt="มาสคอต Nugaom AI Pick" /></div><div><strong>Nugaom</strong><small>AI PICK · พื้นที่ดูตลาด</small></div></Link>
       <a className="hub-account-card" href={loginHref}><span className="hub-account-avatar"><MemberAvatar account={isGuest ? null : account} size={40} /></span><span><strong>{isGuest ? 'เริ่มด้วย LINE' : account?.displayName || 'มุมสมาชิกของฉัน'}</strong><small>{isGuest ? 'เข้าสู่ระบบ · ตรวจสิทธิสมาชิก' : rights?.label}</small></span><span className="hub-account-arrow">↗</span></a>
+      {(account?.admin || account?.brokerStaff || account?.affiliate) && (
+        <a
+          className="hub-account-card"
+          href="/admin"
+          style={{ marginTop: '6px', background: 'rgba(56, 189, 248, 0.12)' }}
+        >
+          <span className="hub-nav-glyph"><ShieldCheck size={18} /></span>
+          <span><strong>หลังบ้านผู้ดูแล</strong><small>สลับไป /admin ทันที</small></span>
+          <span className="hub-account-arrow">↗</span>
+        </a>
+      )}
       <MarketNavigation current={marketId}/><div className="hub-sidebar-caption">เครื่องมือประจำตลาด</div>
       <nav className="hub-group-list" aria-label="เมนูหลัก">
         {GROUPS.map((group, index) => <section key={group.id} className="hub-menu-group"><button className="hub-group-toggle" aria-expanded={expanded.includes(group.id)} onClick={() => toggle(group.id)}><span className="hub-group-index">0{index + 1}</span><span className="hub-nav-glyph"><group.icon size={17} strokeWidth={1.9} /></span><span>{group.label}</span><ChevronDown size={14} className={expanded.includes(group.id) ? 'hub-chevron open' : 'hub-chevron'} /></button>{expanded.includes(group.id) && <div className="hub-group-items">{group.items.map(([id, label, Icon]) => <button key={id} className={activeNav === id ? 'hub-subnav active' : 'hub-subnav'} onClick={() => onNavigate(id)}><Icon size={15} strokeWidth={1.9} /><span>{label}</span>{id === 'watchlist' && favoriteCount > 0 && <em>{favoriteCount}</em>}</button>)}</div>}</section>)}

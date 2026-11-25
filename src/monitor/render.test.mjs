@@ -53,7 +53,7 @@ test('restored Radar renders only its market tools and one canonical ledger; the
   assert.ok(html.includes('สแกนตามสไตล์ (Swing/Scalp)'));
  }
  const html=renderToStaticMarkup(React.createElement(MarketScanner,{asset:{symbol:'PTT',id:'thai'},market:{id:'thai'},favorites:[]}));
- for(const text of ['เลือกสไตล์การสแกน','Swing Trading','Scalping / Daytrade','EOD / Position','4H'])assert.ok(html.includes(text),text);
+ for(const text of ['เลือกสไตล์การสแกน','Swing Trading','Scalping / Daytrade','EOD / Position','4H','scanner-search-label','type="search"','CPALL','BDMS','ADVANC'])assert.ok(html.includes(text),text);
  assert.ok(!html.includes('AAPL80'));
 });
 const now=Date.parse('2026-10-15T15:00:00Z');

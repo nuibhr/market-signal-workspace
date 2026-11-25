@@ -10,9 +10,18 @@ test('chart handoff stays within selected-market entitlement before provider cal
  let calls=0;
  const GET=createChartHandler({clock:()=>now,assets,scanAssets:()=>assets,market:'thai',currentMember:async()=>({id:'fixture'}),membershipFor:()=>({tier:'subscriber',planId:'starter'}),evidence,
  closedAt:()=>now-1000,read:async()=>{calls++;return Response.json({symbol:'S0',instrumentId:'SET:S0',timeframe:'1d',source:'Settrade',receivedAt:'2026-10-26T11:00:00Z',bars:[{time:'2026-10-26',open:1,high:2,low:1,close:2,volume:1}]});}});
- assert.equal((await GET(request('symbol=S7&timeframe=1d'))).status,403);assert.equal(calls,0);
- assert.equal((await GET(request('market=dr&symbol=S0'))).status,400);assert.equal(calls,0);
- const r=await GET(request('symbol=S0&timeframe=1d'));assert.equal(r.status,200);const body=await r.json();assert.equal(body.signalEligible,false);assert.equal(body.chartOnly,true);assert.equal(body.receivedAt,'2026-10-26T11:00:00Z');assert.equal(body.bars.length,1);
+  assert.equal((await GET(request('symbol=S7&timeframe=1d'))).status,403);assert.equal(calls,0);
+  assert.equal((await GET(request('market=dr&symbol=S0'))).status,400);assert.equal(calls,0);
+  const r=await GET(request('symbol=S0&timeframe=1d'));assert.equal(r.status,200);const body=await r.json();assert.equal(body.signalEligible,false);assert.equal(body.chartOnly,true);assert.equal(body.receivedAt,'2026-10-26T11:00:00Z');assert.equal(body.bars.length,1);
+});
+test('PRO VIP and admin/staff members can inspect any catalog symbol in chart/scanner routes',async()=>{
+ const fullAssets=Array.from({length:12},(_,i)=>({id:'thai',symbol:'FULL'+i,instrumentId:'SET:FULL'+i}));
+ const GET=createChartHandler({clock:()=>now,assets:fullAssets,scanAssets:()=>fullAssets,market:'thai',currentMember:async()=>({id:'admin-1'}),membershipFor:()=>({tier:'subscriber',planId:null,limits:{dailyScanSymbols:8},markets:['thai']}),evidence,
+  closedAt:()=>now-1000,read:async req=>{const sym=new URL(req.url).searchParams.get('symbol');return Response.json({symbol:sym,instrumentId:'SET:'+sym,timeframe:'1d',source:'Settrade',receivedAt:'2026-10-26T11:00:00Z',bars:[{time:'2026-10-26',open:1,high:2,low:1,close:2,volume:1}]});}});
+ const res=await GET(request('symbol=FULL11&timeframe=1d'));
+ assert.equal(res.status,200);
+ const body=await res.json();
+ assert.equal(body.symbol,'FULL11');
 });
 test('rights denial returns before chart/provider calls even in development',async()=>{
  const GET=createChartHandler({assets,scanAssets:()=>assets,market:'thai',currentMember:async()=>({}),membershipFor:()=>({tier:'trial'}),evidence:()=>({}),closedAt:()=>now,read:()=>{throw Error('must not read');}});

@@ -138,7 +138,8 @@ export default function AdminConsole({ initialBrokerRole = null, initialAffiliat
   return <div className="account-page admin-page admin-operations">
     <header className="account-topbar">
       <a className="account-brand" href="/"><span><Image src="/nugaom-mascot.png" width={38} height={38} alt=""/></span><span><strong>Nugaom AI Pick</strong><small>ศูนย์ดูแลลูกค้า</small></span></a>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <a className="account-primary" href="/" style={{ padding: '7px 14px', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '6px', textDecoration: 'none' }}>ไปหน้าลูกค้า / ตลาดหุ้น <ArrowRight size={15}/></a>
         <a className="account-back" href="/account"><ArrowLeft size={16}/>บัญชีของฉัน</a>
         <button
           type="button"

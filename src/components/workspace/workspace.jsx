@@ -528,6 +528,16 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           </div>
           <div className="topbar-search-area"><SymbolSearch marketId={marketId} onSelect={selectAsset} /></div>
           <div className="topbar-actions">
+            {(memberAccount?.admin || memberAccount?.brokerStaff || memberAccount?.affiliate) && (
+              <a
+                className="monitor-account"
+                href="/admin"
+                style={{ background: 'rgba(56, 189, 248, 0.18)', color: '#7dd3fc' }}
+                title="เปิดศูนย์จัดการหลังบ้าน (/admin) ด้วยบัญชีปัจจุบัน"
+              >
+                🛡️ หลังบ้าน ↗
+              </a>
+            )}
             <a className="monitor-account" href={loginHref}>บัญชีสมาชิก ↗</a>
             <SoundControl/>
             <div className="market-clock"><i className={hasRealBars || hasRealQuote ? 'status-dot connected' : 'status-dot'} /> {hasRealBars ? `${liveSeries.fallback ? 'DELAYED / BACKUP' : liveSeries.chartOnly ? liveSeries.source : hasSettradeConnection ? 'SETTRADE' : liveSeries.source} · ${TIMEFRAME_LABELS[timeframe]}` : hasRealQuote ? `${hasTfexConnection ? 'TFEX' : 'FMP'} · QUOTE` : 'DATA · PREVIEW'}</div>

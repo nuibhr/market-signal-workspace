@@ -90,7 +90,7 @@ export default function AdminLoginCard({ devModeAvailable = false }) {
         </div>
 
         <div className={styles.scopeNotice}>
-          <span>ขอบเขตสิทธิ์:</span> {activeTab.hint}
+          <span>ขอบเขตสิทธิ์:</span> {activeTab.hint} · เมื่อเข้าสู่ระบบแล้วใช้สิทธิ PRO VIP ในหน้าลูกค้าได้ทันทีโดยไม่ต้องสลับบัญชี (หาก LINE ID ถูกผูกสิทธิ์ไว้แล้ว ล็อกอินด้วย LINE จาก <Link href="/account">หน้าบัญชี</Link> ได้เลย)
         </div>
 
         <form onSubmit={handleLogin} className={styles.form}>
