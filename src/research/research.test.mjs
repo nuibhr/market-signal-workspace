@@ -214,3 +214,53 @@ test('GET /api/research?list=1 lists imported IAA consensus stocks with upside f
   assert.equal(cpall.targetMean, 72);
   assert.equal(cpall.upsidePct, 20);
 });
+
+test('online-automation resolves Thai, DR underlying, and US symbols and builds consensus + fundamentals without manual uploads', async () => {
+  const {
+    buildOnlineConsensusPeriod,
+    fetchOnlineStockResearch,
+    resolveOnlineQueryTarget,
+  } = await import('./online-automation.mjs');
+
+  assert.equal(resolveOnlineQueryTarget('PTT').yfSymbol, 'PTT.BK');
+  assert.equal(resolveOnlineQueryTarget('NVDA80').yfSymbol, 'NVDA');
+  assert.equal(resolveOnlineQueryTarget('NVDA80').drUnderlying, 'NVDA');
+  assert.equal(resolveOnlineQueryTarget('AAPL').yfSymbol, 'AAPL');
+
+  const mockYf = {
+    async quoteSummary() {
+      return {
+        price: { regularMarketPrice: 150, regularMarketChangePercent: 0.025, currency: 'USD', shortName: 'NVIDIA Corp' },
+        financialData: { targetMeanPrice: 240, targetHighPrice: 300, targetLowPrice: 180, numberOfAnalystOpinions: 50, recommendationKey: 'strong_buy', returnOnEquity: 0.85, revenueGrowth: 0.62, profitMargins: 0.55 },
+        recommendationTrend: { trend: [{ strongBuy: 30, buy: 15, hold: 4, sell: 1, strongSell: 0 }] },
+        summaryDetail: { trailingPE: 42.5, forwardPE: 28.2, dividendYield: 0.0003, fiftyTwoWeekLow: 86, fiftyTwoWeekHigh: 153 },
+        defaultKeyStatistics: { priceToBook: 48.1 },
+        upgradeDowngradeHistory: { history: [{ firm: 'StoneX', toGrade: 'Buy', fromGrade: 'Hold', action: 'up', epochGradeDate: Date.parse('2026-11-24T00:00:00Z') / 1000 }] },
+      };
+    },
+    async search() {
+      return {
+        news: [{ title: 'NVIDIA AI demand surges', publisher: 'Reuters', link: 'https://finance.yahoo.com/news/nvda-ai', providerPublishTime: 1795400000 }],
+      };
+    },
+  };
+
+  const online = await fetchOnlineStockResearch('NVDA80', {
+    force: true,
+    yfClient: mockYf,
+    newsFetcher: async () => ({ markets: [] }),
+  });
+
+  assert.equal(online.status, 'available');
+  assert.equal(online.automated, true);
+  assert.equal(online.drUnderlying, 'NVDA');
+  assert.equal(online.targetMean, 240);
+  assert.equal(online.upsidePct, 60);
+  assert.equal(online.fundamentals.trailingPE, 42.5);
+  assert.equal(online.recentActions[0].firm, 'StoneX');
+  assert.equal(online.news[0].title, 'NVIDIA AI demand surges');
+
+  const period = buildOnlineConsensusPeriod(online);
+  assert.equal(period.targetMean, 240);
+  assert.equal(period.counts.buy, 45);
+});

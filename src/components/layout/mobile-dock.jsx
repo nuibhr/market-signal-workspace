@@ -30,7 +30,7 @@ export default function MobileDock() {
               aria-current={isActive ? 'page' : undefined}
             >
               <div className="ng-dock-icon-wrap">
-                <IconComponent size={20} />
+                <IconComponent size={24} />
               </div>
               <span className="ng-dock-label">{item.label}</span>
             </Link>

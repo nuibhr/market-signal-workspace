@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { ALL_ASSETS, MARKET_GROUPS } from '../../markets/catalog.mjs';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import UsAssetTabs from '../us/us-asset-tabs.jsx';
@@ -53,12 +54,12 @@ export default function SymbolSearch({ onSelect,marketId=null }) {
   }
 
   return <div className="symbol-search" ref={rootRef}>
-    <label className="symbol-search-field"><span aria-hidden="true">⌕</span><input
+    <label className="symbol-search-field"><Search size={21} aria-hidden="true" className="symbol-search-icon" /><input
       role="combobox" aria-label="ค้นหา symbol ทุกตลาด" aria-autocomplete="list" aria-expanded={open}
-      aria-controls="symbol-search-results" value={query} placeholder="ค้นหา Symbol ทุกตลาด"
+      aria-controls="symbol-search-results" value={query} placeholder="พิมพ์ชื่อหุ้นที่ต้องการค้นหา เช่น PTT, ADVANC, NVDA80…"
       onFocus={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setActiveIndex(0); setOpen(true); }}
       onKeyDown={handleKeyDown}
-    /><kbd>⌘ K</kbd></label>
+    /><kbd>⌘K</kbd></label>
     {open && <div className="symbol-search-popover" id="symbol-search-results" role="listbox" aria-label="ผลการค้นหาสินทรัพย์">
       <div className="symbol-search-categories"><button className={category === 'all' ? 'selected' : ''} onClick={() => { setCategory('all'); setActiveIndex(0); }}>ทั้งหมด <small>{ALL_ASSETS.length}</small></button>{MARKET_GROUPS.map(group => <button key={group.id} className={category === group.id ? 'selected' : ''} onClick={() => { setCategory(group.id); setActiveIndex(0); }}>{group.label} <small>{group.sections.reduce((sum, section) => sum + section.assets.length, 0)}</small></button>)}</div>
       {['us','US_STOCKS','US_ETFS'].includes(category)&&<UsAssetTabs value={category==='us'?'all':category==='US_ETFS'?'etf':'stock'} showAll onChange={value=>{setCategory(value==='all'?'us':value==='etf'?'US_ETFS':'US_STOCKS');setActiveIndex(0);}}/>}

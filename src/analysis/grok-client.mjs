@@ -510,6 +510,9 @@ export async function analyzeStockWithGrok(
     if (Number.isFinite(Number(clientSnapshot.rsi14))) parts.push(`RSI14=${Number(clientSnapshot.rsi14).toFixed(1)}`);
     if (clientSnapshot.trend) parts.push(`เทรนด์=${clientSnapshot.trend}`);
     if (parts.length) facts.push(`ตัวชี้วัดกราฟปัจจุบัน: ${parts.join(', ')}`);
+    if (typeof clientSnapshot.onlineResearchSummary === 'string' && clientSnapshot.onlineResearchSummary.trim()) {
+      facts.push(clientSnapshot.onlineResearchSummary.trim().slice(0, 1200));
+    }
   }
 
   const schemaPrompt =

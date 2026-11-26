@@ -12,7 +12,8 @@ export default function MarketNavigation({current}){
   return (
     <nav className="market-destinations" aria-label="เลือกหน้าตลาด">
       <Link href="/" className="market-home-link" aria-label="หน้าแรก Nugaom" title="หน้าแรก Nugaom">
-        <House size={16}/>
+        <House size={22}/>
+        <span>หน้าแรก</span>
       </Link>
       {featuredMarkets.map(m => {
         const Icon = ICONS[m.id];
@@ -25,7 +26,7 @@ export default function MarketNavigation({current}){
             className={`market-nav-link is-featured market-${m.id}`}
             style={{'--destination-accent': m.accent, '--destination-rgb': m.rgb}}
           >
-            <Icon size={17} className="market-nav-icon"/>
+            <Icon size={19} className="market-nav-icon"/>
             <span className="market-nav-name">{m.label}</span>
             {m.tag && (
               <span className="market-badge-pill">
@@ -49,7 +50,7 @@ export default function MarketNavigation({current}){
             className={`market-nav-link market-${m.id}`}
             style={{'--destination-accent': m.accent, '--destination-rgb': m.rgb}}
           >
-            <Icon size={17} className="market-nav-icon"/>
+            <Icon size={19} className="market-nav-icon"/>
             <span className="market-nav-name">{m.label}</span>
             <small>{m.short}</small>
           </Link>
@@ -61,14 +62,14 @@ export default function MarketNavigation({current}){
         aria-current={current === 'research' ? 'page' : undefined}
         className="market-nav-link market-research"
         style={{'--destination-accent': '#38bdf8', '--destination-rgb': '56, 189, 248'}}
-        title="Scan Research · รวม Settrade IAA Consensus, บทวิเคราะห์โบรกเกอร์ และ AI (Grok)"
+        title="ห้อง Research อัตโนมัติ ดึงข้อมูลนักวิเคราะห์ ข่าว และ AI ออนไลน์"
       >
-        <BookOpen size={17} className="market-nav-icon"/>
-        <span className="market-nav-name">Scan Research</span>
+        <BookOpen size={19} className="market-nav-icon"/>
+        <span className="market-nav-name">Research</span>
         <span className="market-badge-pill" style={{ background: 'rgba(56, 189, 248, 0.18)', color: '#7dd3fc' }}>
-          IAA
+          AUTO
         </span>
-        <small>CONSENSUS</small>
+        <small>ONLINE</small>
       </Link>
       <Link
         href="/open-account"
@@ -77,7 +78,7 @@ export default function MarketNavigation({current}){
         style={{'--destination-accent': '#c084fc', '--destination-rgb': '192, 132, 252'}}
         title="เปิดพอร์ต 3 โบรกเกอร์ (Pi, Trinity, ASL) รับสิทธิ์ VIP & Telegram สัญญาณฟรี"
       >
-        <ShieldCheck size={17} className="market-nav-icon"/>
+        <ShieldCheck size={19} className="market-nav-icon"/>
         <span className="market-nav-name">เปิดบัญชี</span>
         <span className="market-badge-pill" style={{ background: 'rgba(192, 132, 252, 0.2)', color: '#d8b4fe' }}>
           <span className="market-pulse-dot" style={{ background: '#c084fc' }} />
@@ -93,7 +94,7 @@ export default function MarketNavigation({current}){
         style={{'--destination-accent': '#0284c7', '--destination-rgb': '2, 132, 199'}}
         title="ชุดเครื่องมือช่วยเทรดมือโปร (Risk, Scanner, Calendar)"
       >
-        <Sparkles size={17} className="market-nav-icon"/>
+        <Sparkles size={19} className="market-nav-icon"/>
         <span className="market-nav-name">Pro Suite</span>
         <small>ANALYTICS</small>
       </Link>
@@ -103,7 +104,7 @@ export default function MarketNavigation({current}){
         className="market-nav-link market-community"
         style={{'--destination-accent': '#ec4899', '--destination-rgb': '236, 72, 153'}}
       >
-        <Users size={17} className="market-nav-icon"/>
+        <Users size={19} className="market-nav-icon"/>
         <span className="market-nav-name">ชุมชน</span>
         <small>MEMBERS</small>
       </Link>

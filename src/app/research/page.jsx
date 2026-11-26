@@ -2,8 +2,8 @@ import { Suspense } from 'react';
 import ResearchScannerPage from '../../components/research/research-scanner-page.jsx';
 
 export const metadata = {
-  title: 'Scan Research · IAA Consensus & บทวิเคราะห์โบรกเกอร์ | Nugaom AI Pick',
-  description: 'ศูนย์รวม Settrade IAA Consensus บทวิเคราะห์โบรกเกอร์ และระบบวิเคราะห์หุ้นด้วย AI (Grok)',
+  title: 'ห้อง Research อัตโนมัติ · เป้านักวิเคราะห์ ข่าว & AI ออนไลน์ | Nugaom AI Pick',
+  description: 'ดึงเป้านักวิเคราะห์ ตัวเลขงบสำคัญ ข่าวล่าสุด และสรุปบทวิเคราะห์หุ้นด้วย AI ออนไลน์อัตโนมัติ ไม่ต้องแนบเอกสาร',
 };
 
 export default function ResearchPage() {

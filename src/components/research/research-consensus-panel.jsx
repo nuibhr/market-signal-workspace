@@ -1,17 +1,38 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, BookOpen, CheckCircle2, FileText, Loader2, RefreshCw, Sparkles, TrendingUp } from 'lucide-react';
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  ExternalLink,
+  FileText,
+  Globe,
+  Loader2,
+  Newspaper,
+  RefreshCw,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
 
 const AI_ERRORS = {
-  LOGIN_REQUIRED: 'กรุณาเข้าสู่ระบบ LINE (หรือเลือกสิทธิ์ใน /dev) ก่อนกดวิเคราะห์หุ้นด้วย AI',
-  MEMBERSHIP_REQUIRED: 'ฟีเจอร์วิเคราะห์หุ้นด้วย AI สำหรับสมาชิก Trial / Basic / PRO VIP',
-  GROK_NOT_CONFIGURED: 'ยังไม่ได้ตั้งค่าคีย์ GROK_API_KEY หรือ GROQ_API_KEY ใน .env.local',
-  GROK_AUTH_FAILED: 'คีย์ Grok / Groq API ไม่ถูกต้อง กรุณาตรวจสอบใน .env.local',
-  GROK_RATE_LIMIT: 'Grok / Groq API จำกัดคำขอชั่วคราว กรุณาลองใหม่อีกครั้ง',
-  GROK_TIMEOUT: 'การวิเคราะห์ใช้เวลานานเกินไป กรุณาลองใหม่อีกครั้ง',
-  OLLAMA_UNAVAILABLE: 'ยังไม่ได้ตั้งค่าคีย์ Grok และยังไม่ได้เปิด Ollama ในเครื่อง',
+  LOGIN_REQUIRED: 'กรุณาเข้าสู่ระบบ LINE ก่อนกดให้ AI สรุปบทวิเคราะห์',
+  MEMBERSHIP_REQUIRED: 'ฟีเจอร์สรุปด้วย AI สำหรับสมาชิก Trial / Basic / PRO VIP',
+  GROK_NOT_CONFIGURED: 'ระบบ AI ยังไม่ได้เชื่อมต่อคีย์',
+  GROK_AUTH_FAILED: 'คีย์ AI ไม่ถูกต้อง กรุณาแจ้งผู้ดูแลระบบ',
+  GROK_RATE_LIMIT: 'มีผู้ใช้งาน AI หนาแน่น กรุณาลองใหม่อีกครั้ง',
+  GROK_TIMEOUT: 'AI ใช้เวลานานเกินไป กรุณากดลองใหม่อีกครั้ง',
+  OLLAMA_UNAVAILABLE: 'ระบบ AI ไม่พร้อมใช้งานชั่วคราว',
 };
+
+function fmtDate(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit' });
+  } catch {
+    return String(iso).slice(0, 10);
+  }
+}
 
 export default function ResearchConsensusPanel({ symbol, currentPrice = null, analysis = null }) {
   const [data, setData] = useState(null);
@@ -34,11 +55,11 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
     return () => clearInterval(timer);
   }, [aiBusy]);
 
-  const load = async (sym, signal) => {
+  const load = async (sym, { signal = undefined, force = false } = {}) => {
     if (!sym) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/research?symbol=${encodeURIComponent(sym)}`, {
+      const res = await fetch(`/api/research?symbol=${encodeURIComponent(sym)}${force ? '&refresh=1' : ''}`, {
         cache: 'no-store',
         signal,
       });
@@ -57,7 +78,7 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
     setAiReport(null);
     setAiError('');
     const controller = new AbortController();
-    load(symbol, controller.signal);
+    load(symbol, { signal: controller.signal });
     return () => controller.abort();
   }, [symbol]);
 
@@ -97,44 +118,50 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
   };
 
   const primary = data?.consensusPeriods?.[0] || null;
+  const online = data?.onlineResearch?.status === 'available' ? data.onlineResearch : null;
+  const fundamentals = online?.fundamentals || null;
+  const recentActions = online?.recentActions || [];
+  const onlineNews = online?.news || [];
   const reports = data?.brokerReports || [];
-  const priceNum = Number(currentPrice);
+  const effectivePrice = Number(online?.currentPrice ?? currentPrice ?? data?.latestPrice);
   const upsidePct =
-    primary?.targetMean && Number.isFinite(priceNum) && priceNum > 0
-      ? Math.round(((primary.targetMean - priceNum) / priceNum) * 1000) / 10
-      : null;
+    primary?.targetMean && Number.isFinite(effectivePrice) && effectivePrice > 0
+      ? Math.round(((primary.targetMean - effectivePrice) / effectivePrice) * 1000) / 10
+      : online?.upsidePct ?? null;
 
   return (
     <section
       id="section-research"
-      aria-label="มุมมองนักวิเคราะห์ บทวิเคราะห์โบรกเกอร์ และปุ่มวิเคราะห์หุ้นด้วย AI"
+      aria-label="มุมมองนักวิเคราะห์ออนไลน์ ข่าวล่าสุด และสรุปด้วย AI"
       style={{
-        marginTop: '18px',
-        padding: '18px 20px',
-        borderRadius: '16px',
-        background: 'rgba(15, 23, 42, 0.85)',
-        border: '1px solid rgba(148, 163, 184, 0.18)',
+        marginTop: '14px',
+        padding: '22px',
+        borderRadius: '18px',
+        background: 'rgba(15, 23, 42, 0.88)',
+        border: '1px solid rgba(148, 163, 184, 0.2)',
+        display: 'grid',
+        gap: '16px',
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <BookOpen size={17} color="#38bdf8" />
-          <strong style={{ fontSize: '15px', color: '#f8fafc' }}>
-            Consensus, บทวิเคราะห์ &amp; AI วิเคราะห์หุ้น ({symbol})
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <BookOpen size={21} color="#38bdf8" />
+          <strong style={{ fontSize: '18px', color: '#f8fafc' }}>
+            สรุปบทวิเคราะห์ออนไลน์ ({symbol})
           </strong>
-          {primary?.rightsStatus === 'LOCAL_DEV_ONLY' && (
-            <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.16)', color: '#fbbf24' }}>
-              LOCAL DEV PREVIEW · AGGREGATE
+          {online && (
+            <span style={{ fontSize: '12.5px', fontWeight: 700, padding: '4px 10px', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.18)', color: '#6ee7b7', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <Globe size={13} /> ออนไลน์อัตโนมัติ
             </span>
           )}
-          {primary?.rightsStatus === 'CONFIRMED' && (
-            <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.16)', color: '#34d399' }}>
-              LICENSED / VERIFIED
+          {online?.drUnderlying && (
+            <span style={{ fontSize: '12.5px', fontWeight: 700, padding: '4px 10px', borderRadius: '999px', background: 'rgba(56, 189, 248, 0.16)', color: '#7dd3fc' }}>
+              หุ้นแม่ {online.drUnderlying} ({online.currency})
             </span>
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
             onClick={runAiAnalyze}
@@ -142,40 +169,43 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
-              padding: '7px 14px',
-              borderRadius: '10px',
+              gap: '8px',
+              minHeight: '46px',
+              padding: '10px 18px',
+              borderRadius: '999px',
               border: 'none',
               background: aiBusy ? 'rgba(56, 189, 248, 0.25)' : 'linear-gradient(135deg, #38bdf8, #818cf8)',
               color: '#020617',
-              fontSize: '12.5px',
+              fontSize: '15px',
               fontWeight: 800,
               cursor: aiBusy ? 'wait' : 'pointer',
-              boxShadow: '0 4px 14px rgba(56, 189, 248, 0.25)',
+              boxShadow: '0 4px 16px rgba(56, 189, 248, 0.28)',
             }}
           >
-            {aiBusy ? <Loader2 size={14} style={{ animation: 'nugaomSpin 1s linear infinite' }} /> : <Sparkles size={14} />}
-            {aiBusy ? `กำลังวิเคราะห์ ${symbol}… (${aiElapsedSec} วิ)` : `วิเคราะห์หุ้น ${symbol} ด้วย AI (Grok)`}
+            {aiBusy ? <Loader2 size={18} style={{ animation: 'nugaomSpin 1s linear infinite' }} /> : <Sparkles size={18} />}
+            {aiBusy ? `กำลังสรุป ${symbol}… (${aiElapsedSec} วิ)` : `ให้ AI สรุปบทวิเคราะห์ ${symbol}`}
           </button>
 
           <button
             type="button"
-            onClick={() => load(symbol)}
+            onClick={() => load(symbol, { force: true })}
             disabled={loading}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '5px',
-              padding: '6px 10px',
-              borderRadius: '8px',
-              border: '1px solid rgba(148,163,184,0.22)',
-              background: 'rgba(30,41,59,0.7)',
-              color: '#cbd5e1',
-              fontSize: '12px',
+              gap: '7px',
+              minHeight: '46px',
+              padding: '10px 16px',
+              borderRadius: '999px',
+              border: '1px solid rgba(148,163,184,0.28)',
+              background: 'rgba(30,41,59,0.78)',
+              color: '#f1f5f9',
+              fontSize: '14.5px',
+              fontWeight: 700,
               cursor: 'pointer',
             }}
           >
-            <RefreshCw size={12} /> {loading ? 'กำลังโหลด…' : 'อัปเดต'}
+            <RefreshCw size={16} /> {loading ? 'กำลังดึง…' : 'อัปเดตสด'}
           </button>
         </div>
       </div>
@@ -185,26 +215,24 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
           role="status"
           aria-live="polite"
           style={{
-            marginBottom: '12px',
-            padding: '12px 16px',
-            borderRadius: '12px',
-            background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(129, 140, 248, 0.12))',
+            padding: '14px 18px',
+            borderRadius: '14px',
+            background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(129, 140, 248, 0.14))',
             border: '1px solid rgba(56, 189, 248, 0.35)',
             display: 'flex',
             alignItems: 'center',
             gap: '12px',
             color: '#e0f2fe',
+            fontSize: '15px',
           }}
         >
           <style>{`@keyframes nugaomSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
-          <Loader2 size={18} color="#38bdf8" style={{ flexShrink: 0, animation: 'nugaomSpin 1s linear infinite' }} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '12.5px' }}>
-            <strong style={{ color: '#f8fafc' }}>
-              กำลังวิเคราะห์หุ้น {symbol} ด้วย AI (Grok)… {aiElapsedSec} วินาที
-            </strong>
-            <span style={{ color: '#94a3b8', fontSize: '12px' }}>
-              กำลังดึงแท่งราคาล่าสุด แนวรับ-แนวต้าน Consensus นักวิเคราะห์ และคำนวณแผนความเสี่ยง 2R
-            </span>
+          <Loader2 size={22} color="#38bdf8" style={{ flexShrink: 0, animation: 'nugaomSpin 1s linear infinite' }} />
+          <div>
+            <strong>กำลังวิเคราะห์ {symbol} ด้วย AI… ({aiElapsedSec} วินาที)</strong>
+            <div style={{ color: '#cbd5e1', fontSize: '14px', marginTop: '2px' }}>
+              กำลังรวบรวมราคาล่าสุด เป้านักวิเคราะห์ งบสำคัญ และแผนคุมเสี่ยง 2R
+            </div>
           </div>
         </div>
       )}
@@ -213,13 +241,12 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
         <div
           role="alert"
           style={{
-            marginBottom: '12px',
-            padding: '10px 14px',
-            borderRadius: '10px',
-            background: 'rgba(239, 68, 68, 0.14)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: '#fca5a5',
-            fontSize: '12.5px',
+            padding: '12px 16px',
+            borderRadius: '12px',
+            background: 'rgba(239, 68, 68, 0.16)',
+            border: '1px solid rgba(239, 68, 68, 0.35)',
+            color: '#fecaca',
+            fontSize: '15px',
           }}
         >
           ⚠️ {aiError}
@@ -231,108 +258,97 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
           role="region"
           aria-label={`ผลวิเคราะห์หุ้น ${symbol} โดย AI`}
           style={{
-            marginBottom: '14px',
-            padding: '14px 16px',
-            borderRadius: '12px',
-            background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.12), rgba(129, 140, 248, 0.1))',
-            border: '1px solid rgba(56, 189, 248, 0.32)',
+            padding: '18px',
+            borderRadius: '14px',
+            background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.13), rgba(129, 140, 248, 0.11))',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
             display: 'grid',
-            gap: '10px',
+            gap: '12px',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-            <strong style={{ fontSize: '14px', color: '#38bdf8' }}>
+            <strong style={{ fontSize: '17px', color: '#38bdf8' }}>
               ✦ {aiReport.analysis.headline || `สรุปผลวิเคราะห์ ${symbol}`}
             </strong>
-            <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+            <span style={{ fontSize: '13px', color: '#cbd5e1' }}>
               {aiReport.provider} · {aiReport.model}
             </span>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', fontSize: '12.5px', color: '#e2e8f0', lineHeight: 1.5 }}>
-            <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.65)' }}>
-              <small style={{ color: '#72dfb3', fontWeight: 700, display: 'block', marginBottom: '4px' }}>📈 มุมมองเทคนิค</small>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px', fontSize: '15px', color: '#f1f5f9', lineHeight: 1.65 }}>
+            <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.72)' }}>
+              <strong style={{ color: '#72dfb3', display: 'block', marginBottom: '6px', fontSize: '14.5px' }}>📈 มุมมองเทคนิค</strong>
               {aiReport.analysis.technicalView}
             </div>
-            <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.65)' }}>
-              <small style={{ color: '#f2be62', fontWeight: 700, display: 'block', marginBottom: '4px' }}>🏛️ Consensus &amp; บทวิเคราะห์</small>
+            <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.72)' }}>
+              <strong style={{ color: '#f2be62', display: 'block', marginBottom: '6px', fontSize: '14.5px' }}>🏛️ พื้นฐาน &amp; เป้านักวิเคราะห์</strong>
               {aiReport.analysis.fundamentalView}
             </div>
-            <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.65)' }}>
-              <small style={{ color: '#fda4af', fontWeight: 700, display: 'block', marginBottom: '4px' }}>🛡️ แผนคุมความเสี่ยง 2R</small>
+            <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.72)' }}>
+              <strong style={{ color: '#fda4af', display: 'block', marginBottom: '6px', fontSize: '14.5px' }}>🛡️ แผนคุมเสี่ยง 2R</strong>
               {aiReport.analysis.riskPlan}
             </div>
           </div>
         </div>
       )}
 
-      {!primary && !reports.length ? (
-        <p style={{ margin: 0, fontSize: '13px', color: '#94a3b8' }}>
-          ยังไม่มีข้อมูล IAA Consensus หรือบทวิเคราะห์ PDF ที่ผ่านการตรวจสิทธิ์สำหรับ {symbol} (แอดมินสามารถนำเข้าหรือตรวจทานได้ที่หลังบ้าน Tab &ldquo;บทวิเคราะห์ &amp; IAA&rdquo;)
-        </p>
-      ) : (
+      {/* Consensus Summary Card */}
+      {primary ? (
         <div style={{ display: 'grid', gap: '14px' }}>
           {data?.consensusPeriods?.map((period) => (
             <div
               key={period.fiscalPeriod}
               style={{
-                padding: '14px 16px',
-                borderRadius: '12px',
-                background: 'rgba(30, 41, 59, 0.55)',
-                border: '1px solid rgba(56, 189, 248, 0.16)',
+                padding: '18px',
+                borderRadius: '14px',
+                background: 'rgba(30, 41, 59, 0.6)',
+                border: '1px solid rgba(56, 189, 248, 0.2)',
+                display: 'grid',
+                gap: '12px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
-                <div style={{ fontSize: '12px', color: '#cbd5e1', fontWeight: 600 }}>
-                  งวดประมาณการ: <b style={{ color: '#38bdf8' }}>{period.fiscalPeriod}</b> · ที่มา: {period.sourceProvider} ·{' '}
-                  <b>{period.analystCount}</b> นักวิเคราะห์
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                <div style={{ fontSize: '14.5px', color: '#e2e8f0', fontWeight: 600 }}>
+                  ที่มา: <b style={{ color: '#38bdf8' }}>{period.sourceProvider}</b> · นักวิเคราะห์ <b>{period.analystCount}</b> ราย
                 </div>
                 <span
                   style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    padding: '2px 8px',
-                    borderRadius: '6px',
-                    background:
-                      period.freshness?.status === 'stale'
-                        ? 'rgba(239, 68, 68, 0.16)'
-                        : period.freshness?.status === 'unknown'
-                          ? 'rgba(245, 158, 11, 0.16)'
-                          : 'rgba(16, 185, 129, 0.14)',
-                    color:
-                      period.freshness?.status === 'stale'
-                        ? '#fca5a5'
-                        : period.freshness?.status === 'unknown'
-                          ? '#fbbf24'
-                          : '#6ee7b7',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    background: period.freshness?.isStale ? 'rgba(239, 68, 68, 0.18)' : 'rgba(16, 185, 129, 0.16)',
+                    color: period.freshness?.isStale ? '#fca5a5' : '#6ee7b7',
                   }}
                 >
-                  {period.freshness?.isStale && <AlertTriangle size={11} style={{ verticalAlign: '-1px', marginRight: '4px' }} />}
-                  {period.freshness?.label || 'ไม่ระบุวันที่'}
+                  {period.freshness?.isStale && <AlertTriangle size={13} style={{ verticalAlign: '-2px', marginRight: '4px' }} />}
+                  {period.freshness?.label || 'อัปเดตออนไลน์'}
                 </span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '10px' }}>
-                <div>
-                  <small style={{ color: '#94a3b8', display: 'block', fontSize: '11px' }}>เป้าหมายเฉลี่ย</small>
-                  <strong style={{ fontSize: '18px', color: '#f8fafc' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '14px' }}>
+                <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.55)' }}>
+                  <span style={{ color: '#94a3b8', display: 'block', fontSize: '13.5px' }}>เป้าหมายเฉลี่ย</span>
+                  <strong style={{ fontSize: '24px', color: '#ffffff' }}>
                     {period.targetMean !== null ? `${period.targetMean.toLocaleString()} ${period.currency}` : '—'}
                   </strong>
                   {upsidePct !== null && period === primary && (
-                    <small style={{ display: 'block', color: upsidePct >= 0 ? '#34d399' : '#f87171', fontWeight: 700, fontSize: '11px' }}>
-                      <TrendingUp size={11} style={{ verticalAlign: '-1px', marginRight: '3px' }} />
-                      {upsidePct >= 0 ? `+${upsidePct}%` : `${upsidePct}%`} เทียบราคาปัจจุบัน
-                    </small>
+                    <div style={{ color: upsidePct >= 0 ? '#34d399' : '#f87171', fontWeight: 800, fontSize: '14px', marginTop: '2px' }}>
+                      <TrendingUp size={14} style={{ verticalAlign: '-2px', marginRight: '4px' }} />
+                      {upsidePct >= 0 ? `+${upsidePct}%` : `${upsidePct}%`} จากราคาล่าสุด
+                    </div>
                   )}
                 </div>
-                <div>
-                  <small style={{ color: '#94a3b8', display: 'block', fontSize: '11px' }}>กรอบ High – Low</small>
-                  <strong style={{ fontSize: '15px', color: '#e2e8f0' }}>
-                    {period.targetLow ?? '—'} – {period.targetHigh ?? '—'}
+
+                <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.55)' }}>
+                  <span style={{ color: '#94a3b8', display: 'block', fontSize: '13.5px' }}>กรอบราคาเป้า (ต่ำ–สูง)</span>
+                  <strong style={{ fontSize: '20px', color: '#e2e8f0' }}>
+                    {period.targetLow ?? '—'} – {period.targetHigh ?? '—'} {period.currency}
                   </strong>
                 </div>
-                <div>
-                  <small style={{ color: '#94a3b8', display: 'block', fontSize: '11px' }}>สัดส่วนคำแนะนำ</small>
-                  <div style={{ display: 'flex', gap: '6px', fontSize: '12px', fontWeight: 700, marginTop: '2px' }}>
+
+                <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(15, 23, 42, 0.55)' }}>
+                  <span style={{ color: '#94a3b8', display: 'block', fontSize: '13.5px' }}>ความเห็นนักวิเคราะห์</span>
+                  <div style={{ display: 'flex', gap: '10px', fontSize: '16px', fontWeight: 800, marginTop: '4px' }}>
                     <span style={{ color: '#34d399' }}>ซื้อ {period.counts.buy}</span>
                     <span style={{ color: '#fbbf24' }}>ถือ {period.counts.hold}</span>
                     <span style={{ color: '#f87171' }}>ขาย {period.counts.sell}</span>
@@ -341,51 +357,160 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
               </div>
             </div>
           ))}
+        </div>
+      ) : loading ? (
+        <p style={{ margin: 0, fontSize: '15.5px', color: '#cbd5e1' }}>กำลังดึงข้อมูลนักวิเคราะห์ออนไลน์สำหรับ {symbol}…</p>
+      ) : (
+        <p style={{ margin: 0, fontSize: '15.5px', color: '#cbd5e1' }}>
+          ยังไม่มีเป้านักวิเคราะห์ออนไลน์สำหรับ {symbol} — กดปุ่ม &ldquo;ให้ AI สรุปบทวิเคราะห์&rdquo; ด้านบนเพื่อให้ AI วิเคราะห์จากราคาและข้อมูลจริงได้ทันที
+        </p>
+      )}
 
-          {reports.length > 0 ? (
-            <div style={{ display: 'grid', gap: '8px' }}>
-              <small style={{ color: '#94a3b8', fontWeight: 700, fontSize: '11px' }}>
-                บทวิเคราะห์ที่ผ่านการตรวจสอบ ({reports.length} ฉบับ):
-              </small>
-              {reports.map((rep) => (
-                <article
-                  key={rep.documentId}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: '10px',
-                    background: 'rgba(15, 23, 42, 0.7)',
-                    border: '1px solid rgba(148, 163, 184, 0.16)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '4px' }}>
-                    <strong style={{ fontSize: '13px', color: '#f8fafc', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                      <FileText size={14} color="#38bdf8" /> {rep.brokerName} · {rep.reportTitle}
-                    </strong>
-                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                      {rep.reportDate || 'ไม่ระบุวันที่'} · {rep.fiscalPeriod} ·{' '}
-                      <b style={{ color: '#38bdf8' }}>{rep.targetPrice ? `TP ${rep.targetPrice} ${rep.currency}` : 'ไม่ระบุเป้า'}</b>{' '}
-                      {rep.recommendationRaw ? `(${rep.recommendationRaw})` : ''}
-                    </span>
-                  </div>
-                  {rep.evidenceQuote && (
-                    <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#cbd5e1', fontStyle: 'italic' }}>
-                      <CheckCircle2 size={12} color="#34d399" style={{ verticalAlign: '-1px', marginRight: '5px' }} />
-                      หลักฐาน [หน้า {rep.evidencePage ?? '?'}]: &ldquo;{rep.evidenceQuote}&rdquo;
-                    </p>
-                  )}
-                </article>
-              ))}
+      {/* Automated Online Fundamentals Strip */}
+      {fundamentals && (
+        <div style={{ display: 'grid', gap: '10px' }}>
+          <strong style={{ fontSize: '15px', color: '#e2e8f0' }}>📊 ตัวเลขงบและมูลค่าสำคัญ (ดึงออนไลน์อัตโนมัติ)</strong>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+            <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(30, 41, 59, 0.5)' }}>
+              <span style={{ display: 'block', fontSize: '13px', color: '#94a3b8' }}>P/E (ปัจจุบัน)</span>
+              <strong style={{ fontSize: '18px', color: '#f8fafc' }}>{fundamentals.trailingPE != null ? `${fundamentals.trailingPE}x` : '—'}</strong>
             </div>
-          ) : (
-            <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>
-              ℹ️ ยังไม่มีหลักฐานอ้างอิงจากเอกสาร PDF โบรกเกอร์สำหรับ {symbol}
-            </p>
-          )}
+            <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(30, 41, 59, 0.5)' }}>
+              <span style={{ display: 'block', fontSize: '13px', color: '#94a3b8' }}>ปันผล (Yield)</span>
+              <strong style={{ fontSize: '18px', color: '#34d399' }}>{fundamentals.dividendYieldPct != null ? `${fundamentals.dividendYieldPct}%` : '—'}</strong>
+            </div>
+            <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(30, 41, 59, 0.5)' }}>
+              <span style={{ display: 'block', fontSize: '13px', color: '#94a3b8' }}>ROE</span>
+              <strong style={{ fontSize: '18px', color: '#38bdf8' }}>{fundamentals.roePct != null ? `${fundamentals.roePct}%` : '—'}</strong>
+            </div>
+            <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(30, 41, 59, 0.5)' }}>
+              <span style={{ display: 'block', fontSize: '13px', color: '#94a3b8' }}>รายได้เติบโต</span>
+              <strong style={{ fontSize: '18px', color: fundamentals.revenueGrowthPct >= 0 ? '#34d399' : '#f87171' }}>
+                {fundamentals.revenueGrowthPct != null ? `${fundamentals.revenueGrowthPct >= 0 ? '+' : ''}${fundamentals.revenueGrowthPct}%` : '—'}
+              </strong>
+            </div>
+            <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(30, 41, 59, 0.5)' }}>
+              <span style={{ display: 'block', fontSize: '13px', color: '#94a3b8' }}>อัตรากำไรสุทธิ</span>
+              <strong style={{ fontSize: '18px', color: '#f8fafc' }}>{fundamentals.profitMarginPct != null ? `${fundamentals.profitMarginPct}%` : '—'}</strong>
+            </div>
+            <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(30, 41, 59, 0.5)' }}>
+              <span style={{ display: 'block', fontSize: '13px', color: '#94a3b8' }}>กรอบ 52 สัปดาห์</span>
+              <strong style={{ fontSize: '16px', color: '#e2e8f0' }}>
+                {fundamentals.fiftyTwoWeekLow ?? '—'} – {fundamentals.fiftyTwoWeekHigh ?? '—'}
+              </strong>
+            </div>
+          </div>
         </div>
       )}
 
-      <small style={{ display: 'block', marginTop: '10px', fontSize: '11px', color: '#64748b' }}>
-        {data?.disclaimer || 'ข้อมูลนักวิเคราะห์เป็นข้อมูลประกอบการค้นคว้า ไม่ใช่คำสั่งซื้อขายอัตโนมัติ'}
+      {/* Recent Institutional Analyst Actions (US / DR Underlyings) */}
+      {recentActions.length > 0 && (
+        <div style={{ display: 'grid', gap: '8px' }}>
+          <strong style={{ fontSize: '15px', color: '#e2e8f0' }}>🏦 มุมมองโบรกเกอร์ล่าสุด (ดึงออนไลน์)</strong>
+          <div style={{ display: 'grid', gap: '8px' }}>
+            {recentActions.map((act, idx) => (
+              <div
+                key={`${act.firm}:${act.date}:${idx}`}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                  padding: '10px 14px',
+                  borderRadius: '10px',
+                  background: 'rgba(30, 41, 59, 0.48)',
+                  fontSize: '14.5px',
+                }}
+              >
+                <strong style={{ color: '#f8fafc' }}>{act.firm}</strong>
+                <span style={{ color: '#7dd3fc', fontWeight: 700 }}>
+                  {act.fromGrade ? `${act.fromGrade} → ` : ''}
+                  {act.toGrade}
+                </span>
+                <span style={{ color: '#94a3b8', fontSize: '13.5px' }}>{fmtDate(act.date)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Live Online News Headlines */}
+      {onlineNews.length > 0 && (
+        <div style={{ display: 'grid', gap: '8px' }}>
+          <strong style={{ fontSize: '15px', color: '#e2e8f0', display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+            <Newspaper size={17} color="#38bdf8" /> ข่าวสารออนไลน์ล่าสุด
+          </strong>
+          <div style={{ display: 'grid', gap: '8px' }}>
+            {onlineNews.map((item) => (
+              <a
+                key={item.url}
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '12px',
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  background: 'rgba(15, 23, 42, 0.65)',
+                  border: '1px solid rgba(148, 163, 184, 0.14)',
+                  color: '#f1f5f9',
+                  textDecoration: 'none',
+                  fontSize: '15px',
+                  lineHeight: 1.5,
+                }}
+              >
+                <span>
+                  <strong style={{ display: 'block', fontWeight: 600 }}>{item.title}</strong>
+                  <small style={{ color: '#94a3b8', fontSize: '13px' }}>
+                    {item.source} {item.publishedAt ? `· ${fmtDate(item.publishedAt)}` : ''}
+                  </small>
+                </span>
+                <ExternalLink size={18} color="#38bdf8" style={{ flexShrink: 0 }} />
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Existing Verified Broker Reports (if any in DB) */}
+      {reports.length > 0 && (
+        <div style={{ display: 'grid', gap: '8px' }}>
+          <strong style={{ fontSize: '15px', color: '#e2e8f0' }}>บทวิเคราะห์เพิ่มเติมในระบบ ({reports.length})</strong>
+          {reports.map((rep) => (
+            <article
+              key={rep.documentId}
+              style={{
+                padding: '14px',
+                borderRadius: '12px',
+                background: 'rgba(15, 23, 42, 0.72)',
+                border: '1px solid rgba(148, 163, 184, 0.18)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                <strong style={{ fontSize: '15px', color: '#f8fafc', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <FileText size={16} color="#38bdf8" /> {rep.brokerName} · {rep.reportTitle}
+                </strong>
+                <span style={{ fontSize: '14px', color: '#cbd5e1' }}>
+                  {rep.reportDate || ''} · <b style={{ color: '#38bdf8' }}>{rep.targetPrice ? `TP ${rep.targetPrice} ${rep.currency}` : ''}</b>
+                </span>
+              </div>
+              {rep.evidenceQuote && (
+                <p style={{ margin: '6px 0 0', fontSize: '14px', color: '#cbd5e1' }}>
+                  <CheckCircle2 size={14} color="#34d399" style={{ verticalAlign: '-2px', marginRight: '6px' }} />
+                  &ldquo;{rep.evidenceQuote}&rdquo;
+                </p>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+
+      <small style={{ display: 'block', fontSize: '13px', color: '#94a3b8' }}>
+        ข้อมูลดึงจากแหล่งออนไลน์เพื่อประกอบการตัดสินใจ ไม่ใช่คำสั่งซื้อขายอัตโนมัติ
       </small>
     </section>
   );

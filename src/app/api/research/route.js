@@ -3,6 +3,12 @@ import { membershipFor } from '../../../membership/rights.mjs';
 import { isLocalDevRequest } from '../../../membership/dev-mode-policy.mjs';
 import { rateLimit, readJsonBody, requestErrorResponse } from '../../../security/request-guard.mjs';
 import { fetchExternalConsensus, getStockResearch, listResearchDirectory } from '../../../research/consensus-store.mjs';
+import {
+  buildOnlineConsensusPeriod,
+  fetchOnlineStockResearch,
+  formatOnlineResearchForAi,
+  listAutomatedOnlineResearch,
+} from '../../../research/online-automation.mjs';
 import { storage } from '../../../storage/database.mjs';
 import { analyzeStockWithGrok } from '../../../analysis/grok-client.mjs';
 import { fetchLiveQuotesBySymbol, resolveCatalogOrDynamicAsset } from '../../../market-data/stock-doctor.mjs';
@@ -13,12 +19,34 @@ export const dynamic = 'force-dynamic';
 export async function GET(request) {
   const params = new URL(request.url).searchParams;
   const localDev = isLocalDevRequest(request);
+  const allowOnlineAuto = process.env.NODE_ENV !== 'test' && params.get('auto') !== '0';
+  const forceRefresh = params.get('refresh') === '1';
 
   if (params.get('list') === '1') {
     const market = params.get('market') || 'all';
     const q = params.get('q') || '';
     const directory = await listResearchDirectory({ market, q, includeLocalDev: localDev });
-    return Response.json({ status: 'available', localDev, ...directory }, { headers: privateHeaders });
+
+    if (!allowOnlineAuto) {
+      return Response.json({ status: 'available', localDev, ...directory }, { headers: privateHeaders });
+    }
+
+    const online = await listAutomatedOnlineResearch({ market, q, force: forceRefresh });
+    const mergedBySym = new Map();
+    for (const row of online.items || []) {
+      mergedBySym.set(row.symbol, row);
+    }
+    for (const row of directory.items || []) {
+      const existing = mergedBySym.get(row.symbol);
+      mergedBySym.set(row.symbol, existing ? { ...existing, ...row, trailingPE: existing.trailingPE, dividendYieldPct: existing.dividendYieldPct, roePct: existing.roePct } : row);
+    }
+    const items = [...mergedBySym.values()].sort(
+      (a, b) => (b.upsidePct ?? -9999) - (a.upsidePct ?? -9999) || (b.analystCount - a.analystCount) || a.symbol.localeCompare(b.symbol)
+    );
+    return Response.json(
+      { status: 'available', localDev, automated: true, updatedAt: online.updatedAt, items, total: items.length },
+      { headers: privateHeaders }
+    );
   }
 
   const symbol = params.get('symbol') || '';
@@ -37,11 +65,28 @@ export async function GET(request) {
     research = await getStockResearch(symbol, { includeLocalDev: localDev });
   }
 
-  let latestPrice = null;
-  let priceDay = null;
+  // Automated online research fetch (live analyst consensus, valuation fundamentals, broker actions & news)
+  let onlineResearch = null;
+  if (allowOnlineAuto) {
+    onlineResearch = await fetchOnlineStockResearch(research.symbol, { force: forceRefresh, includeNews: true });
+    if (onlineResearch?.status === 'available') {
+      const autoPeriod = buildOnlineConsensusPeriod(onlineResearch);
+      if (autoPeriod && research.consensusPeriods.length === 0) {
+        research = {
+          ...research,
+          status: 'available',
+          consensusPeriods: [autoPeriod],
+          warnings: research.warnings.filter((w) => w !== 'NO_DATA'),
+        };
+      }
+    }
+  }
+
+  let latestPrice = onlineResearch?.currentPrice ?? null;
+  let priceDay = onlineResearch?.fetchedAt?.slice(0, 10) ?? null;
   try {
     const asset = resolveCatalogOrDynamicAsset(research.symbol, research.market || 'thai');
-    if (asset && process.env.NODE_ENV !== 'test') {
+    if (asset && process.env.NODE_ENV !== 'test' && latestPrice === null) {
       const liveQuotes = await fetchLiveQuotesBySymbol([asset]);
       const lq = liveQuotes.get(asset.symbol);
       if (lq && Number.isFinite(lq.price)) {
@@ -64,7 +109,7 @@ export async function GET(request) {
     }
   } catch { }
 
-  return Response.json({ ...research, latestPrice, priceDay }, { headers: privateHeaders });
+  return Response.json({ ...research, onlineResearch, latestPrice, priceDay, automated: allowOnlineAuto }, { headers: privateHeaders });
 }
 
 export async function POST(request) {
@@ -96,8 +141,16 @@ export async function POST(request) {
 
   const localDev = isLocalDevRequest(request);
   try {
+    let enrichedSnapshot = body?.snapshot ? { ...body.snapshot } : {};
+    if (process.env.NODE_ENV !== 'test') {
+      const online = await fetchOnlineStockResearch(symbol, { includeNews: true }).catch(() => null);
+      if (online?.status === 'available') {
+        if (!enrichedSnapshot.price && online.currentPrice != null) enrichedSnapshot.price = online.currentPrice;
+        enrichedSnapshot.onlineResearchSummary = formatOnlineResearchForAi(online);
+      }
+    }
     const result = await analyzeStockWithGrok(symbol, {
-      clientSnapshot: body?.snapshot || null,
+      clientSnapshot: Object.keys(enrichedSnapshot).length ? enrichedSnapshot : null,
       includeLocalDev: localDev,
     });
     return Response.json(result, { headers: privateHeaders });
