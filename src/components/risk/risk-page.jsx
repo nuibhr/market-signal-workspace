@@ -44,7 +44,7 @@ const MARKET_TERMINAL_MAP = {
   tfex: { href: '/tfex', name: 'TFEX S50 Series', chartHref: '/tfex#chart-panel', scannerHref: '/tfex' },
   us: { href: '/us', name: 'หุ้นสหรัฐฯ (US 500)', chartHref: '/us#chart-panel', scannerHref: '/us' },
   gold: { href: '/tfex', name: 'Gold Online Futures (TFEX)', chartHref: '/tfex#chart-panel', scannerHref: '/tfex' },
-  forex: { href: '/forex', name: 'Forex & FX Command', chartHref: '/forex#chart-panel', scannerHref: '/forex' },
+  forex: { href: '/tfex', name: 'USD Futures & FX Hedge (TFEX)', chartHref: '/tfex#chart-panel', scannerHref: '/tfex' },
 };
 
 export default function RiskPage() {
