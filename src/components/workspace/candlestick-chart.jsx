@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 const EMPTY_LINES = Object.freeze([]);
 const TIMEFRAME_LABELS = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1D' };
 
-export default function CandlestickChart({ symbol, timeframe = '1d', bars = null, analysis = null, indicators = {}, chartStyle = 'candles', chartRange = 'recent', loading = false, source = 'ตลาด', timeZone = 'Asia/Bangkok', priceLines = EMPTY_LINES }) {
+export default function CandlestickChart({ symbol, timeframe = '1d', bars = null, analysis = null, indicators = {}, chartStyle = 'candles', chartRange = 'recent', loading = false, scanning = false, scanMessage = '', source = 'ตลาด', timeZone = 'Asia/Bangkok', priceLines = EMPTY_LINES }) {
   const containerRef = useRef(null);
   const candles = useMemo(() => bars ?? [], [bars]);
 
@@ -25,10 +25,10 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
       const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false });
       const day = new Intl.DateTimeFormat('en-GB', { timeZone, day: '2-digit', month: 'short' });
       const fullTime = new Intl.DateTimeFormat('th-TH', { timeZone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-      const initialWidth = Math.max(260, Math.round(container.clientWidth || 480));
-      const initialHeight = container.clientHeight > 140
+      const initialWidth = Math.max(280, Math.round(container.clientWidth || 720));
+      const initialHeight = container.clientHeight > 180
         ? Math.round(container.clientHeight)
-        : Math.min(600, Math.max(320, initialWidth));
+        : 500;
       chart = createChart(container, {
         width: initialWidth,
         height: initialHeight,
@@ -111,9 +111,7 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
         const rect = entries[0]?.contentRect;
         if (rect?.width > 0) {
           const nextWidth = Math.round(rect.width);
-          const nextHeight = rect.height > 140
-            ? Math.round(rect.height)
-            : Math.min(600, Math.max(320, nextWidth));
+          const nextHeight = rect.height > 180 ? Math.round(rect.height) : 500;
           chart?.applyOptions({ width: nextWidth, height: nextHeight });
         }
       });
@@ -128,5 +126,35 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
     };
   }, [candles, analysis, bars, indicators, timeframe, chartStyle, chartRange, symbol, timeZone, priceLines]);
 
-  return <div className="chart-surface"><div ref={containerRef} className="chart-canvas" aria-label={`${bars ? 'Market' : 'Unavailable'} ${TIMEFRAME_LABELS[timeframe]} ${chartStyle === 'line' ? 'line' : 'candlestick'} chart for ${symbol}`} />{loading ? <div className="chart-loading-skeleton" aria-busy="true" aria-label={`กำลังโหลดกราฟ ${symbol} ${TIMEFRAME_LABELS[timeframe]}`}><div className="chart-skeleton-head"><span className="ui-skeleton-line" /><span className="ui-skeleton-line" /></div><div className="chart-skeleton-grid">{Array.from({ length: 18 }, (_, index) => <i key={index} style={{ '--bar-height': `${36 + ((index * 19) % 50)}%`, '--bar-offset': `${(index * 13) % 31}%` }} />)}</div><span className="chart-skeleton-caption">กำลังอ่านแท่ง {TIMEFRAME_LABELS[timeframe]} จาก {source}…</span></div> : !bars && <div className="chart-empty"><strong>ยังไม่มีแท่งราคาสำหรับกราฟนี้</strong><span>เลือกสินทรัพย์อื่น หรือรอเชื่อมแหล่งข้อมูลราคา</span></div>}</div>;
+  return (
+    <div className={`chart-surface ${scanning ? 'is-ai-scanning' : ''}`}>
+      <div
+        ref={containerRef}
+        className="chart-canvas"
+        aria-label={`${bars ? 'Market' : 'Unavailable'} ${TIMEFRAME_LABELS[timeframe]} ${chartStyle === 'line' ? 'line' : 'candlestick'} chart for ${symbol}`}
+      />
+      {scanning && (
+        <div className="chart-ai-scan-overlay" role="status" aria-live="polite">
+          <div className="chart-ai-scan-beam" aria-hidden="true" />
+          <div className="chart-ai-scan-pill">
+            <span className="chart-ai-scan-dot" />
+            <strong>AI กำลังสแกนกราฟ {symbol} สด…</strong>
+            <span>{scanMessage || 'กำลังอ่านแท่งเทียน แนวรับ-แนวต้าน และแรงซื้อขาย'}</span>
+          </div>
+        </div>
+      )}
+      {loading ? (
+        <div className="chart-loading-skeleton" aria-busy="true" aria-label={`กำลังโหลดกราฟ ${symbol} ${TIMEFRAME_LABELS[timeframe]}`}>
+          <div className="chart-skeleton-head"><span className="ui-skeleton-line" /><span className="ui-skeleton-line" /></div>
+          <div className="chart-skeleton-grid">{Array.from({ length: 18 }, (_, index) => <i key={index} style={{ '--bar-height': `${36 + ((index * 19) % 50)}%`, '--bar-offset': `${(index * 13) % 31}%` }} />)}</div>
+          <span className="chart-skeleton-caption">กำลังอ่านแท่ง {TIMEFRAME_LABELS[timeframe]} จาก {source}…</span>
+        </div>
+      ) : !bars && (
+        <div className="chart-empty">
+          <strong>ยังไม่มีแท่งราคาสำหรับกราฟนี้</strong>
+          <span>เลือกสินทรัพย์อื่น หรือรอเชื่อมแหล่งข้อมูลราคา</span>
+        </div>
+      )}
+    </div>
+  );
 }

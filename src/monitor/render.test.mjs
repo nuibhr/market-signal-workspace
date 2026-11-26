@@ -154,4 +154,23 @@ test('Thai workspace nav omits duplicate 3-broker tab and unified Backtest hub r
   for(const text of ['CONNECTED TOOLBOX','PTT','/risk?market=thai&amp;symbol=PTT','/research?symbol=PTT','/backtest?market=thai','ภาพรวม &amp; แนวรับต้าน']){
     assert.ok(tbxHtml.includes(text),text);
   }
+  const AnalysisRail=component('../components/workspace/analysis-rail.jsx').default;
+  const railHtml=renderToStaticMarkup(React.createElement(AnalysisRail,{
+    asset:{id:'thai',symbol:'PTT'},
+    analysis:{price:32.5,support:31,resistance:35,ema20:32,ema50:30.5,rsi14:58,macdHistogram:0.12,trend:'up',events:[{label:'ยืนเหนือ EMA20',tone:'up'}],levels:{period:'week',rrPlan:{entry:32.5,stop:31,target:35.5,blocked:false}}},
+    tradePlan:null,
+    tradePlanState:'idle',
+    aiState:'idle',
+    aiResult:null,
+    sourceState:'available',
+    barsCount:200,
+    latestDay:'2026-11-25',
+    timeframe:'1D',
+    freshness:'recent',
+    onOpenAutomation:()=>{},
+    onRunAiScan:()=>{},
+  }));
+  for(const text of ['AI CHART SCAN','AI สแกนกราฟ PTT สด','สรุปทรงกราฟ (มือใหม่)','ดูโซนแนวรับตรงไหน?','ถ้าผิดทางคัทตรงไหน?','จุดเสี่ยงที่ต้องระวัง']){
+    assert.ok(railHtml.includes(text),text);
+  }
 });

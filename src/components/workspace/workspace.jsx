@@ -114,6 +114,9 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   const [planContextState, setPlanContextState] = useState('idle');
   const [aiState, setAiState] = useState('idle');
   const [aiResult, setAiResult] = useState(null);
+  const [aiScanNonce, setAiScanNonce] = useState(0);
+  const [aiScanning, setAiScanning] = useState(false);
+  const [aiScanStepText, setAiScanStepText] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
   const lastAutoRefreshRef = useRef(0);
   const [favoriteNotice,setFavoriteNotice]=useState('');
@@ -442,12 +445,11 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   }, [asset.instrumentId, asset.symbol, hasQuoteConnection, hasTfexConnection, reloadNonce]);
 
   useEffect(() => {
-    if (!currentAnalysis) { setAiResult(null); setAiState('idle'); return undefined; }
-    if (!hasSettradeConnection) { setAiResult(null); setAiState('MARKET_NOT_SUPPORTED'); return undefined; }
+    if (!analysis || !hasRealBars) { setAiResult(null); setAiState('idle'); return undefined; }
     if (!rights?.capabilities?.manualDailyScan) { setAiResult(null); setAiState('MEMBERSHIP_REQUIRED'); return undefined; }
     const controller = new AbortController();
-    setAiResult(null);
     setAiState('loading');
+    const latestDayVal = liveSeries.latestDay || liveSeries.bars?.at(-1)?.time?.slice?.(0, 10) || new Date().toISOString().slice(0, 10);
     const timeout = window.setTimeout(() => {
       fetch('/api/ai-analysis', {
         method: 'POST',
@@ -455,7 +457,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
         body: JSON.stringify({
           symbol: asset.symbol,
           timeframe,
-          latestDay: liveSeries.latestDay,
+          latestDay: latestDayVal,
           latestTime: liveSeries.latestTime,
           barCount: liveSeries.bars.length,
           price: analysis.price,
@@ -478,7 +480,22 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
         .catch(error => { if (error.name !== 'AbortError') setAiState(error.message ?? 'LOCAL_MODEL_UNAVAILABLE'); });
     }, 650);
     return () => { window.clearTimeout(timeout); controller.abort(); };
-  }, [asset.symbol, analysis, currentAnalysis, hasSettradeConnection, liveSeries?.latestDay, liveSeries?.latestTime, timeframe, rights?.capabilities?.manualDailyScan]);
+  }, [asset.symbol, analysis, hasRealBars, liveSeries?.latestDay, liveSeries?.latestTime, timeframe, rights?.capabilities?.manualDailyScan, aiScanNonce]);
+
+  function handleRunInteractiveAiScan() {
+    if (aiScanning || !analysis) return;
+    setAiScanning(true);
+    setAiScanStepText('ขั้นที่ 1/3 อ่านแท่งเทียน โครงสร้าง EMA20/50 และแนวรับ–แนวต้าน…');
+    setIndicators(prev => ({ ...prev, ema20: true, ema50: true, levels: true }));
+    setAiScanNonce(v => v + 1);
+    window.setTimeout(() => setAiScanStepText('ขั้นที่ 2/3 ตรวจแรงซื้อขาย RSI, MACD และระยะคุ้มเสี่ยง 2R…'), 550);
+    window.setTimeout(() => setAiScanStepText('ขั้นที่ 3/3 เรียบเรียงสรุปภาษามือใหม่เข้าใจง่าย…'), 1150);
+    window.setTimeout(() => {
+      setAiScanning(false);
+      setAiScanStepText('');
+      document.getElementById('section-signals')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 1700);
+  }
 
   useEffect(()=>{if(!favoriteNotice)return;const timer=window.setTimeout(()=>setFavoriteNotice(''),4500);return()=>window.clearTimeout(timer);},[favoriteNotice]);
 
@@ -700,6 +717,16 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                 <div className="chart-tools-end">
                   <button
                     type="button"
+                    className={`chart-tool-btn chart-ai-scan-btn ${aiScanning ? 'is-scanning' : ''}`}
+                    aria-label="ให้ AI สแกนวิเคราะห์กราฟสดแบบมือใหม่เข้าใจง่าย"
+                    disabled={!analysis || aiScanning}
+                    onClick={handleRunInteractiveAiScan}
+                  >
+                    <Sparkles size={15} className={aiScanning ? 'animate-spin' : ''} />
+                    <span>{aiScanning ? 'กำลังสแกน AI…' : '✨ AI สแกนกราฟสด'}</span>
+                  </button>
+                  <button
+                    type="button"
                     className={`chart-tool-btn chart-range-btn ${chartRange === 'all' ? 'active' : ''}`}
                     aria-label={chartRange === 'recent' ? 'ดูประวัติกราฟทั้งหมด' : 'กลับไปดูแท่งล่าสุด'}
                     aria-pressed={chartRange === 'all'}
@@ -744,7 +771,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                 </p>
               )}
               {hasRealBars && liveSeries.session && <p role="status" className="chart-data-note">SET / mai · {liveSeries.quote?.marketStatus ? `สถานะจากผู้ให้บริการ ${liveSeries.quote.marketStatus}` : `ตามปฏิทิน ${liveSeries.session.scheduledSession}`} · Asia/Bangkok{!liveSeries.quote?.observedAt ? ' · ไม่ทราบความหน่วง quote (ผู้ให้บริการไม่ส่ง timestamp)' : ''}</p>}
-              <CandlestickChart symbol={asset.symbol} timeframe={timeframe} bars={displayBars} analysis={analysis} indicators={chartIndicators} chartStyle={chartStyle} chartRange={chartRange} loading={hasCandleConnection && liveState === 'loading'} unavailable={hasCandleConnection && liveState === 'unavailable'} source={sourceLabel} />
+              <CandlestickChart symbol={asset.symbol} timeframe={timeframe} bars={displayBars} analysis={analysis} indicators={chartIndicators} chartStyle={chartStyle} chartRange={chartRange} loading={hasCandleConnection && liveState === 'loading'} scanning={aiScanning} scanMessage={aiScanStepText} unavailable={hasCandleConnection && liveState === 'unavailable'} source={sourceLabel} />
               {hasTfexConnection && <div className="tfex-quote-note">กราฟใช้แท่ง OHLCV ที่มีเวลาแท่งจาก TFEX Open API · เวลา quote ล่าสุดอาจไม่ระบุ · AutoPick ยังรอยืนยันสัญญานำ วันหมดอายุ และความเสี่ยงต่อสัญญา</div>}
               <div className="ohlc-strip"><span>O <b>{latestBar ? formatQuotePrice(latestBar.open,asset) : '—'}</b></span><span>H <b>{latestBar ? formatQuotePrice(latestBar.high,asset) : '—'}</b></span><span>L <b>{latestBar ? formatQuotePrice(latestBar.low,asset) : '—'}</b></span><span>C <b>{latestBar ? formatQuotePrice(latestBar.close,asset) : '—'}</b></span><span>V <b>{latestBar && asset.id!=='forex' ? displayNumber(latestBar.volume, 0) : '—'}</b></span><span className="source-time">{hasRealBars ? `${TIMEFRAME_LABELS[timeframe]} · ${latestBarLabel}` : hasTfexConnection ? 'กำลังรอ TFEX OHLC' : hasCandleConnection ? liveState === 'loading' ? 'LOADING' : 'NO FEED' : 'NO FEED'}</span></div>
               {analysis && <div className="chart-monitor-summary"><span>SUP <b>{formatQuotePrice(analysis.support,asset)}</b></span><span>RES <b>{formatQuotePrice(analysis.resistance,asset)}</b></span><span>RSI 14 <b>{displayNumber(analysis.rsi14, 1)}</b></span><span>MACD <b>{displayNumber(analysis.macdHistogram, 3)}</b></span></div>}
@@ -753,7 +780,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
               {hasRealBars && <div className="chart-freshness">ข้อมูลแท่ง {TIMEFRAME_LABELS[timeframe]} จาก {sourceLabel} · แท่งล่าสุด {latestBarLabel} · เซิร์ฟเวอร์รับข้อมูล {formatQuoteReceipt(liveSeries.receivedAt)} · {liveSeries.freshness === 'recent' ? 'ข้อมูลตามรอบตลาดล่าสุด' : liveSeries.freshness === 'delayed' ? 'ข้อมูลสำรองแบบดีเลย์' : 'ข้อมูลย้อนหลังเก่า'} · แสดงเฉพาะแท่งปิดแล้ว · โหลดผ่านเว็บ {chartLoadMs == null ? '—' : `${chartLoadMs} ms`} (ไม่ใช่ความหน่วงราคาตลาด) {!liveSeries.chartOnly&&hasSettradeConnection?' · รีเฟรชหลังรอบ 15 นาทีขณะเปิดหน้านี้':''}</div>}
             </article>
 
-              <AnalysisRail chartOnly={Boolean(liveSeries?.chartOnly)} asset={asset} analysis={analysis} tradePlan={tradePlan} tradePlanState={hasSettradeConnection && timeframe === '1d' && (liveState === 'loading' || planContextState === 'loading') ? 'loading' : planContextState} aiState={currentAnalysis ? aiState : 'idle'} aiResult={currentAiResult} sourceState={liveState} barsCount={hasRealBars ? liveSeries.bars.length : 0} latestDay={latestBarLabel} timeframe={TIMEFRAME_LABELS[timeframe]} timeframeId={timeframe} freshness={liveSeries?.freshness} currentPrice={hasRealQuote && !hasTfexConnection ? marketQuote?.price : hasRealBars ? liveSeries.quote?.price ?? liveSeries.bars.at(-1)?.close : null} sourceLabel={hasRealQuote ? marketQuote.source : sourceLabel} onOpenAutomation={() => navigateTo('autopick')} />
+              <AnalysisRail chartOnly={Boolean(liveSeries?.chartOnly)} asset={asset} analysis={analysis} tradePlan={tradePlan} tradePlanState={hasSettradeConnection && timeframe === '1d' && (liveState === 'loading' || planContextState === 'loading') ? 'loading' : planContextState} aiState={analysis ? aiState : 'idle'} aiResult={aiResult} sourceState={liveState} barsCount={hasRealBars ? liveSeries.bars.length : 0} latestDay={latestBarLabel} timeframe={TIMEFRAME_LABELS[timeframe]} timeframeId={timeframe} freshness={liveSeries?.freshness} currentPrice={hasRealQuote && !hasTfexConnection ? marketQuote?.price : hasRealBars ? liveSeries.quote?.price ?? liveSeries.bars.at(-1)?.close : null} sourceLabel={hasRealQuote ? marketQuote.source : sourceLabel} onOpenAutomation={() => navigateTo('autopick')} onRunAiScan={handleRunInteractiveAiScan} aiScanning={aiScanning} aiScanCount={aiScanNonce} />
 
             <div className="chart-toolbox-band">
               <ChartToolbox chartOnly={Boolean(liveSeries?.chartOnly)} asset={asset} bars={displayBars} analysis={analysis} tradePlan={tradePlan} freshness={liveSeries?.freshness} latestDay={latestBarLabel} timeframe={TIMEFRAME_LABELS[timeframe]} indicators={chartIndicators} onToggleIndicator={toggleIndicator} onOpenAutomation={() => navigateTo('autopick')} />

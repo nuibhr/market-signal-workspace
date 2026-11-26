@@ -1,6 +1,11 @@
-import { SETTRADE_SYMBOLS } from '../markets/catalog.mjs';
+import { ALL_ASSETS, SETTRADE_SYMBOLS } from '../markets/catalog.mjs';
 import { isLocalDevEnvironment } from '../membership/dev-mode-policy.mjs';
 import { callGrokChat, resolveGrokProvider } from './grok-client.mjs';
+
+const KNOWN_CHART_SYMBOLS = new Set([
+  ...SETTRADE_SYMBOLS,
+  ...ALL_ASSETS.map(a => String(a.symbol || '').toUpperCase()),
+]);
 const outputSchema = {
   type: 'object',
   additionalProperties: false,
@@ -18,7 +23,7 @@ function validNumber(value, { positive = false } = {}) {
 export function parseSnapshot(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const symbol = typeof input.symbol === 'string' ? input.symbol.toUpperCase() : '';
-  if (!SETTRADE_SYMBOLS.has(symbol) || !/^\d{4}-\d{2}-\d{2}$/.test(input.latestDay ?? '')) return null;
+  if (!KNOWN_CHART_SYMBOLS.has(symbol) || !/^\d{4}-\d{2}-\d{2}$/.test(input.latestDay ?? '')) return null;
   const timeframe = ['15m', '1h', '4h', '1d'].includes(input.timeframe) ? input.timeframe : null;
   if (!timeframe) return null;
   const latestTime = timeframe === '1d' ? null : input.latestTime;
@@ -39,7 +44,7 @@ function validateNarrative(value) {
 }
 
 export const DEFAULT_CHART_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-const system = 'คุณเป็นผู้ช่วยอธิบายข้อมูลเทคนิคหุ้นไทย ตอบภาษาไทยเท่านั้น กระชับ 1-2 ประโยค (ห้ามเกิน 160 ตัวอักษรต่อช่อง) ใช้เฉพาะ snapshot ห้ามแต่งข่าว พื้นฐาน โอกาสชนะ ราคา ตัวเลข หรือแผนใหม่ ห้ามสั่งซื้อขาย อธิบายแนวโน้มและข้อจำกัดของกรอบเวลา อินดิเคเตอร์ และแท่งที่อาจยังไม่ปิด คืน JSON มี summary และ risk ตาม schema';
+const system = 'คุณคือพี่เลี้ยงเทรดที่อธิบายกราฟให้นักลงทุนมือใหม่เข้าใจง่ายเป็นกันเอง ตอบภาษาไทยเท่านั้น เลี่ยงศัพท์เทคนิคยากๆ กระชับ 1-2 ประโยค (ห้ามเกิน 220 ตัวอักษรต่อช่อง) ใช้เฉพาะตัวเลขจาก snapshot ห้ามแต่งข่าว พื้นฐาน หรือราคาใหม่ ห้ามสั่งซื้อขาย คืน JSON มี summary (เล่าภาพรวมทรงกราฟให้มือใหม่เข้าใจง่าย) และ risk (จุดที่มือใหม่ควรระวังและข้อจำกัดของข้อมูล) ตาม schema';
 export async function generateChartAnalysis(snapshot,{ai,env=process.env,fetcher=fetch,timeoutMs=45000,demo=false}={}) {
   const grokCfg = resolveGrokProvider(env);
   const model=grokCfg ? grokCfg.model : ai?(env.AI_ANALYSIS_MODEL||DEFAULT_CHART_MODEL):(env.OLLAMA_MODEL||'qwen3:4b');
