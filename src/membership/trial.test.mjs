@@ -11,16 +11,21 @@ const {membershipFor}=await import('./rights.mjs');
 const {storage}=await import('../storage/database.mjs');
 let seq=0;const member=()=>upsertLineMember({lineId:'U'+(++seq).toString(16).padStart(32,'0'),displayName:'Trial fixture'});
 test.after(async()=>{const {sharedDatabase}=await import('../storage/sqlite.mjs');sharedDatabase().close();rmSync(dir,{recursive:true,force:true});});
-test('LINE-only trial runs for 14 days without broker data; concurrent retries grant once',async()=>{
- const m=await member();assert.equal(trialEnrollment(m).canStart,true);
+test('LINE-only trial runs for 7 days with full web access (5 markets, 8 cards, 10 AI/day, voice+community, no Telegram VIP); concurrent retries grant once',async()=>{
+ const m=await member();assert.equal(trialEnrollment(m).canStart,true);assert.equal(trialEnrollment(m).days,7);
  const attempts=await Promise.allSettled([startTrial(m),startTrial(m),startTrial(m)]);
  assert.equal(attempts.filter(a=>a.status==='fulfilled').length,1);
  const row=await storage.first('SELECT * FROM members WHERE id=?',m.id);
- assert.equal(Date.parse(row.trial_ends_at)-Date.parse(row.trial_started_at),14*86400000);
+ assert.equal(Date.parse(row.trial_ends_at)-Date.parse(row.trial_started_at),7*86400000);
  assert.equal(row.portfolio_hash,null);assert.equal(row.portfolio_status,'missing');
  const trialRights=membershipFor(row);
- assert.equal(trialRights.tier,'trial');assert.equal(trialRights.limits.dailyScanSymbols,3);assert.deepEqual(trialRights.markets,['thai','dr']);
- assert.equal(trialRights.capabilities.telegramVip,false);assert.equal(trialRights.capabilities.voiceAlerts,false);
+ assert.equal(trialRights.tier,'trial');
+ assert.equal(trialRights.limits.dailyScanSymbols,8);
+ assert.equal(trialRights.limits.freeAiQuestionsDaily,10);
+ assert.deepEqual(trialRights.markets,['thai','dr','us','tfex','forex']);
+ assert.equal(trialRights.capabilities.telegramVip,false);
+ assert.equal(trialRights.capabilities.voiceAlerts,true);
+ assert.equal(trialRights.capabilities.communityPosting,true);
  assert.equal(trialEnrollment(row).canStart,false);
  assert.equal((await storage.first("SELECT COUNT(*) AS n FROM membership_events WHERE member_id=? AND event_type='trial_started'",m.id)).n,1);
  await storage.run('UPDATE members SET trial_ends_at=? WHERE id=?',new Date(Date.now()-1000).toISOString(),m.id);

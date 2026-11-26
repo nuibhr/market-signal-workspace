@@ -22,7 +22,7 @@ test('lost committed answer retries the same SQLite credit reservation and charg
   let customer = await member.upsertLineMember({ lineId: 'U' + 'b'.repeat(32), displayName: 'Fixture member' });
   customer = await member.submitPortfolio(customer, 'FIXTURE', '12345678');
   const question = input();
-  for (let index = 0; index < 5; index++) {
+  for (let index = 0; index < 10; index++) {
     const id = randomUUID(), reservation = await member.reserveAiQuestion(customer, id, 'Earlier fixture', question.conversationId);
     await member.completeAiQuestion(customer, id, answer, null, reservation.reservationToken);
   }

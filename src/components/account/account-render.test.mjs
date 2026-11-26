@@ -13,7 +13,7 @@ test('authenticated account overview renders its Pro tools and package section w
  assert.ok(markup.indexOf('สถานะบัญชี')<markup.indexOf('แพ็กเกจและน้องนักออม'),'Status card renders before BillingPanel');
  assert.ok(!markup.includes('/admin')&&!markup.includes('เข้าสู่ระบบผู้ดูแล'),'Normal member must not see admin links');
  assert.match(markup,/เปิดพอร์ต VIP ฟรี/);
- assert.match(markup,/ทดลอง 14 วัน/);
+ assert.match(markup,/ทดลอง 7 วัน/);
  assert.match(markup,/DR Arbitrage Fair Value/);
  assert.match(markup,/Backtest กฎ 2R · TFEX S50/);
  assert.match(markup,/ค่าคอม ≥ ฿4,000/);

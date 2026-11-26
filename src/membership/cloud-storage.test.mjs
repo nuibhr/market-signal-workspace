@@ -6,7 +6,7 @@ import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 
-test('native D1 preserves LINE profile, 14-day trial, monthly renewal, credits and signal outcomes',async()=>{
+test('native D1 preserves LINE profile, 7-day trial, monthly renewal, credits and signal outcomes',async()=>{
   const directory=mkdtempSync(join(tmpdir(),'nugaom-membership-d1-'));
   const configPath=join(directory,'wrangler.json');
   writeFileSync(configPath,JSON.stringify({name:'nugaom-membership-fixture',compatibility_date:'2026-10-07',
@@ -29,12 +29,12 @@ test('native D1 preserves LINE profile, 14-day trial, monthly renewal, credits a
     assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
     const lineTrial=await storage.first('SELECT * FROM members WHERE id=?',lineOnly.id);
     assert.equal(membershipFor(lineTrial).tier,'trial');assert.equal(lineTrial.portfolio_hash,null);
-    assert.equal(Date.parse(lineTrial.trial_ends_at)-Date.parse(lineTrial.trial_started_at),14*86400000);
+    assert.equal(Date.parse(lineTrial.trial_ends_at)-Date.parse(lineTrial.trial_started_at),7*86400000);
     assert.equal((await storage.first("SELECT COUNT(*) AS n FROM membership_events WHERE member_id=? AND event_type='trial_started'",lineOnly.id)).n,1);
     let customer=await member.upsertLineMember({lineId:'U'+'b'.repeat(32),displayName:'Fixture customer',pictureUrl:'https://example.com/avatar.png'});
     assert.equal(membershipFor(customer).tier,'onboarding');
     customer=await member.submitPortfolio(customer,'FIXTURE','12345678');
-    assert.equal(Date.parse(customer.trial_ends_at)-Date.parse(customer.trial_started_at),14*86400000);
+    assert.equal(Date.parse(customer.trial_ends_at)-Date.parse(customer.trial_started_at),7*86400000);
     const trialEnd=customer.trial_ends_at;
     customer=await member.submitPortfolio(customer,'FIXTURE','12345678');
     assert.equal(customer.trial_ends_at,trialEnd,'Repeated submission never resets the trial');

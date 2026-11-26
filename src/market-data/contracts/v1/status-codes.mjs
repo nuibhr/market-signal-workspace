@@ -80,10 +80,10 @@ export const STATUS_CODES = Object.freeze([
   'UNKNOWN',
 ]);
 
-// User-approved full candidate-card caps for the 2-tier system. Guest preview is redacted, not a full card.
+// User-approved full candidate-card caps: 7-day generous web Trial gets 8 cards, Starter gets 3, Pro gets 8. Guest preview is redacted, not a full card.
 export const ENTITLEMENT_CAPS = Object.freeze({
   GUEST: Object.freeze({ maxFullCards: 0, redactedSampleLimit: 1 }),
-  TRIAL: Object.freeze({ maxFullCards: 3, redactedSampleLimit: 0 }),
+  TRIAL: Object.freeze({ maxFullCards: 8, redactedSampleLimit: 0 }),
   STARTER: Object.freeze({ maxFullCards: 3, redactedSampleLimit: 0 }),
   PRO: Object.freeze({ maxFullCards: 8, redactedSampleLimit: 0 }),
 });

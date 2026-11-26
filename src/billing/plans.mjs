@@ -1,7 +1,9 @@
 export const BASIC_FEATURES=['manualDailyScan','autoPickFeed','aiQuestions'];
+export const TRIAL_FEATURES=[...BASIC_FEATURES,'communityPosting','voiceAlerts'];
 export const PAID_FEATURES=[...BASIC_FEATURES,'communityPosting','telegramVip','voiceAlerts'];
 export const BASIC_MARKETS=['thai','dr'];
 export const ALL_MARKETS=['thai','dr','us','tfex','forex'];
+export const TRIAL_DAYS=7;
 
 // Prices always come from Stripe. This server-only mapping defines the 2-tier entitlement.
 export const MEMBERSHIP_PLANS=[

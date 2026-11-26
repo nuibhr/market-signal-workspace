@@ -565,7 +565,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           {accountReady && !ownerPreview && !memberAccount?.admin && !memberAccount?.brokerStaff && ['us','tfex','forex'].includes(marketId) && Array.isArray(rights?.markets) && !rights.markets.includes(marketId) && (
             <section className="scanner-member-lock" style={{margin:'16px 0',padding:'22px',borderRadius:'16px',background:'rgba(15,23,42,0.88)',border:'1px solid rgba(56,189,248,0.32)'}}>
               <h3>🔒 ตลาด {marketId.toUpperCase()} เฉพาะสมาชิก PRO VIP (฿399/ด.) หรือสมาชิกพอร์ตพันธมิตร</h3>
-              <p>สิทธิ์ปัจจุบัน ({rights?.planId==='starter'?'BASIC ฿159/ด.':rights?.tier==='trial'?'ทดลองใช้ฟรี 14 วัน':'Guest'}) ใช้งานได้เฉพาะตลาดหุ้นไทยและ DR80 เท่านั้น</p>
+              <p>สิทธิ์ปัจจุบัน ({rights?.planId==='starter'?'BASIC ฿159/ด.':rights?.tier==='expired'?'หมดระยะทดลอง 7 วัน':'Guest'}) ใช้งานได้เฉพาะตลาดหุ้นไทยและ DR80 เท่านั้น</p>
               <div style={{display:'flex',gap:'12px',flexWrap:'wrap',marginTop:'12px'}}>
                 <a href="/account#membership-plans" className="account-primary">อัปเกรดเป็น PRO VIP ↗</a>
                 <a href="/open-account" className="account-secondary">เปิดพอร์ตพันธมิตรรับ VIP ฟรี ↗</a>

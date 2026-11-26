@@ -67,7 +67,7 @@ function resolveDevIdentity(profileId) {
     case 'customer_vip':
       return { lineId: 'Udevlocalcustvip00000000000000002', displayName: 'Dev ลูกค้า PRO VIP', mode: 'customer_vip' };
     case 'customer_trial':
-      return { lineId: 'Udevlocalcusttrial000000000000003', displayName: 'Dev ลูกค้า Trial 14 วัน', mode: 'customer_trial' };
+      return { lineId: 'Udevlocalcusttrial000000000000003', displayName: 'Dev ลูกค้า Trial 7 วัน', mode: 'customer_trial' };
     case 'customer_new':
       return { lineId: 'Udevlocalcustnew00000000000000004', displayName: 'Dev สมาชิกใหม่', mode: 'customer_new' };
     case 'customer_expired':
@@ -121,7 +121,7 @@ async function applyDevProfileState(memberId, mode) {
   await storage.run('DELETE FROM billing_checkouts WHERE member_id = ?', memberId);
 
   if (mode === 'customer_trial') {
-    const trialEnd = new Date(nowMs + 14 * DAY_MS).toISOString();
+    const trialEnd = new Date(nowMs + 7 * DAY_MS).toISOString();
     await storage.run(
       `UPDATE members
        SET subscription_ends_at = NULL, trial_started_at = ?, trial_ends_at = ?,

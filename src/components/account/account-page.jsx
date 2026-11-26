@@ -13,7 +13,7 @@ import SoundMonitorPill from '../monitor/sound-monitor-pill.jsx';
 const NAV = [['overview', 'ภาพรวม', LayoutDashboard], ['ai-credits', 'โควตา AI / เครดิต', Sparkles], ['renewal', 'แพ็กเกจ / ต่ออายุ', CalendarClock], ['profile', 'โปรไฟล์', UserRound]];
 const MARKET_LABELS = { thai: 'ไทย', dr: 'DR', us: 'US', tfex: 'TFEX', forex: 'Forex' };
 const DEMO_LABELS = {
-  trial: '🎁 ทดลองใช้ฟรี 14 วัน (Thai+DR · 3 หุ้น)',
+  trial: '🎁 ทดลองใช้ฟรี 7 วัน (เต็มสิทธิ์บนเว็บ · 5 ตลาด · 8 หุ้น)',
   starter: '🟢 BASIC (159฿/ด.)',
   pro: '🔥 PRO VIP (399฿/ด.)',
   onboarding: '👤 สมาชิกใหม่ (Guest)',
@@ -120,7 +120,7 @@ export default function AccountPage({initialData=null}) {
   const rights = data?.rights;
   const trial = data?.trialEnrollment;
   const active = rights?.tier === 'trial' || rights?.tier === 'subscriber';
-  const scanCap=rights?.tier==='trial'?3:rights?.tier==='subscriber'?({starter:3,pro:8}[rights.planId]??(!rights.planId?(rights.limits?.dailyScanSymbols??8):0)):0;
+  const scanCap=rights?.tier==='trial'?(rights.limits?.dailyScanSymbols??8):rights?.tier==='subscriber'?({starter:3,pro:8}[rights.planId]??(!rights.planId?(rights.limits?.dailyScanSymbols??8):0)):0;
   const unlockedMarketsText = Array.isArray(rights?.markets) && rights.markets.length
     ? rights.markets.map(m => MARKET_LABELS[m] || m).join(' · ')
     : 'ยังไม่ได้เปิดตลาด';
@@ -223,16 +223,15 @@ export default function AccountPage({initialData=null}) {
             ) : account?.demo?.role === 'trial' || rights?.tier === 'trial' ? (
               <div>
                 <div className="account-demo-breakdown-head">
-                  <b style={{ color: '#fbbf24' }}>🎁 สิทธิทดลองใช้ฟรี 14 วัน (Thai + DR · 3 หุ้นเด่น)</b>
-                  <span className="account-mini-pill amber">TRIAL 14 วัน</span>
+                  <b style={{ color: '#fbbf24' }}>🎁 ทดลองใช้ฟรี 7 วันเต็มสิทธิ์บนเว็บ (ครบ 5 ตลาด · 8 หุ้น/รอบ)</b>
+                  <span className="account-mini-pill amber">TRIAL 7 วัน</span>
                 </div>
                 <div className="account-demo-breakdown-grid">
-                  <span>✅ สแกนหุ้นไทย EOD &amp; DR80 สูงสุด 3 หุ้น/รอบ</span>
-                  <span>✅ จุดเข้า Buy Zone, Stop Loss, Target 2R</span>
-                  <span>✅ ถาม AI วิเคราะห์หุ้น 5 คำถาม/วัน</span>
-                  <span className="is-muted">❌ Telegram VIP ส่งการบ้านหุ้นเข้ากลุ่ม</span>
-                  <span className="is-muted">❌ เสียงแจ้งเตือนน้องนักออม AI</span>
-                  <span className="is-muted">❌ ตลาด US Stocks / TFEX / Forex</span>
+                  <span className="is-strong">✅ ครบ 5 ตลาด (Thai + DR + US + TFEX + Forex) สูงสุด 8 หุ้น/รอบ</span>
+                  <span>✅ จุดเข้า Buy Zone, Stop Loss, Target 2R &amp; Backtest ทุกตลาด</span>
+                  <span>✅ เสียงแจ้งเตือนน้องนักออม AI + โพสต์ในห้อง Community</span>
+                  <span>✅ ถาม AI วิเคราะห์หุ้น 10 คำถาม/วัน</span>
+                  <span className="is-muted">❌ Telegram VIP Bot ส่งการบ้านเข้ากลุ่ม (เฉพาะ PRO VIP / พอร์ตพาร์ทเนอร์)</span>
                 </div>
               </div>
             ) : account?.demo?.role === 'pro' || rights?.planId === 'pro' || (rights?.tier === 'subscriber' && !rights?.planId) ? (
@@ -257,7 +256,7 @@ export default function AccountPage({initialData=null}) {
                   <span className="account-mini-pill amber">จำกัดการเข้าถึง</span>
                 </div>
                 <p style={{ margin: '4px 0 0', fontSize: '11.5px', color: '#94a3b8' }}>
-                  ยังไม่สามารถเปิดดูกราฟแท่งเทียนสดหรือสัญญาณคัดกรองได้ กรุณาเลือก Demo สมาชิกด้านบน หรือกดรับสิทธิ์ทดลองใช้ฟรี 14 วัน
+                  ยังไม่สามารถเปิดดูกราฟแท่งเทียนสดหรือสัญญาณคัดกรองได้ กรุณาเลือก Demo สมาชิกด้านบน หรือกดรับสิทธิ์ทดลองใช้ฟรี 7 วันเต็มสิทธิ์บนเว็บ
                 </p>
               </div>
             )}
@@ -275,7 +274,7 @@ export default function AccountPage({initialData=null}) {
                   <h2>เข้าสู่ระบบด้วยบัญชี LINE</h2>
                 </div>
               </div>
-              <p>เข้าสู่ระบบครั้งเดียวเพื่อเปิดสิทธิทดลองฟรี 14 วัน ใช้โควตา AI และรับลิงก์เข้ากลุ่ม Telegram VIP อัตโนมัติทุกอุปกรณ์</p>
+              <p>เข้าสู่ระบบครั้งเดียวเพื่อเปิดสิทธิทดลองฟรี 7 วันเต็มสิทธิ์บนเว็บ (ครบ 5 ตลาด + สแกน 8 หุ้น + AI 10 ครั้ง/วัน)</p>
               <a className={data?.configured ? 'account-primary line' : 'account-primary disabled'} href={data?.configured ? '/api/auth/line/start' : undefined}>เข้าสู่ระบบด้วย LINE <ArrowRight size={16} /></a>
               <small>ปลอดภัยผ่าน LINE Official · ไม่ขอรหัสผ่านและไม่เข้าถึงเงินในพอร์ต</small>
             </div>
@@ -285,7 +284,7 @@ export default function AccountPage({initialData=null}) {
               <div className="account-benefit-stack">
                 <div className="account-benefit-item">
                   <span className="account-mini-icon green"><Sparkles size={16} /></span>
-                  <div><strong>ทดลองใช้ฟรี 14 วัน</strong><small>สแกนหุ้นไทย Stage 2 &amp; DR80 สูงสุด 3 หุ้น/รอบ + ถาม AI 5 ครั้ง/วัน</small></div>
+                  <div><strong>ทดลองใช้ฟรี 7 วันเต็มสิทธิ์บนเว็บ</strong><small>เปิดครบ 5 ตลาด · สแกนสูงสุด 8 หุ้น/รอบ + เสียงเตือน + ถาม AI 10 ครั้ง/วัน (ยกเว้น Telegram VIP)</small></div>
                 </div>
                 <div className="account-benefit-item">
                   <span className="account-mini-icon cyan"><Radio size={16} /></span>
@@ -305,8 +304,8 @@ export default function AccountPage({initialData=null}) {
               <div className="account-status-header">
                 <div className="account-status-copy">
                   <span className="account-kicker">สถานะบัญชี</span>
-                  <h2>{account.demo?'Demo · ':''}{rights?.planId==='starter'?'🟢 BASIC (฿159/ด.)':rights?.planId==='pro'?'🔥 PRO VIP (฿399/ด.)':rights?.tier==='trial'?'🎁 ทดลองใช้ฟรี 14 วัน (Thai+DR · 3 หุ้น)':rights?.tier==='expired'?'🔒 สิทธิหมดอายุ':rights?.tier==='onboarding'?'👤 สมาชิกใหม่':rights.planName??rights.label}</h2>
-                  <p>{rights.tier === 'trial' ? `เหลือเวลาทดลองอีก ${daysLeft(rights.expiresAt)} วัน · สแกนตลาด Thai & DR สูงสุด 3 หุ้น/รอบ · ถาม AI 5 ครั้ง/วัน` : rights.planId === 'starter' ? `สิทธิแพ็กเกจ BASIC ถึง ${date(rights.expiresAt)} · สแกนหุ้นไทยและ DR สูงสุด 3 หุ้น/รอบ · ถาม AI 10 ครั้ง/วัน` : rights.planId === 'pro' ? `สิทธิแพ็กเกจ PRO VIP ถึง ${date(rights.expiresAt)} · ปลดล็อกเสียงแจ้งเตือนสด, Telegram VIP, AI 50 ครั้ง/วัน และครบ 5 ตลาด` : rights.tier === 'subscriber' ? `สิทธิ VIP ถึง ${date(rights.expiresAt)} · เทียบเท่าระดับ PRO VIP ครบทุกตลาด (สูงสุด 8 หุ้น/รอบ · AI 50 ครั้ง/วัน · Telegram VIP)` : rights.tier === 'expired' ? 'หมดระยะทดลองใช้ฟรีแล้ว ต่ออายุหรือเปิดพอร์ตพาร์ทเนอร์เพื่อใช้งานต่อเนื่อง' : rights.tier === 'portfolio-fix' ? 'กรุณาติดต่อทีมงานเพื่อตรวจสอบสถานะพอร์ตพาร์ทเนอร์ของคุณ' : trial?.enabled ? 'เริ่มทดลอง 14 วันได้หนึ่งครั้งต่อบัญชี LINE (Thai + DR สูงสุด 3 หุ้น)' : 'เลือกแพ็กเกจหรือเปิดพอร์ตพาร์ทเนอร์เพื่อเริ่มใช้งาน'}</p>
+                  <h2>{account.demo?'Demo · ':''}{rights?.planId==='starter'?'🟢 BASIC (฿159/ด.)':rights?.planId==='pro'?'🔥 PRO VIP (฿399/ด.)':rights?.tier==='trial'?'🎁 ทดลองใช้ฟรี 7 วัน (เต็มสิทธิ์บนเว็บ · 5 ตลาด)':rights?.tier==='expired'?'🔒 สิทธิหมดอายุ':rights?.tier==='onboarding'?'👤 สมาชิกใหม่':rights.planName??rights.label}</h2>
+                  <p>{rights.tier === 'trial' ? `เหลือเวลาทดลองอีก ${daysLeft(rights.expiresAt)} วัน · เปิดครบ 5 ตลาด สูงสุด 8 หุ้น/รอบ · เสียงเตือน & Community · ถาม AI 10 ครั้ง/วัน (ยกเว้น Telegram VIP)` : rights.planId === 'starter' ? `สิทธิแพ็กเกจ BASIC ถึง ${date(rights.expiresAt)} · สแกนหุ้นไทยและ DR สูงสุด 3 หุ้น/รอบ · ถาม AI 10 ครั้ง/วัน` : rights.planId === 'pro' ? `สิทธิแพ็กเกจ PRO VIP ถึง ${date(rights.expiresAt)} · ปลดล็อกเสียงแจ้งเตือนสด, Telegram VIP, AI 50 ครั้ง/วัน และครบ 5 ตลาด` : rights.tier === 'subscriber' ? `สิทธิ VIP ถึง ${date(rights.expiresAt)} · เทียบเท่าระดับ PRO VIP ครบทุกตลาด (สูงสุด 8 หุ้น/รอบ · AI 50 ครั้ง/วัน · Telegram VIP)` : rights.tier === 'expired' ? 'หมดระยะทดลองใช้ฟรี 7 วันแล้ว ต่ออายุหรือเปิดพอร์ตพาร์ทเนอร์เพื่อใช้งานต่อเนื่อง' : rights.tier === 'portfolio-fix' ? 'กรุณาติดต่อทีมงานเพื่อตรวจสอบสถานะพอร์ตพาร์ทเนอร์ของคุณ' : trial?.enabled ? 'เริ่มทดลอง 7 วันเต็มสิทธิ์บนเว็บได้หนึ่งครั้งต่อบัญชี LINE (ครบ 5 ตลาด + สแกน 8 หุ้น + AI 10 ครั้ง/วัน)' : 'เลือกแพ็กเกจหรือเปิดพอร์ตพาร์ทเนอร์เพื่อเริ่มใช้งาน'}</p>
                 </div>
                 <div className="account-status-aside">
                   <span className={`account-tier ${active ? 'active' : ''}`}>{active ? <BadgeCheck size={16} /> : <Clock3 size={16} />}{tierCode}</span>
@@ -317,10 +316,10 @@ export default function AccountPage({initialData=null}) {
               {trial?.canStart && (
                 <div className="account-trial-banner">
                   <div>
-                    <strong>🎁 เริ่มทดลองใช้ฟรี 14 วันทันที</strong>
-                    <span>สแกนตลาด Thai &amp; DR สูงสุด 3 หุ้น/รอบ · ถาม AI 5 ครั้ง/วัน · ไม่ต้องผูกบัตรเครดิต</span>
+                    <strong>🎁 เริ่มทดลองใช้ฟรี 7 วันเต็มสิทธิ์บนเว็บทันที</strong>
+                    <span>เปิดครบ 5 ตลาด (Thai · DR · US · TFEX · Forex) · สแกนสูงสุด 8 หุ้น/รอบ · เสียงเตือน · AI 10 ครั้ง/วัน (ยกเว้น Telegram VIP) · ไม่ต้องผูกบัตรเครดิต</span>
                   </div>
-                  <button className="account-primary" disabled={busy} onClick={()=>action('/api/account',{action:'start-trial'},'เริ่มทดลอง 14 วันแล้ว')}>{busy?'กำลังเริ่มสิทธิ…':'เริ่มทดลอง 14 วัน'}</button>
+                  <button className="account-primary" disabled={busy} onClick={()=>action('/api/account',{action:'start-trial'},'เริ่มทดลอง 7 วันเต็มสิทธิ์บนเว็บแล้ว')}>{busy?'กำลังเริ่มสิทธิ…':'เริ่มทดลอง 7 วัน'}</button>
                 </div>
               )}
 
@@ -438,7 +437,7 @@ export default function AccountPage({initialData=null}) {
                     <p>
                       {active
                         ? 'เข้าโต๊ะสแกนหุ้นไทย Stage 2, ดู DR หุ้นนอก หรือจัดการโค้ดและแพ็กเกจได้ทันทีจากปุ่มด้านล่าง'
-                        : 'เริ่มทดลองใช้ฟรี 14 วัน เลือกแพ็กเกจด้านล่าง หรือเปิดพอร์ตพาร์ทเนอร์รับ PRO VIP ฟรี'}
+                        : 'เริ่มทดลองใช้ฟรี 7 วันเต็มสิทธิ์บนเว็บ เลือกแพ็กเกจด้านล่าง หรือเปิดพอร์ตพาร์ทเนอร์รับ PRO VIP ฟรี'}
                     </p>
                     <div className="account-bento-foot account-bento-foot-row">
                       <a className="account-primary" href="/thai">สแกนหุ้นไทย <ArrowRight size={14} /></a>
@@ -489,7 +488,7 @@ export default function AccountPage({initialData=null}) {
               </div>
               <div>
                 <article><span>01</span><strong>เข้าสู่ระบบ LINE</strong><small>ระบุตัวตนปลอดภัย ซิงก์ครบทุกอุปกรณ์</small></article>
-                <article><span>02</span><strong>เลือกสิทธิ์ใช้งาน</strong><small>ทดลอง 14 วัน สมัคร PRO VIP หรือเปิดพอร์ตฟรี</small></article>
+                <article><span>02</span><strong>เลือกสิทธิ์ใช้งาน</strong><small>ทดลอง 7 วันเต็มสิทธิ์บนเว็บ สมัคร PRO VIP หรือเปิดพอร์ตฟรี</small></article>
                 <article><span>03</span><strong>สแกน &amp; รับสัญญาณ</strong><small>เข้าห้อง Telegram VIP และวางแผน 2R</small></article>
               </div>
             </section>

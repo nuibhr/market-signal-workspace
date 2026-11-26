@@ -152,7 +152,7 @@ test('accepts one redacted Guest sample and rejects full Guest cards', () => {
 });
 
 test('enforces the exact approved card caps for Trial and all paid tiers', () => {
-  for (const [tier, cap] of Object.entries({ TRIAL: 3, STARTER: 3, PRO: 8 })) {
+  for (const [tier, cap] of Object.entries({ TRIAL: 8, STARTER: 3, PRO: 8 })) {
     const envelope = makeEnvelope({ tier, fullCount: cap });
     assert.equal(isValid(envelope), true, `${tier} cap ${cap} should validate`);
   }

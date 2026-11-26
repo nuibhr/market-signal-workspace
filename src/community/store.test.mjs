@@ -26,7 +26,7 @@ async function verifyFlow(t) {
   for(const [letter,name] of [['a','Admin'],['b','Member'],['c','Other member'],['d','Marketing'],['e','Analyst'],['f','Expired']]) members.push(await upsertLineMember({lineId:'U'+letter.repeat(32),displayName:'Fixture '+name}));
   const [admin,member,other,marketing,analyst,expired]=members;
   for(const actor of [member,other])await storage.run("UPDATE members SET subscription_ends_at=?,portfolio_status='verified' WHERE id=?",new Date(Date.now()+86400000).toISOString(),actor.id);
-  await storage.run("UPDATE members SET trial_ends_at=? WHERE id=?",new Date(Date.now()+86400000).toISOString(),expired.id);
+  await storage.run("UPDATE members SET trial_ends_at=? WHERE id=?",new Date(Date.now()-86400000).toISOString(),expired.id);
   await change(admin,{action:'role',memberId:marketing.id,role:'marketing',enabled:true});
   await change(admin,{action:'role',memberId:analyst.id,role:'analyst',enabled:true});
   let roomMessage,threadId;

@@ -9,73 +9,73 @@ const statusLabel={active:'ใช้งานอยู่',past_due:'ชำร�
 const COMPARISON_ROWS = [
   {
     feature: 'ขอบเขตตลาดหลัก',
-    trial: { type: 'text', label: 'ไทย + DR80 (2 ตลาด)' },
+    trial: { type: 'yes', label: 'ครบ 5 ตลาด (7 วันเต็มสิทธิ์บนเว็บ)' },
     basic: { type: 'text', label: 'ไทย + DR80 (2 ตลาด)' },
     vip: { type: 'yes', label: 'ครบ 5 ตลาด (ไทย · DR80 · US · TFEX · Forex)' },
   },
   {
     feature: 'โควตาสแกนหุ้นเด่น (Stage 2 / DR)',
-    trial: { type: 'text', label: 'สูงสุด 3 หุ้น / รอบ' },
+    trial: { type: 'yes', label: 'สูงสุด 8 หุ้น / รอบ' },
     basic: { type: 'text', label: 'สูงสุด 3 หุ้น / รอบ' },
     vip: { type: 'yes', label: 'สูงสุด 8 หุ้น / รอบ' },
   },
   {
     feature: 'โพยหุ้นเด่นเช้า 09:30 & การบ้านเย็น 17:30',
-    trial: { type: 'text', label: 'ดูได้ (ไทย / DR 3 ตัว)' },
+    trial: { type: 'yes', label: 'ครบทุกตลาดบนเว็บ (สูงสุด 8 ตัว)' },
     basic: { type: 'text', label: 'ดูได้ (ไทย / DR 3 ตัว)' },
     vip: { type: 'yes', label: 'ครบทุกตลาด (สูงสุด 8 ตัว ไม่ซ้ำรอบ)' },
   },
   {
     feature: 'Instant Stock Doctor (แนวรับ-ต้าน-จุดคัท)',
-    trial: { type: 'yes', label: 'ปลดล็อก (ไทย + DR80)' },
+    trial: { type: 'yes', label: 'ปลดล็อกครบ 5 ตลาด' },
     basic: { type: 'yes', label: 'ปลดล็อก (ไทย + DR80)' },
     vip: { type: 'yes', label: 'ไม่จำกัดตัว + ครบทุกตลาด' },
   },
   {
     feature: 'DR Arbitrage Fair Value & Indicative Bridge',
-    trial: { type: 'text', label: 'ดูข้อมูลพื้นฐาน' },
+    trial: { type: 'yes', label: 'ใช้ได้เต็มระบบบนเว็บ' },
     basic: { type: 'no', label: 'ไม่รวม Alert เต็มระบบ' },
     vip: { type: 'yes', label: 'คำนวณ Fair Value & ส่วนต่างเต็มระบบ' },
   },
   {
     feature: 'ห้องแจ้งเตือน Telegram VIP (ลิงก์ 1 สิทธิ์เฉพาะตัว)',
-    trial: { type: 'no', label: 'ไม่ได้รับ' },
+    trial: { type: 'no', label: 'ไม่ได้รับ (เฉพาะสมาชิก PRO VIP)' },
     basic: { type: 'no', label: 'ไม่ได้รับ' },
     vip: { type: 'yes', label: 'โพยเช้า 09:30, เย็น 17:30, DR & TFEX สด' },
   },
   {
     feature: 'เสียงพากย์สด "น้องนักออม AI" (Voice Alerts)',
-    trial: { type: 'no', label: 'ไม่ได้รับ' },
+    trial: { type: 'yes', label: 'เปิดให้ทดลองบนเว็บครบ' },
     basic: { type: 'no', label: 'ไม่ได้รับ' },
     vip: { type: 'yes', label: 'เสียงพากย์ไทยสดทันทีเมื่อเกิดสัญญาณ' },
   },
   {
     feature: 'โควตาถามคำถาม "น้องนักออม AI"',
-    trial: { type: 'text', label: '5 คำถาม / วัน' },
+    trial: { type: 'text', label: '10 คำถาม / วัน' },
     basic: { type: 'text', label: '10 คำถาม / วัน' },
     vip: { type: 'yes', label: '50 คำถาม / วัน' },
   },
   {
     feature: 'โต๊ะคำนวณไม้ 2R Risk & เกราะเตือนหุ้นขาลง Stage 4',
-    trial: { type: 'text', label: 'พื้นฐาน (ไทย + DR80)' },
+    trial: { type: 'yes', label: 'Full Option ครบ 5 ตลาดบนเว็บ' },
     basic: { type: 'text', label: 'พื้นฐาน (ไทย + DR80)' },
     vip: { type: 'yes', label: 'Full Option ครบ 5 ตลาด + ล็อกทุน' },
   },
   {
     feature: 'Backtest กฎ 2R · TFEX S50 & Options · ข่าว & ปฏิทินเศรษฐกิจ',
-    trial: { type: 'no', label: 'ล็อกตลาด TFEX / US / Forex' },
+    trial: { type: 'yes', label: 'ปลดล็อกครบทุกเครื่องมือบนเว็บ 7 วัน' },
     basic: { type: 'no', label: 'ล็อกตลาด TFEX / US / Forex' },
     vip: { type: 'yes', label: 'ปลดล็อกครบทุกเครื่องมือ Pro Suite' },
   },
   {
     feature: 'ห้องพูดคุยโค้ช & VIP Community (/community, /coaches)',
-    trial: { type: 'text', label: 'อ่านอย่างเดียว' },
+    trial: { type: 'yes', label: 'โพสต์พูดคุยในห้องโค้ชได้ 7 วัน' },
     basic: { type: 'text', label: 'อ่านอย่างเดียว (โพสต์ไม่ได้)' },
     vip: { type: 'yes', label: 'โพสต์พูดคุย ถาม-ตอบทีมโค้ชเต็มรูปแบบ' },
   },
   {
     feature: 'ช่องทางรับสิทธิ์ & ค่าบริการ',
-    trial: { type: 'text', label: 'ฟรี 14 วัน (ล็อกอิน LINE)' },
+    trial: { type: 'text', label: 'ฟรี 7 วันเต็มสิทธิ์บนเว็บ (ล็อกอิน LINE)' },
     basic: { type: 'text', label: '฿159/ด. (รายปี ฿1,590)' },
     vip: { type: 'yes', label: '฿399/ด. หรือ ฟรีพอร์ต Pi/Trinity/ASL (ค่าคอม ≥ ฿4,000/ด.)' },
   },
@@ -215,14 +215,14 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
   <section className="comparison-section" aria-label="ตารางเปรียบเทียบฟีเจอร์อย่างละเอียด">
    <div className="comparison-heading">
     <h3>📊 ตารางเปรียบเทียบสิทธิประโยชน์อย่างละเอียด</h3>
-    <p>เทียบชัดทุกระดับ: ทดลองฟรี 14 วัน vs BASIC (159 บ.) vs PRO VIP (399 บ.) / พอร์ตพาร์ทเนอร์</p>
+    <p>เทียบชัดทุกระดับ: ทดลองฟรี 7 วันเต็มสิทธิ์บนเว็บ vs BASIC (159 บ.) vs PRO VIP (399 บ.) / พอร์ตพาร์ทเนอร์</p>
    </div>
    <div className="comparison-table-wrap">
     <table className="comparison-table">
      <thead>
       <tr>
        <th>ความสามารถ / ฟีเจอร์จริงในระบบ</th>
-       <th>🎁 ทดลอง 14 วัน<small>ฟรี (LINE Login)</small></th>
+       <th>🎁 ทดลอง 7 วัน<small>เต็มสิทธิ์บนเว็บ (ยกเว้น TG)</small></th>
        <th>🟢 BASIC<small>฿159/ด. · ฿1,590/ปี</small></th>
        <th className="th-vip">👑 PRO VIP &amp; พอร์ตพาร์ทเนอร์<small>฿399/ด. หรือ ค่าคอม ≥ ฿4,000/ด.</small></th>
       </tr>

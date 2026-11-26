@@ -54,7 +54,7 @@ test('demo roles are per browser, expire, preserve quota across switches and nev
   const q=crypto.randomUUID(),conversation=crypto.randomUUID();
   const reservation=await reserveAiQuestion(member,q,'test question',conversation);
   await completeAiQuestion(member,q,{answer:'Demo',sources:[]},null,reservation.reservationToken);
-  for(const [role,tier,limit] of [['pro','subscriber',50],['trial','trial',5],['expired','expired',0],['onboarding','onboarding',0]]){
+  for(const [role,tier,limit] of [['pro','subscriber',50],['trial','trial',10],['expired','expired',0],['onboarding','onboarding',0]]){
    const response=await POST(request('POST',{role},value));assert.equal(response.status,200);
    assert.equal(await sessionMember(value),null,'rotated demo token is revoked');
    value=response.cookies.get(DEMO_COOKIE).value;member=await sessionMember(value);

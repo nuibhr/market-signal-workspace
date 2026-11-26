@@ -498,14 +498,14 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
      <div style={{ fontSize: '28px', marginBottom: '6px' }}>🔒</div>
      <strong style={{ fontSize: '16px', color: '#f8fafc', display: 'block' }}>โพยหุ้นเด่น &amp; แผนจุดเข้า / Stop Loss / เป้า 2R สงวนสิทธิ์เฉพาะสมาชิก VIP และทดลองใช้งาน</strong>
      <p style={{ color: '#94a3b8', fontSize: '13px', margin: '8px auto 16px', maxWidth: '580px', lineHeight: 1.6 }}>
-      เข้าสู่ระบบ LINE เพื่อทดลองสแกนหุ้น Stage 2 หรือเปิดพอร์ตพาร์ทเนอร์รับสิทธิ์ VIP ทดลองใช้งาน 14 วัน + ลิงก์เข้ากลุ่ม Telegram VIP ทันที
+      เข้าสู่ระบบ LINE เพื่อทดลองใช้งานฟรี 7 วันเต็มสิทธิ์บนเว็บ (ครบ 5 ตลาด) หรือเปิดพอร์ตพาร์ทเนอร์รับสิทธิ์ PRO VIP + ห้อง Telegram VIP
      </p>
      <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
       <a href="/account" style={{ background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)', color: '#fff', padding: '9px 18px', borderRadius: '10px', fontWeight: 600, fontSize: '13px', textDecoration: 'none' }}>
-       🔑 เข้าสู่ระบบ / สมัครแพ็กเกจ (เริ่มต้น ฿159/ด.) ↗
+       🔑 เข้าสู่ระบบ LINE / ทดลองฟรี 7 วัน ↗
       </a>
       <a href="/open-account" style={{ background: 'rgba(16,185,129,0.16)', color: '#6ee7b7', border: '1px solid rgba(16,185,129,0.35)', padding: '9px 18px', borderRadius: '10px', fontWeight: 600, fontSize: '13px', textDecoration: 'none' }}>
-       📈 เปิดพอร์ตพาร์ทเนอร์ (ฟรี 14 วัน + เข้า Telegram VIP) ↗
+       📈 เปิดพอร์ตพาร์ทเนอร์ (รับ PRO VIP + Telegram VIP) ↗
       </a>
      </div>
     </div>

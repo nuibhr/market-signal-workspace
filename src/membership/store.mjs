@@ -110,10 +110,10 @@ export async function sessionMember(value) {
   return isDemoIdentity(resolved)&&!resolved.demo?null:resolved;
 }
 export async function deleteSession(value) { if(value)await storage.run('DELETE FROM sessions WHERE token_hash=?',sessionDigest(value)); }
-// Enrollment is explicit, disabled until launch, and one-time per persisted LINE identity.
+// Enrollment is explicit, disabled until launch, and one-time per persisted LINE identity (7-day full web trial).
 export function trialEnrollment(member, env=process.env) {
   const enabled=env.TRIAL_ENROLLMENT_ENABLED==='true';
-  return {enabled,days:14,canStart:Boolean(enabled && member && !member.demo && !isDemoIdentity(member)
+  return {enabled,days:7,canStart:Boolean(enabled && member && !member.demo && !isDemoIdentity(member)
     && !member.trial_started_at && !member.trial_ends_at && membershipFor(member).tier!=='subscriber')};
 }
 export async function startTrial(member) {
@@ -125,7 +125,7 @@ export async function startTrial(member) {
     if(row.trial_started_at || row.trial_ends_at)throw Error('TRIAL_ALREADY_USED');
     if(row.subscription_ends_at && Date.parse(row.subscription_ends_at)>Date.now())throw Error('TRIAL_NOT_AVAILABLE');
     const now=Date.now();
-    return {set:'trial_started_at=?,trial_ends_at=?',params:[new Date(now).toISOString(),new Date(now+14*DAY).toISOString()],details:'line-self-service-v1'};
+    return {set:'trial_started_at=?,trial_ends_at=?',params:[new Date(now).toISOString(),new Date(now+7*DAY).toISOString()],details:'line-self-service-v1'};
   });
 }
 export async function submitPortfolio(member,brokerInput,numberInput) {
@@ -137,7 +137,7 @@ export async function submitPortfolio(member,brokerInput,numberInput) {
     const started=Date.now(),now=new Date(started).toISOString();
     return {set:`broker=?,portfolio_hash=?,portfolio_last4=?,portfolio_status=CASE WHEN portfolio_status='verified' THEN 'verified' ELSE 'pending' END,
       portfolio_submitted_at=COALESCE(portfolio_submitted_at,?),trial_started_at=COALESCE(trial_started_at,?),trial_ends_at=COALESCE(trial_ends_at,?)`,
-      params:[broker,hash,number.slice(-4),now,now,new Date(started+14*DAY).toISOString()],details:broker};
+      params:[broker,hash,number.slice(-4),now,now,new Date(started+7*DAY).toISOString()],details:broker};
   }); } catch(error) {
     if(String(error.message).includes('members.portfolio_hash'))throw new Error('PORTFOLIO_ALREADY_USED');
     throw error;

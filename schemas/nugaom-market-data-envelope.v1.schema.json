@@ -1183,10 +1183,10 @@
               "entitlement": {
                 "properties": {
                   "maxFullCards": {
-                    "const": 3
+                    "const": 8
                   },
                   "fullCardsReturned": {
-                    "maximum": 3
+                    "maximum": 8
                   },
                   "redactedSampleLimit": {
                     "const": 0
@@ -1197,7 +1197,7 @@
                 }
               },
               "records": {
-                "maxItems": 3,
+                "maxItems": 8,
                 "items": {
                   "$ref": "#/$defs/fullRecord"
                 }

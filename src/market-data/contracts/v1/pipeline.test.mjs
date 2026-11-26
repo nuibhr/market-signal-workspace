@@ -10,7 +10,7 @@ const policy={id:'fixture-only',maxAgeSeconds:30};
 function input(market='thai',i=0){return {market,symbol:`F${i}`,instrumentId:`FIXTURE:${market}:${i}`,providerId:'settrade',providerState:'READY',dataMode:'EOD',dataKind:{thai:'SCANNER_CANDIDATE',dr:'DR_DAILY_BAR',us:'EQUITY_EOD',tfex:'FUTURES_CANDIDATE',forex:'SCAN_CANDIDATE'}[market],dataAsOf:stamp,receivedAt:stamp,closed:true,qualityVerified:true,data:{price:100,changePct:1,entry:101,token:'NEVER_SERIALIZE'}};}
 const options=(market='thai',tier='TRIAL')=>({market,tier,now,evidence,calendar,policy});
 test('five markets and all tier caps validate against JSON schema; guest never receives full fields',()=>{
- for(const market of ['thai','dr','us','tfex','forex'])for(const [tier,cap] of Object.entries({GUEST:1,TRIAL:3,STARTER:3,PRO:8})){
+ for(const market of ['thai','dr','us','tfex','forex'])for(const [tier,cap] of Object.entries({GUEST:1,TRIAL:8,STARTER:3,PRO:8})){
   const e=projectEnvelope(Array.from({length:20},(_,i)=>input(market,i)),options(market,tier));
   assert.equal(e.records.length,cap);assert.equal(validateOutput(e).valid,true,JSON.stringify(validateOutput(e)));
   assert.ok(!JSON.stringify(e).includes('NEVER_SERIALIZE'));

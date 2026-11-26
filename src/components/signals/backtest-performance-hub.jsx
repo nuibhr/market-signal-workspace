@@ -299,15 +299,15 @@ export default function BacktestPerformanceHub({
           {!loading && errorCode === 'MEMBERSHIP_REQUIRED' && (
             <div className={styles.stateBox} role="status">
               <strong>🔒 Backtest เต็มรูปแบบสำหรับสมาชิก</strong>
-              <p>เข้าสู่ระบบ LINE (หรือทดลองใช้งานฟรี 14 วัน) เพื่อดูสถิติ Backtest กฎ 2R, Equity Curve และรายการตรวจสอบทุกไม้</p>
+              <p>เข้าสู่ระบบ LINE (หรือทดลองใช้งานฟรี 7 วันเต็มสิทธิ์บนเว็บ) เพื่อดูสถิติ Backtest กฎ 2R, Equity Curve และรายการตรวจสอบทุกไม้ครบทุกตลาด</p>
               <a href={loginHref} className={styles.primaryLink}>เข้าสู่ระบบ LINE / ตรวจสิทธิ์สมาชิก ↗</a>
             </div>
           )}
 
           {!loading && errorCode === 'PRO_REQUIRED' && (
             <div className={styles.stateBox} role="status">
-              <strong>👑 Backtest ตลาดหุ้นสหรัฐฯ สงวนสิทธิ์สำหรับสมาชิก PRO VIP</strong>
-              <p>สมาชิกทดลองใช้ฟรีและแพ็กเกจ BASIC สามารถดู Backtest หุ้นไทย (SET100+mai) และ DR80 หุ้นโลกได้ครบทุกตัว — อัปเกรดเป็น PRO VIP เพื่อปลดล็อกตลาดสหรัฐฯ</p>
+              <strong>👑 Backtest ตลาดหุ้นสหรัฐฯ สงวนสิทธิ์สำหรับสมาชิก PRO VIP หรือช่วงทดลอง 7 วัน</strong>
+              <p>แพ็กเกจ BASIC สามารถดู Backtest หุ้นไทย (SET100+mai) และ DR80 หุ้นโลกได้ครบทุกตัว — อัปเกรดเป็น PRO VIP เพื่อปลดล็อกตลาดสหรัฐฯ</p>
               <a href={`${loginHref}#membership-plans`} className={styles.primaryLink}>ดูแพ็กเกจ PRO VIP ↗</a>
             </div>
           )}

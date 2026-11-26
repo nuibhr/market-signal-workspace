@@ -1,4 +1,4 @@
-import {ALL_MARKETS,BASIC_MARKETS,configuredPlans,MEMBERSHIP_PLANS} from '../billing/plans.mjs';
+import {ALL_MARKETS,TRIAL_FEATURES,configuredPlans,MEMBERSHIP_PLANS} from '../billing/plans.mjs';
 import {demoEnabled} from './demo-policy.mjs';
 import {isAdmin,getBrokerStaffRole} from './roles.mjs';
 
@@ -17,10 +17,11 @@ export function membershipFor(member) {
   const active = tier === 'subscriber' || tier === 'trial';
   const isFullVip = (tier === 'subscriber' && !planPaid) || (planPaid && plan.id === 'pro');
   const isStarter = planPaid && plan.id === 'starter';
-  const enabled=feature=>!active ? false : planPaid ? plan.features.includes(feature) : tier === 'subscriber' ? true : ['manualDailyScan','autoPickFeed','aiQuestions'].includes(feature);
-  const markets=!active ? [] : planPaid ? [...plan.markets] : tier === 'subscriber' ? [...ALL_MARKETS] : [...BASIC_MARKETS];
-  const dailyScanSymbols=enabled('manualDailyScan') ? (isStarter ? 3 : isFullVip ? 8 : 3) : 0;
-  const freeAiQuestionsDaily=enabled('aiQuestions') ? (planPaid ? plan.aiDailyLimit : tier === 'subscriber' ? 50 : 5) : 0;
+  // Generous 7-day web trial: all 5 markets, 8 scan cards, 10 AI/day, voice & community on web — Telegram VIP stays paid/partner only.
+  const enabled=feature=>!active ? false : planPaid ? plan.features.includes(feature) : tier === 'subscriber' ? true : TRIAL_FEATURES.includes(feature);
+  const markets=!active ? [] : planPaid ? [...plan.markets] : [...ALL_MARKETS];
+  const dailyScanSymbols=enabled('manualDailyScan') ? (isStarter ? 3 : (isFullVip || tier === 'trial') ? 8 : 3) : 0;
+  const freeAiQuestionsDaily=enabled('aiQuestions') ? (planPaid ? plan.aiDailyLimit : tier === 'subscriber' ? 50 : 10) : 0;
 
   return {
     tier,

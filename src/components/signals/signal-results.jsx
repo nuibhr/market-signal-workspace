@@ -255,7 +255,7 @@ export default function SignalResults({
           <strong>ผลสัญญาณสำหรับสมาชิก</strong>
           <p>เข้าสู่ระบบ LINE เพื่อดูราคาเข้า ราคาออก แผน Stop Loss / Take Profit และผลย้อนหลังครบ 100 ไม้</p>
           <a href={loginHref} className="feature-primary" style={{ display: 'inline-block', marginTop: '10px' }}>
-            เข้าสู่ระบบ LINE / รับสิทธิทดลอง 14 วัน ↗
+            เข้าสู่ระบบ LINE / รับสิทธิทดลอง 7 วัน ↗
           </a>
         </div>
       )}

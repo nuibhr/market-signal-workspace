@@ -139,9 +139,9 @@ export const DEV_PROFILES = [
   {
     id: 'customer_trial',
     group: 'customer',
-    label: '🎁 ลูกค้าจริง ทดลอง 14 วัน',
-    badge: 'THAI + DR',
-    description: 'บัญชีสมาชิกจริงช่วงทดลอง 14 วัน (Thai + DR สูงสุด 3 หุ้น, AI 5 คำถาม/วัน)',
+    label: '🎁 ลูกค้าจริง ทดลอง 7 วัน (เต็มสิทธิ์เว็บ)',
+    badge: '5 ตลาด · 8 หุ้น · ยกเว้น TG',
+    description: 'บัญชีสมาชิกจริงช่วงทดลอง 7 วันเต็มสิทธิ์บนเว็บ (ครบ 5 ตลาด, 8 หุ้น/รอบ, เสียงเตือน, AI 10 ครั้ง/วัน · ยกเว้น Telegram VIP)',
     redirect: '/account',
   },
   {
@@ -149,7 +149,7 @@ export const DEV_PROFILES = [
     group: 'customer',
     label: '👤 ลูกค้าจริง สมาชิกใหม่',
     badge: 'ทดสอบ STRIPE & TRIAL',
-    description: 'บัญชีใหม่พร้อมกดเริ่มทดลอง 14 วัน, กดจ่าย Stripe Test (159฿/399฿), กรอกโค้ดแนะนำ และส่งฟอร์มเปิดพอร์ต',
+    description: 'บัญชีใหม่พร้อมกดเริ่มทดลอง 7 วันเต็มสิทธิ์บนเว็บ, กดจ่าย Stripe Test (159฿/399฿), กรอกโค้ดแนะนำ และส่งฟอร์มเปิดพอร์ต',
     redirect: '/account',
   },
   {
