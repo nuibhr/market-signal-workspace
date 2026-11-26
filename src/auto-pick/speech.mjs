@@ -87,6 +87,59 @@ export function isEveningHomeworkUnlocked(now = new Date()) {
   };
 }
 
+const SCHEDULED_BRIEF_WINDOWS = {
+  thai: [
+    { slot: 'morning', startMin: 9 * 60 + 30, endMin: 10 * 60 + 15, label: 'รอบเช้า 09:30 น.' },
+    { slot: 'evening', startMin: 17 * 60 + 30, endMin: 19 * 60, label: 'รอบเย็น 17:30 น.' },
+  ],
+  dr: [
+    { slot: 'morning', startMin: 8 * 60, endMin: 9 * 60, label: 'รอบเช้า 08:00 น.' },
+    { slot: 'evening', startMin: 17 * 60 + 30, endMin: 19 * 60, label: 'รอบเย็น 17:30 น.' },
+  ],
+};
+
+export function getScheduledBriefSlot(market = 'thai', now = new Date()) {
+  const windows = SCHEDULED_BRIEF_WINDOWS[market] || SCHEDULED_BRIEF_WINDOWS.thai;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const pick = type => parts.find(p => p.type === type)?.value;
+  const weekday = pick('weekday');
+  if (weekday === 'Sat' || weekday === 'Sun') return null;
+
+  const hour = Number(pick('hour') || 0);
+  const minute = Number(pick('minute') || 0);
+  const totalMinutes = hour * 60 + minute;
+  const dateKey = `${pick('year')}-${pick('month')}-${pick('day')}`;
+
+  for (const w of windows) {
+    if (totalMinutes >= w.startMin && totalMinutes <= w.endMin) {
+      return { market, slot: w.slot, dateKey, label: w.label };
+    }
+  }
+  return null;
+}
+
+export function claimScheduledBriefSlot(market = 'thai', now = new Date(), storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  const info = getScheduledBriefSlot(market, now);
+  if (!info || !storage) return null;
+  const key = `nugaom_scheduled_voice_v1:${info.market}:${info.dateKey}:${info.slot}`;
+  try {
+    if (storage.getItem(key)) return null;
+    storage.setItem(key, now.toISOString());
+    return info;
+  } catch {
+    return null;
+  }
+}
+
 export function buildMorningBriefSpeech(rows = [], regime = 'ตลาดผสม') {
   const valid = (rows || []).filter(r => r && r.plan && Number.isFinite(r.price) && !['unavailable', 'stale'].includes(r.status));
   const picks = [...valid]

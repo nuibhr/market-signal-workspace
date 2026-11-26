@@ -10,6 +10,7 @@ import {
   buildMorningBriefSpeech,
   buildEveningHomeworkSpeech,
   isEveningHomeworkUnlocked,
+  claimScheduledBriefSlot,
   stopAllSignalSpeech,
 } from '../../auto-pick/speech.mjs';
 import {soundPreference,subscribeSoundPreference,SOUND_PREFERENCE_KEY} from '../../monitor/preferences.mjs';
@@ -138,6 +139,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
  const [speechState,setSpeechState]=useState('idle');
  const [lastSpokenText,setLastSpokenText]=useState('');
  const [toastData,setToastData]=useState(null);
+ const [fullBacktest,setFullBacktest]=useState(null);
  const speakerRef=useRef(null);
  const autoAnnouncedRef=useRef(false);
 
@@ -234,6 +236,15 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
   return()=>{stop();controller.abort();};
  },[signalAccess,revision,visible,apiUrl]);
 
+ useEffect(()=>{
+  if(!visible||signalAccess!==true)return undefined;
+  const controller=new AbortController();
+  fetch('/api/backtest?market=thai',{cache:'no-store',signal:controller.signal})
+   .then(async r=>{const b=await readApiJson(r);if(r.ok&&b?.trackRecord&&!controller.signal.aborted)setFullBacktest(b.trackRecord);})
+   .catch(()=>{});
+  return()=>controller.abort();
+ },[signalAccess,visible,revision]);
+
  const isUnlocked=signalAccess===true||ownerPreview;
  const rawRows=data?.rows??[],rows=isUnlocked?rawRows:[],stats=data?.stats,scanSummary=data?.scanSummary;
  const previewLockedRows=useMemo(()=>THAI_CURATED_FALLBACK_ROWS.slice(0,2).map(r=>({...r,price:null,changePercent:null,plan:null,score:null,rsi:null,pe:null,dividendPercent:null,rvol:null,rs:null,status:'available'})),[]);
@@ -284,17 +295,34 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
   ].filter(Boolean);
  },[rows,morningSymbols]);
 
- /* ─── Voice Briefing preparation (On-Demand only, members-only picks) ─── */
+ /* ─── Scheduled-only Voice Briefing (fires ONCE per scheduled time window: 09:30 / 17:30, never on tab click) ─── */
  useEffect(()=>{
-  if(!isUnlocked||!visible||autoAnnouncedRef.current)return;
-  if(!morningPicks.length)return;
-  autoAnnouncedRef.current=true;
-  const timeGate=isEveningHomeworkUnlocked();
-  const autoText=timeGate.unlocked
-   ?buildEveningHomeworkSpeech(rows,regime,{morningPicks})
-   :buildMorningBriefSpeech(rows,regime);
-  setLastSpokenText(autoText);
- },[isUnlocked,visible,morningPicks,rows,regime]);
+  if(!isUnlocked||!visible||!morningPicks.length)return undefined;
+  const checkScheduledBrief=()=>{
+   const timeGate=isEveningHomeworkUnlocked();
+   const preparedText=timeGate.unlocked
+    ?buildEveningHomeworkSpeech(rows,regime,{morningPicks})
+    :buildMorningBriefSpeech(rows,regime);
+   if(!autoAnnouncedRef.current){
+    autoAnnouncedRef.current=true;
+    setLastSpokenText(preparedText);
+   }
+   if(voiceAccess===false)return;
+   let ls;try{ls=window.localStorage;}catch(_e){}
+   const isSoundOn=monitor?monitor.enabled:(voiceEnabled&&soundPreference(ls));
+   if(!isSoundOn||!speakerRef.current)return;
+   const claimed=claimScheduledBriefSlot('thai',new Date(),ls);
+   if(!claimed)return;
+   const text=claimed.slot==='evening'
+    ?buildEveningHomeworkSpeech(rows,regime,{morningPicks})
+    :buildMorningBriefSpeech(rows,regime);
+   setLastSpokenText(text);
+   speakerRef.current.play(text);
+  };
+  checkScheduledBrief();
+  const timer=setInterval(checkScheduledBrief,60000);
+  return()=>clearInterval(timer);
+ },[isUnlocked,visible,morningPicks,rows,regime,voiceAccess,voiceEnabled,monitor]);
 
  const avoidedCount=useMemo(()=>{
   if(!isUnlocked)return null;
@@ -376,9 +404,9 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
   <section className={styles.retailBriefSection} aria-label="โพยเสียงหุ้นไทย 09:30 เช้า 13:30 บ่าย และ 17:30 การบ้านหุ้นเย็นนี้">
    <div className={styles.retailBriefHead}>
     <div>
-     <span className={styles.scoreboardPill}>🔊 THAI VOICE BRIEFING · ตารางโพย 3 รอบประจำวัน (09:30 · 13:30 · 17:30 น.)</span>
-     <h3>09:30 เช้านี้เล่นอะไรดี? · 13:30 บ่ายนี้เล่นอะไรดี? · 17:30 หุ้นการบ้าน · แนวรับแนวต้านเท่าไหร่?</h3>
-     <p>ระบบคัดหุ้นเข้าแผน 2R พร้อมอ่านออกเสียงภาษาไทยแจ้งจุดเข้า แนวรับ แนวต้าน และจุดคัทลอสให้ฟังทันที (กดสลับเมนูเสียงไม่ซ้อนกัน)</p>
+     <span className={styles.scoreboardPill}>🔊 THAI VOICE BRIEFING · ตารางโพยประจำวัน (09:30 · 17:30 น.)</span>
+     <h3>09:30 เช้านี้เล่นอะไรดี? · 17:30 หุ้นการบ้านเย็นนี้ · แนวรับแนวต้านเท่าไหร่?</h3>
+     <p>ระบบคัดหุ้นเข้าแผน 2R · กดสลับแถบได้เงียบไม่รบกวน และแจ้งเตือนเสียงอัตโนมัติครั้งเดียวตามรอบเวลา 09:30 / 17:30 น. (หรือกดปุ่มฟังเองได้ตลอด)</p>
     </div>
     <div className={styles.retailVoiceControls}>
      {isUnlocked&&voiceAccess!==false&&<button
@@ -386,10 +414,8 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
       className={styles.voicePlayPrimary}
       onClick={()=>{
        const txt=retailTab==='evening'
-        ?buildEveningHomeworkSpeech(rows,regime)
-        :retailTab==='afternoon'
-         ?buildAfternoonBriefSpeech(rows,regime)
-         :buildMorningBriefSpeech(rows,regime);
+        ?buildEveningHomeworkSpeech(rows,regime,{morningPicks})
+        :buildMorningBriefSpeech(rows,regime);
        speakText(txt);
       }}
      >
@@ -433,10 +459,9 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
      className={retailTab==='morning'?styles.retailTabActive:styles.retailTab}
      onClick={()=>{
       setRetailTab('morning');
-      if(isUnlocked)speakText(buildMorningBriefSpeech(rows,regime));
      }}
     >
-     🌅 09:30 น. เช้านี้เล่นอะไรดี? <small>โพยเปิดตลาดเช้า 3 หุ้นเด่น + ฟังเสียง</small>
+     🌅 09:30 น. เช้านี้เล่นอะไรดี? <small>โพยเปิดตลาดเช้า 3 หุ้นเด่น · แจ้งเสียงรอบ 09:30 น.</small>
     </button>
     <button
      type="button"
@@ -445,10 +470,9 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
      className={retailTab==='evening'?styles.retailTabActive:styles.retailTab}
      onClick={()=>{
       setRetailTab('evening');
-      if(isUnlocked)speakText(buildEveningHomeworkSpeech(rows,regime,{morningPicks}));
      }}
     >
-     🌙 17:30 น. หุ้นการบ้านเย็นนี้ <small>{eveningTimeStatus.unlocked?'การบ้าน 3 สไตล์ไม่ซ้ำรอบเช้า + ฟังเสียง':'🔒 สแกนอัตโนมัติ 17:30 น. หลังตลาดปิด'}</small>
+     🌙 17:30 น. หุ้นการบ้านเย็นนี้ <small>{eveningTimeStatus.unlocked?'การบ้าน 3 สไตล์ไม่ซ้ำรอบเช้า · แจ้งเสียงรอบ 17:30 น.':'🔒 สแกนอัตโนมัติ 17:30 น. หลังตลาดปิด'}</small>
     </button>
     <button
      type="button"
@@ -460,12 +484,12 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
       const targetRow=doctorResult&&!doctorResult.notInList?doctorResult:(selected||morningPicks[0]||rows[0]);
       if(targetRow){
        setDoctorInput(targetRow.symbol);
-       handleRunDoctor(targetRow.symbol,{speak:true});
+       handleRunDoctor(targetRow.symbol,{speak:false});
       }
       document.getElementById('thai-stock-doctor')?.scrollIntoView({behavior:'smooth'});
      }}
     >
-     🎯 แนวรับแนวต้านเท่าไหร่? <small>เช็คแนวรับ-แนวต้าน-จุดคัทรายตัว + ฟังเสียง</small>
+     🎯 แนวรับแนวต้านเท่าไหร่? <small>เช็คแนวรับ-แนวต้าน-จุดคัทรายตัว (กดปุ่มลำโพงเมื่อต้องการฟัง)</small>
     </button>
    </div>
 
@@ -536,7 +560,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
       ระบบจะสแกนและประมวลผลอัตโนมัติหลังตลาดปิดตามราคาปิดจริง เพื่อคัดหุ้น 3 สไตล์ที่ไม่ซ้ำกับรอบเช้า 09:30 น. (สายต้นน้ำผู้นำ Stage 2 · สายย่อรับแนวรับ · สายวอลุ่มเบรก)
      </p>
      <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-      <button type="button" onClick={()=>{setRetailTab('morning');speakText(buildMorningBriefSpeech(rows,regime));}} style={{ background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)', color: '#fff', border: 'none', padding: '9px 18px', borderRadius: '10px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}>
+      <button type="button" onClick={()=>{setRetailTab('morning');}} style={{ background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)', color: '#fff', border: 'none', padding: '9px 18px', borderRadius: '10px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}>
        🌅 ดูโพยเช้า 09:30 น. ระหว่างรอ
       </button>
       <button type="button" onClick={()=>{setRetailTab('levels');document.getElementById('thai-stock-doctor')?.scrollIntoView({behavior:'smooth'});}} style={{ background: 'rgba(255,255,255,0.08)', color: '#e2e8f0', border: '1px solid rgba(255,255,255,0.18)', padding: '9px 18px', borderRadius: '10px', cursor: 'pointer', fontSize: '13px' }}>
@@ -586,7 +610,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
 
   {/* ─── 1. Backtest & Track Record Scoreboard ─── */}
   {(() => {
-   const tr = stats?.trackRecord;
+   const tr = fullBacktest || stats?.trackRecord;
    const hasBacktest = Boolean(tr && tr.closed > 0);
    const isValidatedForward = Boolean(tr?.validated);
    return (
@@ -627,12 +651,12 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
     <div className={styles.scoreMetricCard} data-accent="cyan">
      <span className={styles.scoreMetricLabel}>💰 กำไรเฉลี่ยเมื่อชนะ</span>
      <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgWinPct)?`+${tr.avgWinPct.toFixed(2)}%`:'—'}</strong>
-     <small className={styles.scoreMetricSub}>บวก 1R ยก Stop บังทุน · ขายทำกำไรที่ 2R (หลังต้นทุน)</small>
+     <small className={styles.scoreMetricSub}>หลังถึง TP1 (1.8R) รัน Trailing 10D Low ถึง 4.8R (หลังต้นทุน)</small>
     </div>
     <div className={styles.scoreMetricCard} data-accent="red">
      <span className={styles.scoreMetricLabel}>🛡️ ขาดทุนเฉลี่ยเมื่อคัท (SL)</span>
      <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgLossPct)?`-${Math.abs(tr.avgLossPct).toFixed(2)}%`:'—'}</strong>
-     <small className={styles.scoreMetricSub}>คัทตามโครงสร้าง ATR + แนวรับ (≤ 6.8%)</small>
+     <small className={styles.scoreMetricSub}>คุมจุดคัทแคบ ≤ {n(tr?.stopCapPct ?? 3.8, 1)}% ตาม ATR + โครงสร้าง</small>
     </div>
     <div className={styles.scoreMetricCard} data-accent="gold">
      <span className={styles.scoreMetricLabel}>⚖️ Profit Factor &amp; Net R</span>

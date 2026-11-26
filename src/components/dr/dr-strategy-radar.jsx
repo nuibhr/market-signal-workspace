@@ -51,6 +51,7 @@ import {
   buildDrEveningHomeworkSpeech,
   buildDrSupportResistanceSpeech,
   isEveningHomeworkUnlocked,
+  claimScheduledBriefSlot,
   stopAllSignalSpeech,
 } from '../../auto-pick/speech.mjs';
 import { soundPreference, subscribeSoundPreference, saveSoundPreference, SOUND_PREFERENCE_KEY } from '../../monitor/preferences.mjs';
@@ -503,6 +504,43 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
     [drEveningCandidates, drPlaybookSource]
   );
   const drEveningTimeStatus = useMemo(() => isEveningHomeworkUnlocked(), [scoredDRs]);
+  const [fullBacktest, setFullBacktest] = useState(null);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    const btMarket = currentMarket === 'thai' ? 'thai' : 'dr';
+    const controller = new AbortController();
+    fetch(`/api/backtest?market=${btMarket}`, { cache: 'no-store', signal: controller.signal })
+      .then(async (r) => {
+        const body = await r.json().catch(() => ({}));
+        if (r.ok && body?.trackRecord && !controller.signal.aborted) {
+          setFullBacktest(body.trackRecord);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [currentMarket, visible]);
+
+  // Scheduled-only DR voice briefing: fires ONCE per scheduled time window (08:00 / 17:30), never on tab clicks
+  useEffect(() => {
+    if (currentMarket !== 'dr' || !visible || !drMorningPicks.length) return undefined;
+    const checkScheduledDrBrief = () => {
+      if (voiceAccess === false) return;
+      let ls; try { ls = window.localStorage; } catch { }
+      const isSoundOn = monitor ? monitor.enabled : (voiceEnabled && soundPreference(ls));
+      if (!isSoundOn || !speakerRef.current) return;
+      const claimed = claimScheduledBriefSlot('dr', new Date(), ls);
+      if (!claimed) return;
+      const text = claimed.slot === 'evening'
+        ? buildDrEveningHomeworkSpeech(drEveningPicks, { drMorningPicks })
+        : buildDrMorningBriefSpeech(drMorningPicks);
+      setLastDrSpokenText(text);
+      speakerRef.current.play(text);
+    };
+    checkScheduledDrBrief();
+    const timer = setInterval(checkScheduledDrBrief, 60000);
+    return () => clearInterval(timer);
+  }, [currentMarket, visible, drMorningPicks, drEveningPicks, voiceAccess, voiceEnabled, monitor]);
 
   const activeDrDoctor = useMemo(() => {
     const sym = (drDoctorActiveSymbol || 'NVDA80').toUpperCase().trim().replace(/\.BK$/i, '');
@@ -1003,7 +1041,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
               <div className={styles.scoreboardTitleGroup}>
                 <span className={styles.scoreboardPill}>🔊 DR80 VOICE BRIEFING · ตารางโพยรอบกลางวัน 08:00 &amp; ค่ำ 19:00 น.</span>
                 <h3>08:00 เช้านี้เล่น DR ตัวไหนดี? · 17:30–19:00 เฝ้า DR รอบค่ำ · แนวรับแนวต้านเท่าไหร่?</h3>
-                <p>คัด DR80 หุ้นโลกที่มีแต้มต่อ Fair Value พร้อมอ่านออกเสียงภาษาไทยแจ้งจุดเข้า แนวรับ แนวต้าน และจุดคัทลอสให้ฟังทันที (กดสลับเมนูเสียงไม่ซ้อนกัน)</p>
+                <p>คัด DR80 หุ้นโลกที่มีแต้มต่อ Fair Value · กดเปลี่ยนแถบได้เงียบไม่รบกวน และแจ้งเตือนเสียงอัตโนมัติครั้งเดียวตามเวลา 08:00 / 17:30 น. (หรือกดปุ่มฟังเองได้ตลอด)</p>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                 {voiceAccess === false ? (
@@ -1050,7 +1088,6 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                 aria-selected={drRoundTab === 'morning'}
                 onClick={() => {
                   setDrRoundTab('morning');
-                  speakDrText(buildDrMorningBriefSpeech(drMorningPicks));
                 }}
                 style={{
                   padding: '12px 14px',
@@ -1064,7 +1101,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                 }}
               >
                 <strong style={{ display: 'block', fontSize: '13px' }}>🌅 08:00 น. รอบกลางวัน DR (08:00–16:30)</strong>
-                <small style={{ color: '#94a3b8', fontSize: '11px' }}>โพยเปิดตลาดเช้า DR เอเชีย+ยุโรป/สหรัฐฯ · Pre-open 07:50 น.</small>
+                <small style={{ color: '#94a3b8', fontSize: '11px' }}>โพยเปิดตลาดเช้า DR เอเชีย+ยุโรป/สหรัฐฯ · แจ้งเสียงรอบ 08:00 น.</small>
               </button>
               <button
                 type="button"
@@ -1072,7 +1109,6 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                 aria-selected={drRoundTab === 'evening'}
                 onClick={() => {
                   setDrRoundTab('evening');
-                  speakDrText(buildDrEveningHomeworkSpeech(drEveningPicks, { drMorningPicks }));
                 }}
                 style={{
                   padding: '12px 14px',
@@ -1086,7 +1122,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                 }}
               >
                 <strong style={{ display: 'block', fontSize: '13px' }}>🌙 17:30 น. การบ้าน DR เย็นนี้ {drEveningTimeStatus.unlocked ? '🔓' : '🔒'}</strong>
-                <small style={{ color: '#94a3b8', fontSize: '11px' }}>{drEveningTimeStatus.unlocked ? 'การบ้าน 3 สไตล์เฝ้าคืนนี้/พรุ่งนี้เช้า + ฟังเสียง' : `ปลดล็อกหลังตลาดปิด ${drEveningTimeStatus.unlockTime}`}</small>
+                <small style={{ color: '#94a3b8', fontSize: '11px' }}>{drEveningTimeStatus.unlocked ? 'การบ้าน 3 สไตล์เฝ้าคืนนี้/พรุ่งนี้เช้า · แจ้งเสียงรอบ 17:30 น.' : `ปลดล็อกหลังตลาดปิด ${drEveningTimeStatus.unlockTime}`}</small>
               </button>
               <button
                 type="button"
@@ -1094,16 +1130,6 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                 aria-selected={drRoundTab === 'levels'}
                 onClick={() => {
                   setDrRoundTab('levels');
-                  if (activeDrDoctor) {
-                    speakDrText(buildDrSupportResistanceSpeech({
-                      symbol: activeDrDoctor.symbol,
-                      thbPrice: activeDrDoctor.drPrice,
-                      fairThb: activeDrDoctor.fairPrice,
-                      support: Number(String(activeDrDoctor.buyZone).split(' ')[0]) || activeDrDoctor.drPrice,
-                      target1: Number(activeDrDoctor.tp1),
-                      stop: Number(activeDrDoctor.sl),
-                    }));
-                  }
                   document.getElementById('dr-stock-doctor')?.scrollIntoView({ behavior: 'smooth' });
                 }}
                 style={{
@@ -1118,7 +1144,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                 }}
               >
                 <strong style={{ display: 'block', fontSize: '13px' }}>🎯 แนวรับแนวต้านเท่าไหร่?</strong>
-                <small style={{ color: '#94a3b8', fontSize: '11px' }}>เช็คแนวรับ-แนวต้าน &amp; Fair Value รายตัว + เสียง</small>
+                <small style={{ color: '#94a3b8', fontSize: '11px' }}>เช็คแนวรับ-แนวต้าน &amp; Fair Value รายตัว (กดปุ่มลำโพงเมื่อต้องการฟัง)</small>
               </button>
             </div>
 
@@ -1127,18 +1153,17 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                 <div style={{ fontSize: '34px', marginBottom: '8px' }}>⏳</div>
                 <strong style={{ fontSize: '16px', color: '#f8fafc', display: 'block' }}>ตลาดกำลังเปิดทำการ · การบ้าน DR รอบเย็นจะเริ่มประมวลผลเวลา 17:30 น.</strong>
                 <p style={{ color: '#94a3b8', fontSize: '13px', margin: '8px auto 16px', maxWidth: '620px', lineHeight: 1.6 }}>
-                  ระบบจะสแกนและประมวลผลอัตโนมัติหลังตลาดปิดตามราคาปิดจริง เพื่อคัด DR 3 สไตล์ที่ไม่ซ้ำกับรอบเช้า 09:30 น. (สายเทคขาขึ้น · สายย่อรับใกล้ Fair Value · สายดักฟื้นตัวตามหุ้นแม่)
+                  ระบบจะสแกนและประมวลผลอัตโนมัติหลังตลาดปิดตามราคาปิดจริง เพื่อคัด DR 3 สไตล์ที่ไม่ซ้ำกับรอบเช้า 08:00 น. (สายเทคขาขึ้น · สายย่อรับใกล้ Fair Value · สายดักฟื้นตัวตามหุ้นแม่)
                 </p>
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     onClick={() => {
                       setDrRoundTab('morning');
-                      speakDrText(buildDrMorningBriefSpeech(drMorningPicks));
                     }}
                     style={{ background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)', color: '#fff', border: 'none', padding: '9px 18px', borderRadius: '10px', cursor: 'pointer', fontWeight: 600, fontSize: '13px' }}
                   >
-                    🌅 ดูโพยเช้า 09:30 น. ระหว่างรอ
+                    🌅 ดูโพยเช้า 08:00 น. ระหว่างรอ
                   </button>
                   <button
                     type="button"
@@ -1200,7 +1225,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
 
         {/* ── DR Backtest & Track Record Scoreboard ── */}
         {currentMarket === 'dr' && (() => {
-          const tr = liveData?.trackRecord;
+          const tr = fullBacktest || liveData?.trackRecord;
           const hasBacktest = Boolean(tr && tr.closed > 0);
           const isValidatedForward = Boolean(tr?.validated);
           return (
@@ -1232,10 +1257,16 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                   onClick={() => {
                     setResultsMarket('dr');
                     setActiveTab('workflow');
+                    setTimeout(() => {
+                      document.getElementById('section-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 60);
                   }}
                 >
                   📊 เปิด Backtest &amp; ตรวจรายไม้ ↗
                 </button>
+                <a href="/backtest?market=dr" className={styles.quickPillBtn} style={{ textDecoration: 'none' }}>
+                  เปิดหน้า Backtest DR เต็มจอ ↗
+                </a>
               </div>
             </div>
 
@@ -1248,12 +1279,12 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
               <div className={styles.scoreMetricCard} data-accent="cyan">
                 <span className={styles.scoreMetricLabel}>💰 กำไรเฉลี่ยเมื่อชนะ</span>
                 <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgWinPct) ? `+${tr.avgWinPct.toFixed(2)}%` : '—'}</strong>
-                <small className={styles.scoreMetricSub}>บวก 1R ยก Stop บังทุน · ขายทำกำไรที่ 2R (หลังต้นทุน)</small>
+                <small className={styles.scoreMetricSub}>หลังถึง TP1 (1.8R) รัน Trailing 10D Low ถึง 4.8R (หลังต้นทุน)</small>
               </div>
               <div className={styles.scoreMetricCard} data-accent="red">
                 <span className={styles.scoreMetricLabel}>🛡️ ขาดทุนเฉลี่ยเมื่อคัท (SL)</span>
                 <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgLossPct) ? `-${Math.abs(tr.avgLossPct).toFixed(2)}%` : '—'}</strong>
-                <small className={styles.scoreMetricSub}>คัทตามจุดจำกัดความเสี่ยงอัตโนมัติของระบบ</small>
+                <small className={styles.scoreMetricSub}>คุมจุดคัทแคบ ≤ {(tr?.stopCapPct ?? 3.8).toFixed(1)}% ตาม ATR + โครงสร้าง</small>
               </div>
               <div className={styles.scoreMetricCard} data-accent="gold">
                 <span className={styles.scoreMetricLabel}>📈 Profit Factor &amp; Net R</span>
@@ -1677,7 +1708,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
         {!compact && <button type="button" onClick={onOpenStyleScanner} className={styles.tabBtn}>สแกนตามสไตล์ (Swing / EOD) ↗</button>}
         <button type="button" onClick={() => setActiveTab('decision')} className={`${styles.tabBtn} ${activeTab === 'decision' ? styles.tabBtnActive : ''}`}>🎯 แผนเทรด &amp; คุมความเสี่ยง</button>
         <button type="button" onClick={() => showAllScans('all')} className={`${styles.tabBtn} ${activeTab === 'all-scans' ? styles.tabBtnActive : ''}`}>📊 ผลสแกนทั้งหมด ({scoredThaiStocks.length + scoredDRs.length})</button>
-        <button type="button" onClick={() => setActiveTab('workflow')} className={`${styles.tabBtn} ${activeTab === 'workflow' ? styles.tabBtnActive : ''}`}>📊 Backtest &amp; ผลงาน 2R</button>
+        <button type="button" onClick={() => { setResultsMarket(currentMarket === 'thai' ? 'thai' : 'dr'); setActiveTab('workflow'); setTimeout(() => { document.getElementById('section-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); }} className={`${styles.tabBtn} ${activeTab === 'workflow' ? styles.tabBtnActive : ''}`}>📊 Backtest &amp; ผลงาน 2R</button>
         {currentMarket !== 'thai' && <button
           type="button"
           onClick={() => {
@@ -1744,7 +1775,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
       </div>
 
       {activeTab === 'decision' && <DecisionDesk initialMarket={currentMarket} fixedMarket favorites={favorites} favoritesByMarket={favoritesByMarket} onToggleFavorite={onToggleFavorite} onSelect={handleGoToChart} onResults={openResults} signalAccess={signalAccess} />}
-      <div hidden={activeTab !== 'workflow'}><SignalWorkflow market={resultsMarket} trackRecord={liveData?.trackRecord ?? null} onSelect={(symbol, market) => handleGoToChart({ symbol, market: market ?? resultsMarket })} viewRequest={resultsView} onSnapshot={receiveResults} /></div>
+      <div hidden={activeTab !== 'workflow'}><SignalWorkflow market={resultsMarket} trackRecord={fullBacktest ?? null} onSelect={(symbol, market) => handleGoToChart({ symbol, market: market ?? resultsMarket })} viewRequest={resultsView} onSnapshot={receiveResults} /></div>
       {activeTab === 'all-scans' && <section className={styles.workflowPanel} aria-label="สแกนรวม">
         <h3>ผลสแกนกลยุทธ์รวม · ทุกตัวในชุด Radar</h3>
         <p>หน้าเด่นแสดง 5 ตัว ส่วนที่เกินยังอยู่ที่นี่ · รายการเฝ้าดูไม่ใช่การยืนยัน Entry · จำนวนหุ้นที่สแกนไม่เปลี่ยนตามจำนวนที่แสดง</p>

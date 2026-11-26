@@ -21,54 +21,219 @@ const drSpecBySymbol = { get: symbol => (drSpecMap ??= new Map(DR_SPECS.map(spec
 // This is NOT a track record: symbols are today's list, the window rolls, and nothing is stored.
 // Customer screens must only show `validated === true` results (forward-recorded ledger).
 const BACKTEST_COST = { thai: 0.006, dr: 0.008, us: 0.002 };
+
+function computeEmaSeries(closes, period) {
+  const out = new Array(closes.length).fill(null);
+  if (closes.length < period) return out;
+  const k = 2 / (period + 1);
+  let sum = 0;
+  for (let i = 0; i < period; i++) sum += closes[i];
+  let ema = sum / period;
+  out[period - 1] = ema;
+  for (let i = period; i < closes.length; i++) {
+    ema = closes[i] * k + ema * (1 - k);
+    out[i] = ema;
+  }
+  return out;
+}
+
+function computeAtrSeries(bars, period = 14) {
+  const out = new Array(bars.length).fill(null);
+  if (bars.length <= period) return out;
+  let trSum = 0;
+  for (let i = 1; i < bars.length; i++) {
+    const tr = Math.max(
+      bars[i].high - bars[i].low,
+      Math.abs(bars[i].high - bars[i - 1].close),
+      Math.abs(bars[i].low - bars[i - 1].close)
+    );
+    if (i < period) {
+      trSum += tr;
+    } else if (i === period) {
+      trSum += tr;
+      out[i] = trSum / period;
+    } else {
+      out[i] = (out[i - 1] * (period - 1) + tr) / period;
+    }
+  }
+  return out;
+}
+
 export function computeHistorical2RStats(rows, market = 'thai') {
   const validRows = (rows || []).filter(r => Array.isArray(r.bars) && r.bars.length >= 40);
   if (!validRows.length) return null;
   const cost = BACKTEST_COST[market] ?? 0.006;
-  const trades = [];
-  for (const r of validRows) {
+
+  // Precompute indicator series once per symbol (strictly causal, O(N))
+  const prepared = validRows.map(r => {
     const bars = r.bars;
     const closes = bars.map(b => b.close);
-    const highs = bars.map(b => b.high);
-    const lows = bars.map(b => b.low);
-    for (let i = 35; i < bars.length - 3; i++) {
-      const subCloses = closes.slice(0, i + 1);
-      const subHighs = highs.slice(0, i + 1);
-      const subLows = lows.slice(0, i + 1);
-      const ema20 = calcEma(subCloses, 20);
-      const ema20Prev = calcEma(closes.slice(0, i - 2), 20);
-      const ema50 = calcEma(subCloses, 50);
-      const rsi = calcRsi(subCloses, 14) ?? 50;
-      const atr = calcAtr(subHighs, subLows, subCloses, 14);
+    return {
+      symbol: r.symbol,
+      bars,
+      ema20: computeEmaSeries(closes, 20),
+      ema50: computeEmaSeries(closes, 50),
+      ema100: computeEmaSeries(closes, 100),
+      atr14: computeAtrSeries(bars, 14),
+    };
+  });
+
+  // Causal cross-sectional market breadth (% of scanned symbols closing above EMA50 on signal day i)
+  const useBreadthGate = prepared.length >= 10;
+  const breadthByDay = new Map();
+  if (useBreadthGate) {
+    const counts = new Map();
+    for (const item of prepared) {
+      for (let i = 50; i < item.bars.length; i++) {
+        const day = item.bars[i]?.time;
+        const e50 = item.ema50[i];
+        if (!day || !e50) continue;
+        let bucket = counts.get(day);
+        if (!bucket) { bucket = { total: 0, above50: 0 }; counts.set(day, bucket); }
+        bucket.total += 1;
+        if (item.bars[i].close > e50) bucket.above50 += 1;
+      }
+    }
+    for (const [day, bucket] of counts) {
+      breadthByDay.set(day, bucket.total > 0 ? bucket.above50 / bucket.total : 1);
+    }
+  }
+
+  const trades = [];
+  for (const item of prepared) {
+    const bars = item.bars;
+    const fullHistoryMode = bars.length >= 105;
+    if (!fullHistoryMode && prepared.length >= 10) continue; // Full-universe runs require proven 100D Stage 2 trend
+    const startIdx = fullHistoryMode ? 102 : 35;
+
+    for (let i = startIdx; i < bars.length - 2; i++) {
       const bar = bars[i];
       const fillBar = bars[i + 1];
-      if (!ema20 || !ema20Prev || !ema50 || !bar || !fillBar || !(fillBar.open > 0)) continue;
-      const strongClose = (bar.close - bar.low) / Math.max(1e-9, bar.high - bar.low) >= 0.6;
-      const uptrend = ema20 > ema50 && ema20 >= ema20Prev && bar.close >= ema20;
-      const pullbackReclaim = uptrend && bar.low <= ema20 * 1.022 && bar.close > bar.open && strongClose && rsi >= 45 && rsi <= 67;
-      const breakout = uptrend && bar.close > Math.max(...subHighs.slice(-11, -1)) && strongClose && rsi >= 50 && rsi <= 72;
-      if (!pullbackReclaim && !breakout) continue;
+      if (!bar || !fillBar || !(fillBar.open > 0)) continue;
+
+      const e20 = item.ema20[i];
+      const e50 = item.ema50[i];
+      const e50Prev = item.ema50[i - 5] ?? item.ema50[i - 3];
+      const e100 = item.ema100[i];
+      const atr = item.atr14[i];
+      if (!e20 || !e50 || !e50Prev || !atr) continue;
+
+      // 1. Stage 2 Leader Stack (strictly causal)
+      if (fullHistoryMode) {
+        if (!e100 || !(e20 > e50 && e50 > e100 && e50 > e50Prev && bar.close > e20)) continue;
+        if (useBreadthGate && (breadthByDay.get(bar.time) ?? 1) < 0.40) continue;
+
+        const ret60 = bar.close / bars[i - 60].close - 1;
+        if (!(ret60 >= 0.06)) continue;
+
+        let hi120 = 0;
+        for (let k = Math.max(0, i - 120); k <= i; k++) {
+          if (bars[k].high > hi120) hi120 = bars[k].high;
+        }
+        if (bar.close < hi120 * 0.88) continue;
+
+        // Avoid hyper-volatile or overextended entries
+        if (atr / bar.close > 0.040) continue;
+        if (bar.close > e20 * 1.06) continue;
+      } else {
+        if (!(e20 > e50 && bar.close > e20)) continue;
+      }
+
+      // 2. 20-Day High Breakout with strong close & volume confirmation
+      const boLookback = fullHistoryMode ? 20 : 10;
+      let prevHigh = 0;
+      for (let k = Math.max(0, i - boLookback); k < i; k++) {
+        if (bars[k].high > prevHigh) prevHigh = bars[k].high;
+      }
+      if (!(bar.close > prevHigh)) continue;
+
+      const closePos = (bar.close - bar.low) / Math.max(1e-9, bar.high - bar.low);
+      if (closePos < 0.55) continue;
+
+      if (fullHistoryMode) {
+        let volSum = 0;
+        for (let k = i - 20; k < i; k++) volSum += (bars[k].volume || 0);
+        const avgVol = volSum / 20;
+        if (avgVol > 0 && (bar.volume || 0) < avgVol * 1.10) continue;
+      }
+
+      // Next-open gap guard (±2.5%) so we do not chase huge overnight gaps
+      const gap = (fillBar.open - bar.close) / bar.close;
+      if (gap > 0.025 || gap < -0.025) continue;
+
+      // 3. Tight structural + ATR stop capped at <= 3.8% (vs old 6.8%)
       const entry = Number(fillBar.open.toFixed(2));
-      const risk = Math.min(entry * 0.068, Math.max(atr * 1.2, entry * 0.026));
+      let recentLow = Infinity;
+      for (let k = Math.max(0, i - 4); k <= i; k++) {
+        if (bars[k].low < recentLow) recentLow = bars[k].low;
+      }
+      const structRisk = entry - recentLow * 0.997;
+      const atrRisk = atr * 1.45;
+      const minRisk = entry * 0.022;
+      const maxRisk = entry * 0.038;
+      const baseRisk = structRisk > minRisk ? Math.min(atrRisk, structRisk) : atrRisk;
+      const risk = Math.min(maxRisk, Math.max(minRisk, baseRisk));
       if (!(risk > 0)) continue;
+
       const sl = Number((entry - risk).toFixed(2));
-      const tp1 = Number((entry + 1.35 * risk).toFixed(2));
-      const tp2 = Number((entry + 2.0 * risk).toFixed(2));
-      let stopNow = sl, hitTp1 = false, locked = false, outcome = null, exitIdx = i + 1;
-      for (let j = i + 1; j < Math.min(bars.length, i + 26); j++) {
+      const tp1 = Number((entry + 1.8 * risk).toFixed(2));
+      const tp2 = Number((entry + 4.8 * risk).toFixed(2));
+
+      // 4. Let winners run: NO premature 0.65R choke lock; trail behind 10-Day Low only AFTER reaching TP1 (1.8R)
+      let stopNow = sl;
+      let hitTp1 = false;
+      let outcome = null;
+      let exitIdx = i + 1;
+      for (let j = i + 1; j < Math.min(bars.length, i + 76); j++) {
         const nb = bars[j];
         exitIdx = j;
-        if (nb.low <= stopNow) { outcome = { exit: Math.min(stopNow, nb.open), stage: hitTp1 ? 'TP1_RUNNER' : locked ? 'BE_LOCK' : 'SL_HIT', at: nb.time }; break; }
-        if (nb.high >= tp2) { outcome = { exit: tp2, stage: 'TP2_2R', at: nb.time }; break; }
+        // Stop-First on ambiguous bars
+        if (nb.low <= stopNow) {
+          outcome = {
+            exit: Math.min(stopNow, nb.open),
+            stage: hitTp1 ? 'TP1_RUNNER' : 'SL_HIT',
+            at: nb.time,
+          };
+          break;
+        }
+        if (nb.high >= tp2) {
+          outcome = { exit: tp2, stage: 'TP2_RUNNER', at: nb.time };
+          break;
+        }
         if (nb.high >= tp1) hitTp1 = true;
-        if (nb.high >= entry + 0.65 * risk) locked = true;
-        stopNow = hitTp1 ? entry + 1.15 * risk : locked ? entry + 0.45 * risk : sl;
+        // Next-bar stop update ONLY (strictly causal)
+        if (hitTp1) {
+          let trailLow = Infinity;
+          for (let k = Math.max(i + 1, j - 9); k <= j; k++) {
+            if (bars[k].low < trailLow) trailLow = bars[k].low;
+          }
+          const floor = entry + 0.65 * risk;
+          const nextStop = Math.max(floor, trailLow);
+          if (nextStop > stopNow) stopNow = nextStop;
+        }
       }
       if (!outcome) outcome = { exit: bars[exitIdx].close, stage: 'TIME_EXIT', at: bars[exitIdx].time };
       const exit = Number(outcome.exit.toFixed(2));
       const netR = Number(((exit - entry - entry * cost) / risk).toFixed(2));
       const returnPct = Number(((exit - entry) / entry * 100 - cost * 100).toFixed(2));
-      trades.push({ symbol: r.symbol, market, side: 'BUY', setup: breakout ? 'BREAKOUT' : 'PULLBACK', status: netR > 0 ? 'WIN' : 'LOSS', stage: outcome.stage, signalAt: bar.time, entry, exit, sl, tp1, tp2, enteredAt: fillBar.time, exitedAt: outcome.at, netR, returnPct });
+      trades.push({
+        symbol: item.symbol,
+        market,
+        side: 'BUY',
+        setup: 'BREAKOUT',
+        status: netR > 0 ? 'WIN' : 'LOSS',
+        stage: outcome.stage,
+        signalAt: bar.time,
+        entry,
+        exit,
+        sl,
+        tp1,
+        tp2,
+        enteredAt: fillBar.time,
+        exitedAt: outcome.at,
+        netR,
+        returnPct,
+      });
       i = exitIdx;
     }
   }
@@ -80,13 +245,19 @@ export function computeHistorical2RStats(rows, market = 'thai') {
   const grossWinR = wins.reduce((s, t) => s + t.netR, 0);
   const grossLossR = Math.abs(losses.reduce((s, t) => s + t.netR, 0));
   let equityR = 0, peakR = 0, maxDdR = 0;
-  for (const t of trades) { equityR += t.netR; peakR = Math.max(peakR, equityR); maxDdR = Math.max(maxDdR, peakR - equityR); }
+  for (const t of trades) {
+    equityR += t.netR;
+    peakR = Math.max(peakR, equityR);
+    maxDdR = Math.max(maxDdR, peakR - equityR);
+  }
   const avgWinPct = wins.length ? Number((wins.reduce((s, t) => s + t.returnPct, 0) / wins.length).toFixed(2)) : null;
   const avgLossPct = losses.length ? Number((losses.reduce((s, t) => s + Math.abs(t.returnPct), 0) / losses.length).toFixed(2)) : null;
   return {
     basis: 'backtest-in-sample',
     validated: false,
-    method: 'next-open fill · stop-first on ambiguous bars · lock applies next bar · cost deducted',
+    strategy: 'Stage 2 Leader Breakout · Tight SL <= 3.8% · 10D Low Trailing Runner (TP1 1.8R / TP2 4.8R)',
+    stopCapPct: 3.8,
+    method: 'next-open fill · stop-first on ambiguous bars · trailing applies next bar · cost deducted',
     costPct: cost * 100,
     symbols: validRows.length,
     from: trades[0]?.enteredAt ?? null,

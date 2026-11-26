@@ -7,14 +7,15 @@ import SignalResults from './signal-results.jsx';
 import styles from './backtest-performance-hub.module.css';
 
 const BACKTEST_MARKETS = [
-  { id: 'thai', label: '🇹🇭 หุ้นไทย (SET100 + mai)', endpoint: '/api/thai-screener', currency: '฿', costLabel: '0.60% ไป-กลับ' },
-  { id: 'dr', label: '🌐 DR80 หุ้นโลก', endpoint: '/api/dr-strategy/feed?market=dr', currency: '฿', costLabel: '0.80% ไป-กลับ' },
-  { id: 'us', label: '🇺🇸 หุ้นสหรัฐฯ (S&P 500)', endpoint: '/api/us/desk?view=focus', currency: '$', costLabel: '0.20% ไป-กลับ' },
+  { id: 'thai', label: '🇹🇭 หุ้นไทย (SET100 + mai)', endpoint: '/api/backtest?market=thai', currency: '฿', costLabel: '0.60% ไป-กลับ' },
+  { id: 'dr', label: '🌐 DR80 หุ้นโลก', endpoint: '/api/backtest?market=dr', currency: '฿', costLabel: '0.80% ไป-กลับ' },
+  { id: 'us', label: '🇺🇸 หุ้นสหรัฐฯ (S&P 500)', endpoint: '/api/backtest?market=us', currency: '$', costLabel: '0.20% ไป-กลับ' },
 ];
 
 const STAGE_LABELS = {
+  TP2_RUNNER: 'ชนเป้า TP2 (+4.8R)',
   TP2_2R: 'ชนเป้า TP2 (+2R)',
-  TP1_RUNNER: 'ชน TP1 + Trailing',
+  TP1_RUNNER: 'Trailing 10D Low (หลัง TP1)',
   BE_LOCK: 'ล็อกกำไรบังทุน',
   SL_HIT: 'ตัดขาดทุน (SL)',
   TIME_EXIT: 'ออกตามกรอบเวลา',
@@ -138,17 +139,18 @@ export default function BacktestPerformanceHub({
   useEffect(() => {
     if (initialTrackRecord && market === defaultMarket && revision === 0) return undefined;
     const marketMeta = BACKTEST_MARKETS.find(m => m.id === market) ?? BACKTEST_MARKETS[0];
+    const url = revision > 0 ? `${marketMeta.endpoint}&refresh=1` : marketMeta.endpoint;
     const controller = new AbortController();
     setLoading(true);
     setErrorCode('');
 
-    fetch(marketMeta.endpoint, { cache: 'no-store', signal: controller.signal })
+    fetch(url, { cache: 'no-store', signal: controller.signal })
       .then(async (res) => {
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(body?.code || body?.error || (res.status === 403 ? 'MEMBERSHIP_REQUIRED' : 'SOURCE_UNAVAILABLE'));
         }
-        const extracted = market === 'thai' ? body?.stats?.trackRecord : body?.trackRecord;
+        const extracted = body?.trackRecord ?? (market === 'thai' ? body?.stats?.trackRecord : null);
         if (!controller.signal.aborted) {
           setTrackRecord(extracted ?? null);
           setErrorCode('');
@@ -279,10 +281,10 @@ export default function BacktestPerformanceHub({
               คำนวณสดจากแท่งเทียนปิดรายวัน (1D) จริงของชุดหุ้นในตลาด {marketMeta.label} โดยไม่มีการแอบดูแท่งอนาคต (No Lookahead Bias)
               และไม่นำสถิติ Backtest ไปปะปนกับผลเดินหน้าจริงใน Forward Ledger
               <div className={styles.ruleChips}>
-                <span className={styles.ruleChip}>✓ ตัดสินใจหลังแท่งปิดวัน i → เข้าที่ราคาเปิดวันถัดไป (Next-Open)</span>
-                <span className={styles.ruleChip}>✓ แท่งเดียวแตะทั้ง SL และ TP นับ SL ก่อน (Stop-First)</span>
-                <span className={styles.ruleChip}>✓ หักต้นทุนซื้อขาย {marketMeta.costLabel} ทุกไม้</span>
-                <span className={styles.ruleChip}>✓ ล็อกกำไร/บังทุนมีผลตั้งแต่แท่งถัดไปเท่านั้น</span>
+                <span className={styles.ruleChip}>✓ ผู้นำขาขึ้น Stage 2 (EMA20 &gt; 50 &gt; 100) + Market Breadth ≥ 40%</span>
+                <span className={styles.ruleChip}>✓ ตัดสินใจหลังแท่งปิดวัน i → เข้าที่ราคาเปิดวันถัดไป (Next-Open · กันกระโดด ±2.5%)</span>
+                <span className={styles.ruleChip}>✓ คุมจุดคัทแคบ ≤ 3.8% · แท่งกำกวมนับ SL ก่อน (Stop-First)</span>
+                <span className={styles.ruleChip}>✓ ปล่อยกำไรวิ่งตาม Trailing 10D Low หลังถึง TP1 (1.8R) ถึง TP2 (4.8R) · หักต้นทุน {marketMeta.costLabel}</span>
               </div>
             </div>
           </div>
@@ -302,7 +304,15 @@ export default function BacktestPerformanceHub({
             </div>
           )}
 
-          {!loading && errorCode && errorCode !== 'MEMBERSHIP_REQUIRED' && (
+          {!loading && errorCode === 'PRO_REQUIRED' && (
+            <div className={styles.stateBox} role="status">
+              <strong>👑 Backtest ตลาดหุ้นสหรัฐฯ สงวนสิทธิ์สำหรับสมาชิก PRO VIP</strong>
+              <p>สมาชิกทดลองใช้ฟรีและแพ็กเกจ BASIC สามารถดู Backtest หุ้นไทย (SET100+mai) และ DR80 หุ้นโลกได้ครบทุกตัว — อัปเกรดเป็น PRO VIP เพื่อปลดล็อกตลาดสหรัฐฯ</p>
+              <a href={`${loginHref}#membership-plans`} className={styles.primaryLink}>ดูแพ็กเกจ PRO VIP ↗</a>
+            </div>
+          )}
+
+          {!loading && errorCode && !['MEMBERSHIP_REQUIRED', 'PRO_REQUIRED'].includes(errorCode) && (
             <div className={styles.stateBox} role="status">
               <strong>ยังโหลดข้อมูลแท่งปิดเพื่อคำนวณ Backtest ไม่ได้ ({errorCode})</strong>
               <p>ข้อมูล EOD ของตลาดนี้อาจอยู่ระหว่างซิงก์หรือต้องใช้สิทธิ์ระดับ PRO VIP (สำหรับตลาดหุ้นสหรัฐฯ)</p>
@@ -361,7 +371,7 @@ export default function BacktestPerformanceHub({
                   <strong className={`${styles.kpiValue} ${styles.negative}`}>
                     -{fmt(Math.abs(trackRecord.avgLossPct ?? 0), 2)}%
                   </strong>
-                  <span className={styles.kpiSub}>คุม Stop Loss ≤ 6.8% ตาม ATR โครงสร้าง</span>
+                  <span className={styles.kpiSub}>คุม Stop Loss แคบ ≤ {fmt(trackRecord.stopCapPct ?? 3.8, 1)}% ตามโครงสร้าง</span>
                 </article>
 
                 <article className={styles.kpiCard}>

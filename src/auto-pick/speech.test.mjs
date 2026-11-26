@@ -11,6 +11,8 @@ import {
   buildDrEveningHomeworkSpeech,
   buildDrSupportResistanceSpeech,
   isEveningHomeworkUnlocked,
+  getScheduledBriefSlot,
+  claimScheduledBriefSlot,
   stopAllSignalSpeech,
 } from './speech.mjs';
 
@@ -154,4 +156,38 @@ test('Thai retail 3 core questions speech builders generate clear Thai voice scr
   const drEveningSpeech = buildDrEveningHomeworkSpeech(drSample, { now: unlockedTime, drMorningPicks: [drSample[0]] });
   assert.ok(drEveningSpeech.includes('รอบห้าโมงครึ่ง'));
   assert.ok(buildDrSupportResistanceSpeech(drSample[0]).includes('เอ็นวีดีเอ ดีอาร์'));
+});
+
+test('scheduled voice brief triggers strictly once per time window and never repeats on tab clicks', () => {
+  const store = new Map();
+  const mockStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+  };
+
+  // Weekday inside Thai morning window (09:40 Bangkok)
+  const thaiMorning = new Date('2026-11-26T09:40:00+07:00');
+  assert.equal(getScheduledBriefSlot('thai', thaiMorning)?.slot, 'morning');
+  const firstClaim = claimScheduledBriefSlot('thai', thaiMorning, mockStorage);
+  assert.equal(firstClaim?.slot, 'morning');
+  // Second call in same window (e.g., tab switch / re-render) MUST return null
+  assert.equal(claimScheduledBriefSlot('thai', thaiMorning, mockStorage), null);
+
+  // Outside window (11:15 Bangkok) -> null
+  assert.equal(getScheduledBriefSlot('thai', new Date('2026-11-26T11:15:00+07:00')), null);
+
+  // Evening window (17:45 Bangkok) -> fires once
+  const evening = new Date('2026-11-26T17:45:00+07:00');
+  assert.equal(claimScheduledBriefSlot('thai', evening, mockStorage)?.slot, 'evening');
+  assert.equal(claimScheduledBriefSlot('thai', evening, mockStorage), null);
+
+  // DR morning window (08:15 Bangkok) -> fires once
+  const drMorning = new Date('2026-11-26T08:15:00+07:00');
+  assert.equal(claimScheduledBriefSlot('dr', drMorning, mockStorage)?.slot, 'morning');
+  assert.equal(claimScheduledBriefSlot('dr', drMorning, mockStorage), null);
+  assert.equal(getScheduledBriefSlot('thai', drMorning), null);
+
+  // Weekend -> no automatic scheduled brief
+  assert.equal(getScheduledBriefSlot('thai', new Date('2026-11-28T09:40:00+07:00')), null);
+  assert.equal(getScheduledBriefSlot('dr', new Date('2026-11-29T08:15:00+07:00')), null);
 });
