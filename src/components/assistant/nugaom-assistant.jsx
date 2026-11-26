@@ -190,14 +190,25 @@ export default function NugaomAssistant({ activeSymbol }) {
     if (box) box.scrollTo({ top: box.scrollHeight, behavior: streaming ? 'auto' : 'smooth' });
   }, [messages, streaming, busy, error]);
 
-  async function ask(event) {
-    event.preventDefault();
-    const question = input.trim();
-    if (busy || pending || question.length < 3 || question.length > 700) return;
+  async function submitQuestion(rawQuestion) {
+    const question = String(rawQuestion || '').trim();
+    if (!canAsk || busy || pending || question.length < 3 || question.length > 700) return;
     const conversationId = conversationIdRef.current ?? crypto.randomUUID();
     conversationIdRef.current = conversationId;
     await writer.current.write({ conversationId, question, selectedSymbol: activeSymbol });
   }
+
+  async function ask(event) {
+    event.preventDefault();
+    await submitQuestion(input);
+  }
+
+  const starterPrompts = [
+    { label: '🌍 ตลาดโลก & ทองคำวันนี้', q: 'วันนี้ภาพรวมตลาดโลก SET ทองคำ ค่าเงินบาท และอารมณ์ตลาด Fear & Greed เป็นยังไงบ้าง' },
+    { label: `📊 วิเคราะห์ ${activeSymbol || 'PTT'} + เป้านักวิเคราะห์`, q: `วิเคราะห์ ${activeSymbol || 'PTT'} ราคาสด แนวรับ เป้านักวิเคราะห์ งบสำคัญ และข่าวล่าสุดให้หน่อย` },
+    { label: '🌐 เช็ก NVDA80 เทียบหุ้นแม่', q: 'เช็ก NVDA80 ตอนนี้แพงหรือถูกกว่าหุ้นแม่ และวางแผน 2R ยังไงดี' },
+    { label: '🛡️ สอนวางแผน 2R มือใหม่', q: 'สอนหลักการวางแผนความเสี่ยง 2R และตั้ง Stop Loss แบบเข้าใจง่ายสำหรับมือใหม่หน่อย' },
+  ];
 
   const resetTime=quota?.resetAt?new Date(quota.resetAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'}):'00:00 น. เวลาไทย';
   useEffect(()=>{if(!open||!quota?.resetAt)return;const timer=setTimeout(()=>{fetch('/api/assistant',{cache:'no-store'}).then(r=>r.json()).then(d=>{setQuota(d.aiQuota);setRights(d.rights);setAccount(d.account);}).catch(()=>{});},Math.max(1000,Math.min(2147483647,Date.parse(quota.resetAt)-Date.now()+1000)));return()=>clearTimeout(timer);},[open,quota?.resetAt]);
@@ -207,7 +218,20 @@ export default function NugaomAssistant({ activeSymbol }) {
       <header className="nugaom-chat-head"><span className="nugaom-chat-avatar"><Image src="/nugaom-mascot.png" alt="" width={45} height={45} /></span><span className="nugaom-chat-title"><strong>น้องนักออม AI <Sparkles size={16} /></strong><small>{aiMode === 'xai' ? 'AI วิจัยหุ้น · xAI Grok' : aiMode === 'groq' ? 'AI วิจัยหุ้น · Groq AI' : aiMode === 'local-ollama' ? 'AI โหมดพัฒนา · Ollama' : 'AI วิจัยหุ้น'}</small></span><button type="button" onClick={() => { messageVersion.current++; setMessages([]); conversationIdRef.current = null; setError(''); }} disabled={busy || pending || !account} aria-label="เริ่มหัวข้อใหม่" title="เริ่มหัวข้อใหม่"><RotateCcw size={20} /></button><button type="button" onClick={() => setOpen(false)} aria-label="ปิดผู้ช่วย"><X size={23} /></button></header>
       <div className="nugaom-chat-status"><span>AI วันนี้ <b>{account ? quota?.freeRemaining ?? '—' : '—'}/{quota?.freeLimit ?? 5}</b></span><span><Coins size={14} /> เครดิต <b>{account ? quota?.credits ?? '—' : '—'}</b></span><span>{rights?.planName??'สิทธิ์สมาชิก'} · รีเซ็ต {resetTime}</span>{quota?.allowExtraCredits&&<span>เกินโควตา 1 เครดิต/คำถาม</span>}</div>
       <div className="nugaom-chat-messages" aria-live="polite" ref={messagesRef}>
-        <div className="nugaom-chat-welcome"><Sparkles size={17} /><strong>สวัสดี! ถามเรื่องหุ้นกับน้องนักออม AI ได้เลย</strong><p>{aiMode === 'bigdata' ? 'ค้นข้อมูลหุ้น ข่าว งบ และ ETF จาก Bigdata พร้อมแหล่งอ้างอิง' : 'ตอบด้วย AI พร้อมราคาเรียลไทม์ แนวรับ-แนวต้าน Stop Loss เป้า 2R และ Fair Value DR จากตลาดจริง'} ถามข้ามตลาดได้ {activeSymbol?`ไม่จำกัดแค่ ${activeSymbol}`:'ระบุชื่อหุ้นหรือ DR ที่สนใจได้เลย'}</p></div>
+        <div className="nugaom-chat-welcome">
+          <Sparkles size={17} />
+          <strong>สวัสดี! ถามเรื่องหุ้นและตลาดโลกกับน้องนักออม AI ได้เลย</strong>
+          <p>{aiMode === 'bigdata' ? 'ค้นข้อมูลหุ้น ข่าว งบ และ ETF จาก Bigdata พร้อมแหล่งอ้างอิง' : 'ตอบด้วยราคาสด เป้านักวิเคราะห์ งบการเงิน ข่าวล่าสุด Fair Value DR และภาพรวมตลาดโลก (SET · ทองคำ · Fear & Greed)'} พิมพ์ชื่อไทยได้ เช่น ปตท, เดลต้า, เอ็นวิเดีย</p>
+          {messages.length === 0 && canAsk && (
+            <div className="nugaom-starter-chips">
+              {starterPrompts.map(item => (
+                <button key={item.label} type="button" className="nugaom-starter-chip" disabled={busy || pending} onClick={() => submitQuestion(item.q)}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         {messages.map(message => {
           const isStreamingThis = streaming && streaming.id === message.id && streaming.shown < streaming.fullText.length;
           const displayText = isStreamingThis ? streaming.fullText.slice(0, streaming.shown) : message.text;

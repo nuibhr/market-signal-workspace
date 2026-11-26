@@ -6,6 +6,14 @@ import { diagnoseStock, resolveCatalogOrDynamicAsset } from '../market-data/stoc
 import { getUsDailyBars } from '../market-data/us-eod.mjs';
 import { fetchExternalConsensus, formatResearchContextForAi, getStockResearch } from '../research/consensus-store.mjs';
 import { isLocalDevEnvironment } from '../membership/dev-mode-policy.mjs';
+import {
+  classifyAssistantIntent,
+  detectThaiStockAliases,
+  fetchCompactMarketHeadlines,
+  fetchCompactOnlineResearchForChat,
+  fetchGlobalMacroPulse,
+  fetchMarketSentiment,
+} from './assistant-intelligence.mjs';
 
 export function resolveGrokProvider(env = process.env) {
   const groqKey = env.GROQ_API_KEY?.trim() || '';
@@ -112,6 +120,12 @@ export function detectSymbols(question, selectedSymbol) {
     if ((isCatalog || isExplicitBk || isDynamicDr) && /^[A-Z0-9._-]{1,16}$/.test(tok) && !seen.has(tok)) {
       seen.add(tok);
       explicit.push(tok);
+    }
+  }
+  for (const thaiSym of detectThaiStockAliases(question)) {
+    if (!seen.has(thaiSym)) {
+      seen.add(thaiSym);
+      explicit.push(thaiSym);
     }
   }
   if (explicit.length > 0) {
@@ -335,6 +349,11 @@ export async function collectSymbolContextLines(
   const researchText = await resolveResearchTextWithFallback(sym, { includeLocalDev, allowNetwork, env });
   if (researchText) lines.push(researchText);
 
+  if (allowNetwork && env?.NODE_ENV !== 'test') {
+    const onlineLines = await fetchCompactOnlineResearchForChat(sym, { includeNews: true });
+    if (onlineLines.length) lines.push(...onlineLines);
+  }
+
   const drInfo = resolveDrUnderlying(sym);
   if (drInfo) {
     const ratioNote = drInfo.ratio ? `อัตราส่วน ${drInfo.ratio}:1, สกุลอ้างอิง ${drInfo.currency}` : `สกุลอ้างอิง ${drInfo.currency}`;
@@ -387,14 +406,14 @@ export async function collectRealtimeContextForSymbols(symbols = [], opts = {}) 
   return { lines, hasLive, hasDbSnap };
 }
 
-export function buildConversationMessages(history = [], limit = 6) {
+export function buildConversationMessages(history = [], limit = 4) {
   if (!Array.isArray(history) || !history.length) return [];
   return history
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
     .slice(-limit)
     .map((m) => ({
       role: m.role,
-      content: m.text.trim().slice(0, 600),
+      content: m.text.trim().slice(0, 380),
     }));
 }
 
@@ -426,16 +445,66 @@ export function cleanNaturalChatText(text) {
 export async function researchWithGrok(
   question,
   selectedSymbol,
-  { env = process.env, fetcher = fetch, includeLocalDev = isLocalDevEnvironment(env), history = [], liveDiagnoser = null } = {}
+  {
+    env = process.env,
+    fetcher = fetch,
+    includeLocalDev = isLocalDevEnvironment(env),
+    history = [],
+    liveDiagnoser = null,
+    macroLoader = null,
+    sentimentLoader = null,
+    headlinesLoader = null,
+  } = {}
 ) {
   const detected = detectSymbolsWithHistory(question, selectedSymbol, history);
+  const route = classifyAssistantIntent(question, detected);
   const allowNetwork = fetcher === fetch;
-  const { lines: contextParts, hasLive } = await collectRealtimeContextForSymbols(detected.symbols, {
-    includeLocalDev,
-    allowNetwork,
-    env,
-    liveDiagnoser,
-  });
+  const shouldFetchExternal = allowNetwork && env?.NODE_ENV !== 'test';
+
+  const contextParts = [];
+  let hasLive = false;
+  let hasMacro = false;
+  let hasSentiment = false;
+  let hasHeadlines = false;
+
+  // Smart Intent Router: only fetch what this question actually needs (saves ~60% tokens on general Q&A)
+  if (route.needsStock && detected.symbols.length > 0) {
+    const stockRes = await collectRealtimeContextForSymbols(detected.symbols, {
+      includeLocalDev,
+      allowNetwork,
+      env,
+      liveDiagnoser,
+    });
+    contextParts.push(...stockRes.lines);
+    if (stockRes.hasLive) hasLive = true;
+  } else if (!route.needsMacro && !route.needsMarketNews && !route.needsStock) {
+    // Pure general investing / education question -> 0 external API calls!
+  }
+
+  const macroJobs = [];
+  if (route.needsMacro && (typeof macroLoader === 'function' || shouldFetchExternal)) {
+    macroJobs.push(
+      (typeof macroLoader === 'function' ? macroLoader() : fetchGlobalMacroPulse())
+        .then((res) => { if (res?.summary) { contextParts.push(res.summary); hasMacro = true; } })
+        .catch(() => {})
+    );
+  }
+  if (route.needsSentiment && (typeof sentimentLoader === 'function' || shouldFetchExternal)) {
+    macroJobs.push(
+      (typeof sentimentLoader === 'function' ? sentimentLoader() : fetchMarketSentiment())
+        .then((res) => { if (res?.summary) { contextParts.push(res.summary); hasSentiment = true; } })
+        .catch(() => {})
+    );
+  }
+  if (route.needsMarketNews && (typeof headlinesLoader === 'function' || shouldFetchExternal)) {
+    macroJobs.push(
+      (typeof headlinesLoader === 'function' ? headlinesLoader() : fetchCompactMarketHeadlines())
+        .then((res) => { if (res?.summary) { contextParts.push(res.summary); hasHeadlines = true; } })
+        .catch(() => {})
+    );
+  }
+  if (macroJobs.length) await Promise.all(macroJobs);
+
   const sources = [];
 
   const system =
@@ -443,18 +512,22 @@ export async function researchWithGrok(
     'กติกา:\n' +
     '1. คุยเป็นภาษาไทยที่สุภาพ เป็นกันเอง ไหลลื่นเหมือนแชทบอทที่ปรึกษาส่วนตัว อ่านง่าย เป็นธรรมชาติ (ไม่เกิน 1,500 ตัวอักษร)\n' +
     '2. ห้ามใช้สัญลักษณ์ Markdown เช่น **, __, #, ### หรือตารางขีดเส้นในคำตอบเด็ดขาด ให้ใช้ข้อความธรรมดาที่จัดย่อหน้าสั้นๆ หรือขีดสั้นๆ ให้อ่านสบายตาเหมือนคุยแชทจริงๆ\n' +
-    '3. อ้างอิงตัวเลขเรียลไทม์ล่าสุด (%เปลี่ยนแปลง, เวลาอัปเดต, แนวรับ/จุดเข้า, Stop Loss, เป้า 2R, RSI/EMA/Stage) และ Consensus จากข้อมูลระบบ Nugaom ที่แนบมาให้ก่อนเสมอ — อย่าตอบแค่ราคาปิดเก่าหากมีข้อมูลเรียลไทม์แนบอยู่ (และหากตลาดปิดแล้วให้ระบุชัดว่าเป็นราคาล่าสุด ณ วัน/เวลานั้นๆ) ถ้าเป็น DR เช่น NVDA80 ให้เล่าเทียบทั้งราคา DR ฝั่งไทย, ราคาหุ้นแม่ต่างประเทศ, Fair Value / Premium-Discount และเวลาเทรด 08:00–16:30 / 19:00–02:45 น. อย่างกลมกลืน\n' +
+    '3. อ้างอิงตัวเลขเรียลไทม์ล่าสุด (%เปลี่ยนแปลง, เวลาอัปเดต, แนวรับ/จุดเข้า, Stop Loss, เป้า 2R, RSI/EMA/Stage), เป้านักวิเคราะห์ออนไลน์, งบสำคัญ, ข่าวล่าสุด หรือภาพรวมตลาดโลก/Fear & Greed จากข้อมูลที่แนบมาให้ก่อนเสมอ — อย่าตอบแค่ราคาปิดเก่าหากมีข้อมูลเรียลไทม์แนบอยู่ ถ้าเป็น DR เช่น NVDA80 ให้เล่าเทียบราคา DR ฝั่งไทย, ราคาหุ้นแม่, Fair Value / Premium-Discount และเวลาเทรด 08:00–16:30 / 19:00–02:45 น.\n' +
     '4. ใช้หลักการบริหารความเสี่ยงของ Nugaom (1R = ระยะจุดเข้าถึง Stop Loss ไม่เกิน 8%, เป้าหมาย 2R = 2 เท่าของความเสี่ยง) ห้ามแต่งราคาหรือข้อมูลที่ไม่มีอยู่จริง ปิดท้ายอย่างเป็นธรรมชาติว่าเป็นข้อมูลประกอบการค้นคว้า ไม่ใช่คำแนะนำซื้อขาย';
 
-  const targetLine = detected.explicitMatched
-    ? `หุ้นที่ผู้ใช้ถามถึง: ${detected.symbols.join(', ')}`
-    : `สินทรัพย์บนหน้าจอ: ${detected.symbols[0] || selectedSymbol || 'ไม่ระบุ'}`;
+  const targetLine = route.intent === 'macro'
+    ? 'หัวข้อ: ภาพรวมตลาดโลก / เศรษฐกิจมหภาค'
+    : detected.explicitMatched
+      ? `หุ้นที่ผู้ใช้ถามถึง: ${detected.symbols.join(', ')}`
+      : route.needsStock && detected.symbols[0]
+        ? `สินทรัพย์บนหน้าจอ: ${detected.symbols[0]}`
+        : 'หัวข้อ: คำถามการลงทุนทั่วไป';
 
   const contextBlock = contextParts.length
     ? `\n\nข้อมูลตลาดเรียลไทม์ เทคนิค และบทวิเคราะห์จากระบบ Nugaom:\n${contextParts.join('\n')}`
-    : '\n\n(ไม่พบชื่อย่อหุ้นเฉพาะในคำถาม — ตอบหลักการลงทุน การคุมความเสี่ยง หรือช่วยแนะนำต่ออย่างเป็นธรรมชาติ)';
+    : '\n\n(คำถามทั่วไป ไม่ต้องดึงราคาตลาด — ตอบหลักการลงทุน การคุมความเสี่ยง 2R หรือช่วยแนะนำต่ออย่างเป็นธรรมชาติ)';
 
-  const historyMsgs = buildConversationMessages(history, 6);
+  const historyMsgs = buildConversationMessages(history, 4);
   const res = await callGrokChat({
     messages: [
       { role: 'system', content: system },
@@ -462,14 +535,21 @@ export async function researchWithGrok(
       { role: 'user', content: `${targetLine}\nคำถาม: ${question}${contextBlock}` },
     ],
     temperature: 0.3,
-    maxTokens: 1000,
+    maxTokens: 900,
     env,
     fetcher,
   });
 
   const nowIso = new Date().toISOString();
+  const sourceTags = [];
+  if (hasLive) sourceTags.push('Nugaom Real-Time Quotes & Research');
+  else if (route.needsStock && contextParts.length) sourceTags.push('Nugaom Market & Research Data');
+  if (hasMacro) sourceTags.push('Global Macro Pulse');
+  if (hasSentiment) sourceTags.push('Fear & Greed');
+  if (hasHeadlines) sourceTags.push('Live News');
+
   sources.push({
-    title: `${res.provider} (${res.model})${contextParts.length ? (hasLive ? ' + Nugaom Real-Time Quotes & Research' : ' + Nugaom Market & Research Data') : ''}`,
+    title: `${res.provider} (${res.model})${sourceTags.length ? ` + ${sourceTags.join(' · ')}` : ''}`,
     url: null,
     publishedAt: nowIso,
   });
@@ -477,6 +557,7 @@ export async function researchWithGrok(
   return {
     answer: cleanNaturalChatText(res.content).slice(0, 8000),
     sources,
+    intent: route.intent,
     provider: `${res.provider} (${res.model})`,
     generatedAt: nowIso,
     chatId: null,
