@@ -3925,6 +3925,118 @@ table td {
   color: #94a3b8;
 }
 
+/* ─── Differentiated DR80 X-Ray & US Wall Street Radar Strips ─── */
+.ai-deck-market-dr {
+  border-color: rgba(56, 189, 248, 0.36) !important;
+  background: linear-gradient(155deg, rgba(12, 24, 44, 0.96) 0%, rgba(15, 23, 42, 0.95) 100%) !important;
+}
+
+.ai-deck-market-us {
+  border-color: rgba(167, 139, 250, 0.38) !important;
+  background: linear-gradient(155deg, rgba(24, 16, 46, 0.96) 0%, rgba(15, 23, 42, 0.95) 100%) !important;
+}
+
+.ai-market-radar-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.ai-radar-card {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-market-radar-strip.is-dr .ai-radar-card {
+  border-color: rgba(56, 189, 248, 0.28);
+  background: linear-gradient(160deg, rgba(14, 165, 233, 0.08), rgba(15, 23, 42, 0.8));
+}
+
+.ai-market-radar-strip.is-us .ai-radar-card {
+  border-color: rgba(167, 139, 250, 0.28);
+  background: linear-gradient(160deg, rgba(139, 92, 246, 0.09), rgba(15, 23, 42, 0.8));
+}
+
+.ai-radar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px !important;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.ai-radar-card strong {
+  font-size: 17px !important;
+  font-weight: 800;
+  color: #f8fafc;
+  line-height: 1.3;
+}
+
+.ai-radar-card strong small {
+  font-size: 13.5px !important;
+  font-weight: 700;
+}
+
+.ai-radar-sub {
+  font-size: 13px !important;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.ai-radar-sub.is-warn {
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.ai-radar-sub.is-good {
+  color: #34d399;
+  font-weight: 700;
+}
+
+.ai-52w-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ai-52w-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(248, 113, 113, 0.35), rgba(251, 191, 36, 0.4), rgba(52, 211, 153, 0.5));
+}
+
+.ai-52w-pin {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f8fafc;
+  border: 2px solid #8b5cf6;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px rgba(139, 92, 246, 0.8);
+}
+
+@media (max-width: 1024px) {
+  .ai-market-radar-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .ai-market-radar-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 1024px) {
   .chart-panel .chart-surface {
     height: 420px !important;

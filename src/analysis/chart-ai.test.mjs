@@ -23,4 +23,16 @@ test('local development retains Ollama and snapshots reject unsupported or missi
  assert.equal(result.provider,'Ollama local');
  assert.ok(parseSnapshot(snapshot));assert.equal(parseSnapshot({...snapshot,symbol:'UNKNOWN'}),null);assert.equal(parseSnapshot({...snapshot,barCount:1}),null);
  assert.equal(parseSnapshot({...snapshot,timeframe:'15m'}),null);
+ // DR/Thai stocks breaking below Pivot S3 or above R3 may have null support/resistance and must still pass!
+ const drNullSup = parseSnapshot({...snapshot,symbol:'NVDA80',market:'dr',support:null,resistance:39.25});
+ assert.ok(drNullSup);
+ assert.equal(drNullSup.market,'dr');
+ assert.equal(drNullSup.support,null);
+ const usCtx = { mode: 'us_wallstreet', consensus: { targetMean: 165, upsidePct: 18, analystCount: 40 }, range52w: { pctFromHigh: -5.2 }, rsVsSpy: { excess20dPct: 4.5 }, earnings: { date: '2026-12-10', daysUntil: 14 } };
+ const usRes = await generateChartAnalysis(parseSnapshot({...snapshot,symbol:'NVDA',market:'us'}),{
+  marketContext: usCtx,
+  ai:{run:async(_m,input)=>{assert.ok(input.messages[0].content.includes('หุ้นสหรัฐฯ'));assert.ok(input.messages[1].content.includes('US_WALLSTREET'));return {response:narrative};}},
+ });
+ assert.equal(usRes.market,'us');
+ assert.equal(usRes.marketContext.mode,'us_wallstreet');
 });

@@ -104,6 +104,53 @@ export default function MonitorProvider({children}) {
   },[active]);
   useEffect(()=>{
     if(!active)return;
+    let disposed=false,timer,storage;try{storage=window.localStorage;}catch{setDurable(false);}
+    const controller=new AbortController(),owner=crypto.randomUUID();
+    let box=null;
+    const poll=async()=>{
+      try{
+        const r=await fetch('/api/intraday-plans',{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
+        const feed=await readApiJson(r);
+        if(disposed)return;
+        if(r.ok&&feed.status==='available'&&Array.isArray(feed.events)&&feed.notificationScope){
+          if(!box||box.scope!==feed.notificationScope){
+            if(box)await box.release();
+            box=createNotificationInbox({scope:feed.notificationScope,owner,storage,historyLimit:400,locks:navigator.locks,onPersistenceError:()=>setDurable(false)});
+            externalBoxes.current.set(box.scope,box);
+          }
+          await box.receiveSnapshot(feed.events);
+          for(let i=0;i<50&&!disposed;i++){
+            const e=await box.claim(document.visibilityState==='visible');if(!e)break;
+            await box.displayed(e.id);
+            if(!referenceAlertHistorical(e))setToast(e);
+            if(!referenceAlertHistorical(e)&&e.deliveryVoice==='pending'){
+              const text=eventSpeech(e);
+              if(!text){
+                await box.voice(e.id,'muted');
+              }else{
+                await box.voice(e.id,sound.current?'attempted':'muted');
+                if(sound.current)speak(text,value=>box.voice(e.id,value),()=>!referenceAlertHistorical(e),e.id);
+              }
+            }
+            await box.dismiss(e.id);
+          }
+          const history=await box.history();
+          if(!disposed&&history.length){
+            setEvents(prev=>{
+              const merged=new Map(prev.map(item=>[`${item.ledger||item.mode}:${item.market}:${item.id}`,item]));
+              for(const item of history)merged.set(`${item.ledger||item.mode}:${item.market}:${item.id}`,item);
+              return [...merged.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+            });
+          }
+        }
+      }catch{}
+      if(!disposed)timer=setTimeout(poll,5*60000);
+    };
+    const kickoff=setTimeout(poll,8000);
+    return()=>{disposed=true;controller.abort();clearTimeout(kickoff);clearTimeout(timer);if(box){externalBoxes.current.delete(box.scope);box.release();}};
+  },[active]);
+  useEffect(()=>{
+    if(!active)return;
     let disposed=false,timer;const controller=new AbortController(),owner=crypto.randomUUID();
     const request=async url=>{const r=await fetch(url,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});const d=await readApiJson(r);if(!r.ok)throw Error(d.error||d.code||`HTTP_${r.status}`);return d;};
     const boxFor=scope=>{

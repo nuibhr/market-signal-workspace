@@ -117,6 +117,8 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   const [aiScanNonce, setAiScanNonce] = useState(0);
   const [aiScanning, setAiScanning] = useState(false);
   const [aiScanStepText, setAiScanStepText] = useState('');
+  const [chartMarketContext, setChartMarketContext] = useState(null);
+  const [chartContextState, setChartContextState] = useState('idle');
   const [reloadNonce, setReloadNonce] = useState(0);
   const lastAutoRefreshRef = useRef(0);
   const [favoriteNotice,setFavoriteNotice]=useState('');
@@ -445,51 +447,111 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   }, [asset.instrumentId, asset.symbol, hasQuoteConnection, hasTfexConnection, reloadNonce]);
 
   useEffect(() => {
+    setAiResult(null);
+    setAiState('idle');
+    setAiScanNonce(0);
+  }, [asset.symbol, asset.id, timeframe]);
+
+  useEffect(() => {
+    if (!['dr', 'us'].includes(asset.id)) {
+      setChartMarketContext(null);
+      setChartContextState('idle');
+      return undefined;
+    }
+    const controller = new AbortController();
+    setChartContextState('loading');
+    const q = new URLSearchParams({ market: asset.id, symbol: asset.symbol });
+    if (Number.isFinite(analysis?.price) && analysis.price > 0) q.set('price', String(analysis.price));
+    fetch(`/api/chart-context?${q.toString()}`, { cache: 'no-store', signal: controller.signal })
+      .then(async res => {
+        const data = await res.json();
+        if (!res.ok || data.status !== 'available' || !data.context) throw new Error('CONTEXT_UNAVAILABLE');
+        if (!controller.signal.aborted) {
+          setChartMarketContext(data.context);
+          setChartContextState('available');
+        }
+      })
+      .catch(err => {
+        if (err.name !== 'AbortError' && !controller.signal.aborted) setChartContextState('unavailable');
+      });
+    return () => controller.abort();
+  }, [asset.id, asset.symbol, analysis?.price, reloadNonce]);
+
+  useEffect(() => {
+    if (aiScanNonce === 0) return undefined;
     if (!analysis || !hasRealBars) { setAiResult(null); setAiState('idle'); return undefined; }
     if (!rights?.capabilities?.manualDailyScan) { setAiResult(null); setAiState('MEMBERSHIP_REQUIRED'); return undefined; }
     const controller = new AbortController();
     setAiState('loading');
-    const latestDayVal = liveSeries.latestDay || liveSeries.bars?.at(-1)?.time?.slice?.(0, 10) || new Date().toISOString().slice(0, 10);
-    const timeout = window.setTimeout(() => {
-      fetch('/api/ai-analysis', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          symbol: asset.symbol,
-          timeframe,
-          latestDay: latestDayVal,
-          latestTime: liveSeries.latestTime,
-          barCount: liveSeries.bars.length,
-          price: analysis.price,
-          support: analysis.support,
-          resistance: analysis.resistance,
-          ema20: analysis.ema20,
-          ema50: analysis.ema50,
-          rsi14: analysis.rsi14,
-          macdHistogram: analysis.macdHistogram,
-          trend: analysis.trend,
-        }),
-        signal: controller.signal,
+    const lastBar = liveSeries.bars?.at(-1);
+    const latestDayVal =
+      liveSeries.latestDay ||
+      (typeof lastBar?.time === 'string' ? lastBar.time.slice(0, 10) : null) ||
+      (typeof lastBar?.time === 'number' ? new Date(lastBar.time * 1000).toISOString().slice(0, 10) : null) ||
+      liveSeries.dataAsOf?.slice?.(0, 10) ||
+      new Date().toISOString().slice(0, 10);
+    const latestTimeVal =
+      timeframe === '1d'
+        ? null
+        : liveSeries.latestTime ||
+          (typeof lastBar?.time === 'number' ? new Date(lastBar.time * 1000).toISOString() : liveSeries.dataAsOf || new Date().toISOString());
+    fetch('/api/ai-analysis', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        symbol: asset.symbol,
+        market: asset.id,
+        timeframe,
+        latestDay: latestDayVal,
+        latestTime: latestTimeVal,
+        barCount: liveSeries.bars.length,
+        price: analysis.price,
+        support: Number.isFinite(analysis.support) && analysis.support > 0 ? analysis.support : null,
+        resistance: Number.isFinite(analysis.resistance) && analysis.resistance > 0 ? analysis.resistance : null,
+        ema20: analysis.ema20,
+        ema50: analysis.ema50,
+        rsi14: analysis.rsi14,
+        macdHistogram: analysis.macdHistogram,
+        trend: analysis.trend,
+      }),
+      signal: controller.signal,
+    })
+      .then(async response => {
+        const payload = await response.json();
+        if (!response.ok || payload.status !== 'available') throw new Error(payload.code ?? 'AI_UNAVAILABLE');
+        setAiResult({ ...payload, symbol: asset.symbol });
+        if (payload.marketContext) setChartMarketContext(payload.marketContext);
+        setAiState('available');
       })
-        .then(async response => {
-          const payload = await response.json();
-          if (!response.ok || payload.status !== 'available') throw new Error(payload.code ?? 'AI_UNAVAILABLE');
-          setAiResult({ ...payload, symbol: asset.symbol });
-          setAiState('available');
-        })
-        .catch(error => { if (error.name !== 'AbortError') setAiState(error.message ?? 'LOCAL_MODEL_UNAVAILABLE'); });
-    }, 650);
-    return () => { window.clearTimeout(timeout); controller.abort(); };
-  }, [asset.symbol, analysis, hasRealBars, liveSeries?.latestDay, liveSeries?.latestTime, timeframe, rights?.capabilities?.manualDailyScan, aiScanNonce]);
+      .catch(error => { if (error.name !== 'AbortError') setAiState(error.message ?? 'LOCAL_MODEL_UNAVAILABLE'); });
+    return () => { controller.abort(); };
+  }, [aiScanNonce]);
 
   function handleRunInteractiveAiScan() {
     if (aiScanning || !analysis) return;
     setAiScanning(true);
-    setAiScanStepText('ขั้นที่ 1/3 อ่านแท่งเทียน โครงสร้าง EMA20/50 และแนวรับ–แนวต้าน…');
+    const steps = asset.id === 'dr'
+      ? [
+          'ขั้นที่ 1/3 อ่านทรงกราฟ DR80 & ตรวจรอบเทรดกลางวัน/กลางคืน…',
+          'ขั้นที่ 2/3 เทียบราคาหุ้นแม่ ลมส่งค่าเงินบาท และสเปรด Fair Value…',
+          'ขั้นที่ 3/3 เรียบเรียงสรุป DR X-Ray ภาษามือใหม่เข้าใจง่าย…',
+        ]
+      : asset.id === 'us'
+        ? [
+            'ขั้นที่ 1/3 อ่านโครงสร้างกราฟ & วัดระยะห่างจุดสูงสุด 52 สัปดาห์…',
+            'ขั้นที่ 2/3 ดึงเป้า Wall Street, แรงเทียบ S&P 500 และวันประกาศงบ…',
+            'ขั้นที่ 3/3 เรียบเรียงสรุป Wall Street Radar สำหรับนักลงทุนไทย…',
+          ]
+        : [
+            'ขั้นที่ 1/3 อ่านแท่งเทียน โครงสร้าง EMA20/50 และแนวรับ–แนวต้าน…',
+            'ขั้นที่ 2/3 ตรวจแรงซื้อขาย RSI, MACD และระยะคุ้มเสี่ยง 2R…',
+            'ขั้นที่ 3/3 เรียบเรียงสรุปภาษามือใหม่เข้าใจง่าย…',
+          ];
+    setAiScanStepText(steps[0]);
     setIndicators(prev => ({ ...prev, ema20: true, ema50: true, levels: true }));
     setAiScanNonce(v => v + 1);
-    window.setTimeout(() => setAiScanStepText('ขั้นที่ 2/3 ตรวจแรงซื้อขาย RSI, MACD และระยะคุ้มเสี่ยง 2R…'), 550);
-    window.setTimeout(() => setAiScanStepText('ขั้นที่ 3/3 เรียบเรียงสรุปภาษามือใหม่เข้าใจง่าย…'), 1150);
+    window.setTimeout(() => setAiScanStepText(steps[1]), 550);
+    window.setTimeout(() => setAiScanStepText(steps[2]), 1150);
     window.setTimeout(() => {
       setAiScanning(false);
       setAiScanStepText('');
@@ -780,7 +842,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
               {hasRealBars && <div className="chart-freshness">ข้อมูลแท่ง {TIMEFRAME_LABELS[timeframe]} จาก {sourceLabel} · แท่งล่าสุด {latestBarLabel} · เซิร์ฟเวอร์รับข้อมูล {formatQuoteReceipt(liveSeries.receivedAt)} · {liveSeries.freshness === 'recent' ? 'ข้อมูลตามรอบตลาดล่าสุด' : liveSeries.freshness === 'delayed' ? 'ข้อมูลสำรองแบบดีเลย์' : 'ข้อมูลย้อนหลังเก่า'} · แสดงเฉพาะแท่งปิดแล้ว · โหลดผ่านเว็บ {chartLoadMs == null ? '—' : `${chartLoadMs} ms`} (ไม่ใช่ความหน่วงราคาตลาด) {!liveSeries.chartOnly&&hasSettradeConnection?' · รีเฟรชหลังรอบ 15 นาทีขณะเปิดหน้านี้':''}</div>}
             </article>
 
-              <AnalysisRail chartOnly={Boolean(liveSeries?.chartOnly)} asset={asset} analysis={analysis} tradePlan={tradePlan} tradePlanState={hasSettradeConnection && timeframe === '1d' && (liveState === 'loading' || planContextState === 'loading') ? 'loading' : planContextState} aiState={analysis ? aiState : 'idle'} aiResult={aiResult} sourceState={liveState} barsCount={hasRealBars ? liveSeries.bars.length : 0} latestDay={latestBarLabel} timeframe={TIMEFRAME_LABELS[timeframe]} timeframeId={timeframe} freshness={liveSeries?.freshness} currentPrice={hasRealQuote && !hasTfexConnection ? marketQuote?.price : hasRealBars ? liveSeries.quote?.price ?? liveSeries.bars.at(-1)?.close : null} sourceLabel={hasRealQuote ? marketQuote.source : sourceLabel} onOpenAutomation={() => navigateTo('autopick')} onRunAiScan={handleRunInteractiveAiScan} aiScanning={aiScanning} aiScanCount={aiScanNonce} />
+              <AnalysisRail chartOnly={Boolean(liveSeries?.chartOnly)} asset={asset} analysis={analysis} tradePlan={tradePlan} tradePlanState={hasSettradeConnection && timeframe === '1d' && (liveState === 'loading' || planContextState === 'loading') ? 'loading' : planContextState} aiState={analysis ? aiState : 'idle'} aiResult={aiResult} marketContext={aiResult?.marketContext || chartMarketContext} contextLoading={chartContextState === 'loading'} sourceState={liveState} barsCount={hasRealBars ? liveSeries.bars.length : 0} latestDay={latestBarLabel} timeframe={TIMEFRAME_LABELS[timeframe]} timeframeId={timeframe} freshness={liveSeries?.freshness} currentPrice={hasRealQuote && !hasTfexConnection ? marketQuote?.price : hasRealBars ? liveSeries.quote?.price ?? liveSeries.bars.at(-1)?.close : null} sourceLabel={hasRealQuote ? marketQuote.source : sourceLabel} onOpenAutomation={() => navigateTo('autopick')} onRunAiScan={handleRunInteractiveAiScan} aiScanning={aiScanning} aiScanCount={aiScanNonce} />
 
             <div className="chart-toolbox-band">
               <ChartToolbox chartOnly={Boolean(liveSeries?.chartOnly)} asset={asset} bars={displayBars} analysis={analysis} tradePlan={tradePlan} freshness={liveSeries?.freshness} latestDay={latestBarLabel} timeframe={TIMEFRAME_LABELS[timeframe]} indicators={chartIndicators} onToggleIndicator={toggleIndicator} onOpenAutomation={() => navigateTo('autopick')} />

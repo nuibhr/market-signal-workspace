@@ -36,10 +36,15 @@ export function createChartHandler({read,currentMember,membershipFor,assets,scan
    if(!validateOutput(envelope).valid)return apiError('INTERNAL_ERROR');
    if(params.get('format')==='canonical')return Response.json(envelope,{headers:privateHeaders});
    const row=envelope.records[0];
+   const outBars=row.data.bars??[];
+   const lastOut=outBars.at(-1);
+   const latestDay=timeframe==='1d'&&typeof lastOut?.time==='string'?lastOut.time:row.timestamps.dataAsOf?row.timestamps.dataAsOf.slice(0,10):null;
+   const latestTime=timeframe==='1d'?null:(typeof lastOut?.time==='number'?new Date(lastOut.time*1000).toISOString():row.timestamps.dataAsOf??null);
    return Response.json({status:row.status.availability.toLowerCase(),instrumentId:asset.instrumentId,symbol,market,timeframe,
     source:row.source.providerId,receivedAt:row.timestamps.receivedAt,dataAsOf:row.timestamps.dataAsOf,observedAt:row.timestamps.observedAt,
+    latestDay,latestTime,
     freshness:row.status.freshness.toLowerCase(),signalEligible:false,executionEligible:false,chartOnly:row.eligibility.chart,
-    fallback:row.source.fallback,live:false,isLiveFeed:false,quote:null,bars:row.data.bars??[],availableBars:row.data.bars?.length??0}, {headers:privateHeaders});
+    fallback:row.source.fallback,live:false,isLiveFeed:false,quote:null,bars:outBars,availableBars:outBars.length}, {headers:privateHeaders});
   }catch{return apiError('INTERNAL_ERROR');}
  };
 }

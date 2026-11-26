@@ -173,4 +173,22 @@ test('Thai workspace nav omits duplicate 3-broker tab and unified Backtest hub r
   for(const text of ['AI CHART SCAN','AI สแกนกราฟ PTT สด','สรุปทรงกราฟ (มือใหม่)','ดูโซนแนวรับตรงไหน?','ถ้าผิดทางคัทตรงไหน?','จุดเสี่ยงที่ต้องระวัง']){
     assert.ok(railHtml.includes(text),text);
   }
+  const drRailHtml=renderToStaticMarkup(React.createElement(AnalysisRail,{
+    asset:{id:'dr',symbol:'AAPL80'},
+    analysis:{price:11.95,support:11.17,resistance:12.07,ema20:11.78,ema50:11.46,rsi14:57,macdHistogram:-0.005,trend:'up',events:[],levels:{period:'week'}},
+    marketContext:{mode:'dr_xray',region:'us',hasNightSession:true,sessionStatus:{badge:'🟢 เปิดตลาดรอบกลางวัน (08:00–16:30 น.)'},underlying:{symbol:'AAPL',price:232.5,changePct:1.2,currency:'USD',marketState:'REGULAR'},fx:{pair:'USD/THB',rate:34.5,changePct:0.35,wind:{label:'🌬️ บาทอ่อน · ลมส่งหนุน DR',note:'เงินบาทอ่อนค่า'}},fairValueThb:8.02,premiumPct:1.1,spreadStatus:{tone:'neutral',label:'🟢 ใกล้เคียงมูลค่าหุ้นแม่'}},
+    sourceState:'available',barsCount:376,latestDay:'2026-11-25',timeframe:'1D',freshness:'recent',
+  }));
+  for(const text of ['DR X-RAY','AI สแกน DR X-Ray AAPL80','หุ้นแม่ต่างประเทศ','ลมส่งค่าเงินบาท','รอบกลางวัน vs รอบค่ำ']){
+    assert.ok(drRailHtml.includes(text),text);
+  }
+  const usRailHtml=renderToStaticMarkup(React.createElement(AnalysisRail,{
+    asset:{id:'us',symbol:'NVDA'},
+    analysis:{price:149.3,support:146.8,resistance:231.7,ema20:169.6,ema50:191.4,rsi14:37.4,macdHistogram:-0.67,trend:'down',events:[],levels:{period:'week'}},
+    marketContext:{mode:'us_wallstreet',consensus:{targetMean:185,upsidePct:23.9,analystCount:42,counts:{buy:38,hold:3,sell:1}},range52w:{high:210,low:95,pctFromHigh:-28.9,positionPct:47},rsVsSpy:{stock20dPct:-4.2,spy20dPct:1.1,excess20dPct:-5.3},earnings:{date:'2026-12-08',daysUntil:12,isSoon:true},usdThbRate:34.5},
+    sourceState:'available',barsCount:755,latestDay:'2026-11-25',timeframe:'1D',freshness:'recent',
+  }));
+  for(const text of ['WALL STREET RADAR','AI สแกน Wall Street NVDA','เป้า Wall Street','ระยะห่างไฮ 52 สัปดาห์','แรงเทียบ S&amp;P 500']){
+    assert.ok(usRailHtml.includes(text),text);
+  }
 });

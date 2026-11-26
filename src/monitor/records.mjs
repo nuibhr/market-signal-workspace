@@ -24,6 +24,7 @@ export function tradeReference(event) {
 
 export function eventLabel(event) {
   if(event.type==='NEWS')return event.breaking?'Breaking News':event.publicHeadline?'ข่าวตลาดใหม่':'ข่าวสำคัญ';
+  if(event.type==='INTRADAY_PLAN')return event.triggerLabel||'แผนหุ้นระหว่างวัน';
   if(event.type==='TARGET')return (event.ledger==='swing'||event.signalId)?'ถึง TP1 · ปิดบางส่วน':event.mode==='daytrade'?'ถึง TP · ปิดไม้':'ถึง TP';
   return EVENT_LABELS[event.type]||event.type;
 }
@@ -32,22 +33,26 @@ export function eventSpeech(event) {
   if(event.type==='NEWS') {
     if(!isThaiText(event.title)) return null;
     const clean = cleanNewsTitle(event.title) || event.title;
-    return event.breaking ? `มีข่าวด่วน ${clean}` : `มีข่าวหุ้น ${clean}`;
+    return event.breaking ? `อัพเดทด่วน ${clean}` : `อัพเดท ${clean}`;
   }
-  const sym = event.symbol || 'ตัวนี้';
+  if(typeof event.speechText==='string'&&event.speechText.trim()) {
+    const raw = event.speechText.trim();
+    return raw.startsWith('แผนหุ้น') ? raw : `แผนหุ้น ${raw}`;
+  }
+  const sym = event.spokenName || event.symbol || 'ตัวนี้';
   if(event.type === 'ENTRY') {
-    return `เพื่อนๆ ${sym} ${event.side==='SHORT'?'ฝั่ง SHORT ':'จุดซื้อ'}มาแล้วนะ แถว ${event.price??'นี้'}`;
+    return `แผนหุ้น ${sym} ${event.side==='SHORT'?'ฝั่ง SHORT ':'จุดซื้อ'}มาแล้วนะ แถว ${event.price??'นี้'}`;
   }
   if(event.type === 'TARGET') {
-    return `${sym} ถึงเป้าทำกำไรแล้วนะ ใครมีของอย่าลืมล็อคกำไร`;
+    return `แผนหุ้น ${sym} ถึงเป้าทำกำไรแล้วนะ ใครมีของอย่าลืมล็อคกำไร`;
   }
   if(event.type === 'STOP') {
-    return `เตือนนะ ${sym} หลุดจุดคัทแล้ว คุมความเสี่ยงกันด้วย`;
+    return `แผนหุ้น ${sym} เตือนหลุดจุดคัทแล้ว คุมความเสี่ยงกันด้วย`;
   }
   if(event.type === 'EXIT') {
-    return `${sym} จบแผนแล้วนะ`;
+    return `แผนหุ้น ${sym} จบแผนแล้วนะ`;
   }
-  return `${sym} ${event.side||''} ${eventLabel(event)} แถว ${event.price??''}`;
+  return `แผนหุ้น ${sym} ${event.side||''} ${eventLabel(event)} แถว ${event.price??''}`.replace(/\s+/g,' ').trim();
 }
 
 export function countedTrade(record,ledger) {
