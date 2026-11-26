@@ -8,48 +8,39 @@ import { Activity, Bell, BookOpen, CalendarDays, CandlestickChart, ChartNoAxesCo
 import MemberAvatar from '../account/member-avatar.jsx';
 import { ALL_ASSETS } from '../../markets/catalog.mjs';
 
-// Keep every destination in one map so desktop and mobile expose the same tools.
+// Streamlined 3-group navigation: direct, uncluttered 1-click paths with zero dead-end stubs.
 const GROUPS = [
   {
     id: 'core',
-    label: 'ศูนย์กลยุทธ์ & สแกน',
+    label: 'สแกน & โพยประจำวัน',
     icon: Compass,
     items: [
       ['overview', 'แดชบอร์ดภาพรวมตลาด', LayoutDashboard],
-      ['portfolio', 'เปิดพอร์ต / ยืนยันสิทธิ์ VIP', ShieldCheck],
       ['scanner', 'Multi-Strategy Scanner', Radar],
       ['watchlist', 'Watchlist (หุ้นโปรด)', Star],
-    ],
-  },
-  {
-    id: 'charts-signals',
-    label: 'กราฟ & ผลงานเทรด',
-    icon: CandlestickChart,
-    items: [
-      ['chart', 'กราฟเทคนิค & อินดิเคเตอร์', CandlestickChart],
-      ['results', 'Backtest & ผลงาน 2R', ChartNoAxesCombined],
       ['search', 'ค้นหาสินทรัพย์ 5 ตลาด', Search],
     ],
   },
   {
-    id: 'intel-tools',
-    label: 'เครื่องมือวิเคราะห์ & ข่าวกรอง',
-    icon: Newspaper,
+    id: 'charts-signals',
+    label: 'กราฟ · Research · 2R',
+    icon: CandlestickChart,
     items: [
-      ['risk', 'คำนวณ Position & 2R Risk', Gauge],
-      ['calendar', 'ปฏิทินเศรษฐกิจ & ข่าว', CalendarDays],
-      ['news', 'ข่าวเรียลไทม์ (ไทย & สหรัฐฯ)', Newspaper],
-      ['dividends', 'ปันผล & สถิติ XD', CalendarDays],
+      ['chart', 'กราฟเทคนิค & Toolbox', CandlestickChart],
+      ['results', 'Backtest & ผลงาน 2R', ChartNoAxesCombined],
+      ['research', 'ห้อง Research อัตโนมัติ', BookOpen],
+      ['risk', 'คำนวณไม้ & 2R Risk', Gauge],
     ],
   },
   {
-    id: 'more',
-    label: 'สมาชิก & ศูนย์ช่วยเหลือ',
-    icon: CircleHelp,
+    id: 'intel-tools',
+    label: 'ข่าว & บัญชีสมาชิก',
+    icon: Wallet,
     items: [
-      ['account', 'โปรไฟล์สมาชิก & จัดการสิทธิ์', Wallet],
-      ['learn', 'คู่มือ & วิดีโอแนะนำ', GraduationCap],
-      ['roadmap', 'สถานะระบบ & แผนพัฒนา', Compass],
+      ['calendar', 'ปฏิทินเศรษฐกิจ & ข่าว', CalendarDays],
+      ['news', 'ข่าวตลาด (ไทย & โลก)', Newspaper],
+      ['account', 'บัญชี & สิทธิ์สมาชิก', Wallet],
+      ['portfolio', 'เปิดพอร์ต VIP ฟรี', ShieldCheck],
     ],
   },
 ];

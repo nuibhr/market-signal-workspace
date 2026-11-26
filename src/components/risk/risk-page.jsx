@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -40,20 +40,41 @@ const PRESET_MARKETS = [
 
 const MARKET_TERMINAL_MAP = {
   thai: { href: '/thai', name: 'หุ้นไทย (SET)', chartHref: '/thai#chart-panel', scannerHref: '/thai#section-auto-pick' },
+  dr: { href: '/dr', name: 'DR80 หุ้นโลก', chartHref: '/dr#chart-panel', scannerHref: '/dr' },
   tfex: { href: '/tfex', name: 'TFEX S50 Series', chartHref: '/tfex#chart-panel', scannerHref: '/tfex' },
   us: { href: '/us', name: 'หุ้นสหรัฐฯ (US 500)', chartHref: '/us#chart-panel', scannerHref: '/us' },
   gold: { href: '/tfex', name: 'Gold Online Futures (TFEX)', chartHref: '/tfex#chart-panel', scannerHref: '/tfex' },
-  forex: { href: '/tfex', name: 'USD Futures & FX Hedge', chartHref: '/tfex#chart-panel', scannerHref: '/us#section-fx' },
+  forex: { href: '/forex', name: 'Forex & FX Command', chartHref: '/forex#chart-panel', scannerHref: '/forex' },
 };
 
 export default function RiskPage() {
   const [market, setMarket] = useState('thai');
+  const [linkedSymbol, setLinkedSymbol] = useState('');
   const [capital, setCapital] = useState(100000);
   const [riskPercent, setRiskPercent] = useState(1.0);
   const [side, setSide] = useState('long');
   const [entryPrice, setEntryPrice] = useState(50.0);
   const [stopLossPrice, setStopLossPrice] = useState(48.0);
   const [targetMultiple, setTargetMultiple] = useState(2.0);
+
+  // Auto-fill from Chart Toolbox links (/risk?market=thai&symbol=PTT&entry=32.5&sl=31.0)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qMarket = params.get('market');
+    const qSymbol = params.get('symbol');
+    const qEntry = Number(params.get('entry'));
+    const qSl = Number(params.get('sl'));
+    const mappedMarket = qMarket === 'dr' ? 'thai' : qMarket;
+    if (mappedMarket && PRESET_MARKETS.some(m => m.id === mappedMarket)) {
+      setMarket(mappedMarket);
+      const preset = PRESET_MARKETS.find(m => m.id === mappedMarket);
+      if (preset?.currency === 'USD') setCapital(5000);
+    }
+    if (qSymbol) setLinkedSymbol(qSymbol.toUpperCase());
+    if (Number.isFinite(qEntry) && qEntry > 0) setEntryPrice(qEntry);
+    if (Number.isFinite(qSl) && qSl > 0) setStopLossPrice(qSl);
+  }, []);
 
   // Switch market preset
   const handleMarketChange = (newMarketId) => {
@@ -165,7 +186,7 @@ export default function RiskPage() {
             <div className={styles.cardHeading}>
               <div className={styles.cardTitle}>
                 <Calculator size={18} style={{ color: '#38bdf8' }} />
-                <h2>ตั้งค่าความเสี่ยง &amp; พารามิเตอร์</h2>
+                <h2>ตั้งค่าความเสี่ยง &amp; พารามิเตอร์{linkedSymbol ? ` · ${linkedSymbol}` : ''}</h2>
               </div>
               <span className={styles.currencyBadge}>
                 {currentPreset.currency} · {currentPreset.label.split(' ')[0]}

@@ -931,14 +931,20 @@
 }
 .chartContainer :global(.chart-surface) {
   border: 0;
-  border-radius: 0;
+  border-radius: 12px;
   background: #03121d;
-  height: 355px;
-  min-height: 355px;
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  min-height: 320px;
+  margin: 0 auto;
   overflow: hidden;
 }
 .chartContainer :global(.chart-canvas) {
-  min-height: 355px;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
 }
 .chartContainer :global(.chart-empty) {
   background: #04141ad9;

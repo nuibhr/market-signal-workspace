@@ -25,10 +25,14 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
       const clock = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false });
       const day = new Intl.DateTimeFormat('en-GB', { timeZone, day: '2-digit', month: 'short' });
       const fullTime = new Intl.DateTimeFormat('th-TH', { timeZone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+      const initialWidth = Math.max(260, Math.round(container.clientWidth || 480));
+      const initialHeight = container.clientHeight > 140
+        ? Math.round(container.clientHeight)
+        : Math.min(600, Math.max(320, initialWidth));
       chart = createChart(container, {
-        width: container.clientWidth,
-        height: 355,
-        layout: { background: { type: ColorType.Solid, color: '#09111d' }, textColor: '#8291a8', fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Sukhumvit Set", "Prompt", Inter, sans-serif', fontSize: 11 },
+        width: initialWidth,
+        height: initialHeight,
+        layout: { background: { type: ColorType.Solid, color: '#09111d' }, textColor: '#94a3b8', fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Sukhumvit Set", "Prompt", Inter, sans-serif', fontSize: 12 },
         grid: { vertLines: { color: '#172334' }, horzLines: { color: '#172334' } },
         crosshair: { vertLine: { color: '#47c8bd', labelBackgroundColor: '#16323a' }, horzLine: { color: '#47c8bd', labelBackgroundColor: '#16323a' } },
         rightPriceScale: { borderColor: '#223047', scaleMargins: { top: 0.08, bottom: 0.22 } },
@@ -104,8 +108,14 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
       }
 
       observer = new ResizeObserver(entries => {
-        const width = entries[0]?.contentRect.width;
-        if (width) chart?.applyOptions({ width });
+        const rect = entries[0]?.contentRect;
+        if (rect?.width > 0) {
+          const nextWidth = Math.round(rect.width);
+          const nextHeight = rect.height > 140
+            ? Math.round(rect.height)
+            : Math.min(600, Math.max(320, nextWidth));
+          chart?.applyOptions({ width: nextWidth, height: nextHeight });
+        }
       });
       observer.observe(container);
     }

@@ -69,28 +69,24 @@ export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, 
           สแกนตามสไตล์ (Multi-Strategy) ↗
         </button>
         <a
-          href="#section-research"
-          onClick={(e) => {
-            e.preventDefault();
-            document.getElementById('section-research')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }}
+          href={`/research?symbol=${encodeURIComponent(symbol || 'PTT')}`}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
-            padding: '10px 14px',
+            padding: '10px 16px',
             borderRadius: '12px',
             background: 'rgba(56, 189, 248, 0.14)',
             border: '1px solid rgba(56, 189, 248, 0.35)',
-            color: '#38bdf8',
+            color: '#7dd3fc',
             fontWeight: 700,
-            fontSize: '12.5px',
+            fontSize: '14px',
             textDecoration: 'none',
             whiteSpace: 'nowrap',
           }}
         >
-          <Sparkles size={14} />
-          วิเคราะห์หุ้นด้วย AI &amp; Consensus ↓
+          <Sparkles size={15} />
+          Research &amp; AI ({symbol || 'PTT'}) ↗
         </a>
       </div>
     </section>

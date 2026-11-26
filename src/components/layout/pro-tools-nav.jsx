@@ -4,8 +4,10 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   BarChart3,
+  BookOpen,
   Calendar,
   Compass,
+  Globe2,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
@@ -14,56 +16,56 @@ export const PRO_TOOLS_CONFIG = [
   {
     id: 'risk',
     href: '/risk',
-    label: 'คำนวณไม้ & ความเสี่ยง',
+    label: 'คำนวณไม้ & 2R',
     sublabel: 'คุมพอร์ตด้วยความเสี่ยง 2R ไม่ให้พอร์ตแตก',
     icon: BarChart3,
-    badge: 'คุมความเสี่ยง 2R',
-    color: '#0d9488', // Teal
-  },
-  {
-    id: 'thai',
-    href: '/thai',
-    label: 'สแกนหุ้นขาขึ้นรอบใหญ่',
-    sublabel: 'Minervini Stage 2 หุ้นผู้นำตลาด',
-    icon: Compass,
-    badge: 'Stage 2',
-    color: '#059669', // Emerald
-  },
-  {
-    id: 'us',
-    href: '/us',
-    label: 'สแกนหุ้นสหรัฐฯ S&P 500',
-    sublabel: 'คัดหุ้น Growth & Thematic ETFs ทรงพลัง',
-    icon: TrendingUp,
-    badge: 'US 500',
-    color: '#38bdf8', // Cyan
+    badge: '2R Risk',
+    color: '#0d9488',
   },
   {
     id: 'backtest',
     href: '/backtest',
-    label: 'Backtest & ผลงาน 2R',
-    sublabel: 'ทดสอบย้อนหลังแท่งปิด EOD จริง + บันทึกเดินหน้า',
+    label: 'Backtest & ผลงาน',
+    sublabel: 'ทดสอบย้อนหลังแท่งปิด EOD จริงเต็มตลาด',
     icon: TrendingUp,
     badge: '2R Audit',
-    color: '#0284c7', // Sky Blue
+    color: '#0284c7',
   },
   {
-    id: 'dr-strategy',
-    href: '/dr-strategy',
-    label: 'เรดาร์แจ้งเตือนเสียง DR',
-    sublabel: 'ระบบเฝ้าดูและแจ้งเตือนเสียงภาษาไทย',
-    icon: Sparkles,
-    badge: 'Voice Alert',
-    color: '#f59e0b', // Amber
+    id: 'research',
+    href: '/research',
+    label: 'Research อัตโนมัติ',
+    sublabel: 'เป้านักวิเคราะห์ IAA ข่าว และ AI ออนไลน์',
+    icon: BookOpen,
+    badge: 'AUTO',
+    color: '#38bdf8',
+  },
+  {
+    id: 'thai',
+    href: '/thai',
+    label: 'หุ้นไทย Stage 2',
+    sublabel: 'โพยเช้า 09:30 & การบ้านเย็น 17:30',
+    icon: Compass,
+    badge: 'SET100',
+    color: '#059669',
+  },
+  {
+    id: 'dr',
+    href: '/dr',
+    label: 'DR80 หุ้นโลก',
+    sublabel: 'Fair Value Shield & โพย DR80',
+    icon: Globe2,
+    badge: 'DR80',
+    color: '#818cf8',
   },
   {
     id: 'calendar',
     href: '/calendar',
-    label: 'ปฏิทินเศรษฐกิจ & ข่าว',
+    label: 'ปฏิทินเศรษฐกิจ',
     sublabel: 'เช็กวันประกาศตัวเลขสำคัญก่อนเข้าเทรด',
     icon: Calendar,
-    badge: 'ข่าวสำคัญ',
-    color: '#d97706', // Amber
+    badge: 'Macro',
+    color: '#d97706',
   },
 ];
 

@@ -138,4 +138,20 @@ test('Thai workspace nav omits duplicate 3-broker tab and unified Backtest hub r
   for(const text of ['Backtest ย้อนหลังกฎ 2R','บันทึกเดินหน้า (Forward Ledger)','ไม่ใช่ผลเทรดจริงในอนาคต','58.3%','2.10','+6.60R','PTT','ADVANC','TP2 (+2R)']){
     assert.ok(hubHtml.includes(text),text);
   }
+  const ChartToolbox=component('../components/workspace/chart-toolbox.jsx').default;
+  const tbxHtml=renderToStaticMarkup(React.createElement(ChartToolbox,{
+    asset:{id:'thai',symbol:'PTT'},
+    bars:[],
+    analysis:null,
+    tradePlan:null,
+    freshness:'recent',
+    latestDay:'2026-11-25',
+    timeframe:'1D',
+    indicators:{ema20:true},
+    onToggleIndicator:()=>{},
+    onOpenAutomation:()=>{},
+  }));
+  for(const text of ['CONNECTED TOOLBOX','PTT','/risk?market=thai&amp;symbol=PTT','/research?symbol=PTT','/backtest?market=thai','ภาพรวม &amp; แนวรับต้าน']){
+    assert.ok(tbxHtml.includes(text),text);
+  }
 });

@@ -1,43 +1,364 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  Activity,
+  BarChart3,
+  BookOpen,
+  Calculator,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Radar,
+  SlidersHorizontal,
+  Target,
+  TrendingUp,
+} from 'lucide-react';
 import { analyzeIndicatorDetails } from '../../analysis/indicator-details.mjs';
 import { formatQuotePrice } from '../../markets/quote-format.mjs';
 
 function number(value, digits = 2) {
   return typeof value === 'number' && Number.isFinite(value)
-    ? value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }) : '—';
+    ? value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    : '—';
 }
 
-function Metric({ label, value, note, tone = '' }) {
-  return <div className="toolbox-metric"><span>{label}<small>{note}</small></span><strong className={tone}>{value}</strong></div>;
+function MetricCard({ label, value, note, tone = '' }) {
+  return (
+    <div className={`tbx-card ${tone ? `tbx-tone-${tone}` : ''}`}>
+      <span className="tbx-card-label">{label}</span>
+      <strong className={`tbx-card-value ${tone}`}>{value}</strong>
+      {note && <small className="tbx-card-note">{note}</small>}
+    </div>
+  );
 }
 
-export default function ChartToolbox({ asset, bars, analysis, tradePlan, freshness, latestDay, timeframe = '1D', chartOnly=false, indicators, onToggleIndicator, onOpenAutomation }) {
+export default function ChartToolbox({
+  asset,
+  bars,
+  analysis,
+  tradePlan,
+  freshness,
+  latestDay,
+  timeframe = '1D',
+  chartOnly = false,
+  indicators = {},
+  onToggleIndicator,
+  onOpenAutomation,
+}) {
   const [expanded, setExpanded] = useState(true);
-  const [tab, setTab] = useState('indicators');
-  const [category, setCategory] = useState('trend');
-  const [openGroup, setOpenGroup] = useState('levels');
-  const details = useMemo(() => { const base = analyzeIndicatorDetails(bars, timeframe); return base ? { ...base, pivots: analysis?.levels?.pivots ?? null } : null; }, [bars, timeframe, analysis]);
+  const [tab, setTab] = useState('overview');
+
+  const details = useMemo(() => {
+    const base = analyzeIndicatorDetails(bars, timeframe);
+    return base ? { ...base, pivots: analysis?.levels?.pivots ?? null } : null;
+  }, [bars, timeframe, analysis]);
+
   const hasData = Boolean(analysis && details);
   const current = hasData && freshness === 'recent' && !chartOnly;
-  const groups = (category === 'trend'
-    ? [['levels', 'Pivot Points & Levels'], ['averages', 'Trend Indicators'], ['volatility', 'Volatility'], ['volume', 'Volume']]
-    : [['momentum', 'Momentum Oscillators'], ['macd', 'MACD & Signal']]).filter(([key])=>asset.id!=='forex'||key!=='volume');
 
-  return <section className="chart-toolbox" aria-label="Toolbox ใต้กราฟ">
-    <button className="toolbox-heading" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><span><i>✧</i> TOOLBOX <small>{asset.symbol} · {hasData ? `${timeframe} ล่าสุด ${latestDay}` : 'รอข้อมูลราคา'}</small></span><b>{expanded ? 'ย่อ −' : 'เปิด +'}</b></button>
-    {expanded && <><div className="toolbox-tabs" role="tablist" aria-label="หมวด Toolbox">{[['signals', 'Core Signals'], ['indicators', 'Indicators'], ['alerts', 'Alerts']].map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'selected' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
-      {tab === 'indicators' && <div className="toolbox-body"><div className="toolbox-section-title"><span><b>◫</b><strong>Technical Indicators</strong><small>คำนวณจาก OHLCV จริง {timeframe} ของ {asset.symbol}</small></span><em className={hasData ? freshness === 'recent' ? 'current' : 'stale' : ''}>{hasData ? !chartOnly && freshness === 'recent' ? 'REAL DATA' : 'HISTORICAL' : 'NO FEED'}</em></div><div className="toolbox-category-tabs"><button className={category === 'trend' ? 'selected' : ''} onClick={() => { setCategory('trend'); setOpenGroup('levels'); }}>↗ Trend</button><button className={category === 'oscillator' ? 'selected' : ''} onClick={() => { setCategory('oscillator'); setOpenGroup('momentum'); }}>∿ Oscillator</button></div>{hasData ? <div className="toolbox-groups">{groups.map(([key, label]) => <div key={key} className="toolbox-group"><button className="toolbox-group-heading" aria-expanded={openGroup === key} onClick={() => setOpenGroup(value => value === key ? '' : key)}>{label}<span>{openGroup === key ? '−' : '+'}</span></button>{openGroup === key && <div className="toolbox-group-content">
-            {key === 'levels' && <><Metric label="แนวรับจาก Pivot" note={analysis.levels?.period === 'month' ? 'เดือนก่อนหน้า' : analysis.levels?.period === 'week' ? 'สัปดาห์ก่อนหน้า' : 'วันก่อนหน้า'} value={formatQuotePrice(analysis.support,asset)} tone="positive" /><Metric label="แนวต้านจาก Pivot" note={analysis.levels?.period === 'month' ? 'เดือนก่อนหน้า' : analysis.levels?.period === 'week' ? 'สัปดาห์ก่อนหน้า' : 'วันก่อนหน้า'} value={formatQuotePrice(analysis.resistance,asset)} tone="negative" />{details.pivots ? <><small>Traditional Pivot · {analysis.levels?.referenceFrom}–{analysis.levels?.referenceTo} · H {formatQuotePrice(details.pivots.reference.high,asset)} / L {formatQuotePrice(details.pivots.reference.low,asset)} / C {formatQuotePrice(details.pivots.reference.close,asset)}</small>{[['Traditional', details.pivots.standard]].map(([label, values]) => <div className="toolbox-pivot-set" key={label}><strong>{label}</strong><div className="toolbox-pivot-levels">{['s3','s2','s1','pivot','r1','r2','r3',...(label === 'Camarilla' ? ['s4','r4'] : [])].filter(key => Number.isFinite(values[key])).map(key => <span key={key}>{key.toUpperCase()} <b>{formatQuotePrice(values[key],asset)}</b></span>)}</div></div>)}</> : <div className="toolbox-empty">Pivot ไม่พร้อม · ต้องมีข้อมูล D1 ครบช่วงก่อนหน้าและ High มากกว่า Low</div>}{analysis.levels?.rrPlan && <div className="toolbox-signal-plan"><strong>แผนระยะ 1:2 · ราคาอ้างอิง {formatQuotePrice(analysis.levels.rrPlan.entry,asset)}</strong><div className="toolbox-paired"><span>Stop <b>{formatQuotePrice(analysis.levels.rrPlan.stop,asset)}</b></span><span>เป้า 2R <b>{formatQuotePrice(analysis.levels.rrPlan.target,asset)}</b></span></div><p>{analysis.levels.rrPlan.blocked ? 'WAIT · มีแนวต้านก่อนถึงเป้า 2R ต้องรอทะลุและยืนยันใหม่' : analysis.levels.rrPlan.status === 'UNCONFIRMED_ROOM' ? 'ไม่มี Pivot ต้านเหนือราคาในชุดนี้ ยังไม่ยืนยันพื้นที่ทำกำไร' : 'Pivot ถัดไปมีระยะถึง 2R · ยังต้องยืนยันเงื่อนไขเข้า'}</p><small>{analysis.levels.rrPlan.basis} · เป้า 2R เป็นเป้าคำนวณแผน</small></div>}<div className="toolbox-paired"><span>Donchian Low <b>{formatQuotePrice(details.donchianLower,asset)}</b></span><span>High <b>{formatQuotePrice(details.donchianUpper,asset)}</b></span></div><div className="toolbox-overlay-row"><button className="toolbox-overlay" aria-pressed={indicators.levels} onClick={() => onToggleIndicator('levels')}>{indicators.levels ? '✓' : '+'} แนวรับ / ต้าน</button><button className="toolbox-overlay" aria-pressed={indicators.donchian} onClick={() => onToggleIndicator('donchian')}>{indicators.donchian ? '✓' : '+'} Donchian 20</button></div></>}
-            {key === 'averages' && <><Metric label="EMA 20" note="ค่าเฉลี่ยถ่วงน้ำหนัก" value={formatQuotePrice(analysis.ema20,asset)} tone={analysis.price >= analysis.ema20 ? 'positive' : 'negative'} /><Metric label="EMA 50" note="แนวโน้มระยะกลาง" value={formatQuotePrice(analysis.ema50,asset)} /><Metric label="SMA 20" note="ค่าเฉลี่ยธรรมดา" value={formatQuotePrice(details.sma20,asset)} /><div className="toolbox-overlay-row"><button className="toolbox-overlay" aria-pressed={indicators.ema20} onClick={() => onToggleIndicator('ema20')}>{indicators.ema20 ? '✓' : '+'} EMA20</button><button className="toolbox-overlay" aria-pressed={indicators.ema50} onClick={() => onToggleIndicator('ema50')}>{indicators.ema50 ? '✓' : '+'} EMA50</button><button className="toolbox-overlay" aria-pressed={indicators.sma20} onClick={() => onToggleIndicator('sma20')}>{indicators.sma20 ? '✓' : '+'} SMA20</button><button className="toolbox-overlay" aria-pressed={indicators.vwap} disabled={!analysis.vwapSeries?.length} onClick={() => onToggleIndicator('vwap')}>{indicators.vwap ? '✓' : '+'} VWAP*</button></div><small>VWAP* สะสมจากช่วงแท่งที่โหลดเท่านั้น</small></>}
-            {key === 'volatility' && <><Metric label="ATR 14" note="ระยะเหวี่ยงเฉลี่ยต่อแท่ง" value={`${formatQuotePrice(details.atr14,asset)} · ${number(details.atrPercent, 1)}%`} /><Metric label="Bollinger Upper" note="20 แท่ง · 2σ" value={formatQuotePrice(analysis.bollinger.upper,asset)} /><Metric label="Bollinger Middle" note="20 แท่ง" value={formatQuotePrice(analysis.bollinger.middle,asset)} /><Metric label="Bollinger Lower" note="20 แท่ง · 2σ" value={formatQuotePrice(analysis.bollinger.lower,asset)} /><button className="toolbox-overlay" aria-pressed={indicators.bollinger} onClick={() => onToggleIndicator('bollinger')}>{indicators.bollinger ? '✓' : '+'} Bollinger Bands บนกราฟ</button></>}
-            {key === 'volume' && <><Metric label="Volume ล่าสุด" note={`แท่ง ${timeframe}`} value={number(details.volume, 0)} /><Metric label="เฉลี่ย 20 แท่ง" note="ไม่รวมแท่งล่าสุด" value={number(details.volumeAverage20, 0)} /><Metric label="Relative Volume" note="เทียบค่าเฉลี่ย 20 แท่ง" value={details.relativeVolume === null ? '—' : `${number(details.relativeVolume, 2)}×`} /><Metric label="OBV" note="On Balance Volume" value={number(details.obv, 0)} /><button className="toolbox-overlay" aria-pressed={indicators.volume} onClick={() => onToggleIndicator('volume')}>{indicators.volume ? '✓' : '+'} Volume บนกราฟ</button></>}
-            {key === 'momentum' && <><Metric label="RSI 14" note={analysis.rsi14 >= 70 ? 'เขตสูง' : analysis.rsi14 <= 30 ? 'เขตต่ำ' : 'กลางกรอบ'} value={number(analysis.rsi14, 1)} tone={analysis.rsi14 >= 70 ? 'negative' : analysis.rsi14 <= 30 ? 'positive' : ''} /><div className="toolbox-gauge"><i style={{ left: `${Math.max(0, Math.min(100, analysis.rsi14))}%` }} /></div><Metric label="Stochastic %K" note="14 แท่ง" value={number(details.stochasticK, 1)} /><Metric label="Stochastic %D" note="ค่าเฉลี่ย %K สามจุด" value={number(details.stochasticD, 1)} /></>}
-            {key === 'macd' && <><Metric label="MACD Line" note="EMA12 − EMA26" value={number(analysis.macd, 3)} /><Metric label="Signal Line" note="EMA9 ของ MACD" value={number(analysis.macdSignal, 3)} /><Metric label="Histogram" note="MACD − Signal" value={number(analysis.macdHistogram, 3)} tone={analysis.macdHistogram >= 0 ? 'positive' : 'negative'} /></>}
-          </div>}</div>)}</div> : <div className="toolbox-empty">{bars?.length ? `มีแท่ง ${bars.length} แท่ง · ต้องมีอย่างน้อย 50 แท่งเพื่อเปิดหมวดอินดิเคเตอร์` : 'ยังไม่มีแท่งราคาจริงสำหรับคำนวณ Indicator · ข้อมูล DEMO ไม่ถูกนำมาคิด'}</div>}<p className="toolbox-footnote">{hasData ? `ข้อมูล ${freshness === 'recent' ? 'ตามรอบตลาดล่าสุด' : 'ย้อนหลังเก่า'} · อินดิเคเตอร์ไม่ใช่สัญญาณเข้าเทรด` : 'รอข้อมูลจากผู้ให้บริการราคา'}</p></div>}
-      {tab === 'signals' && <div className="toolbox-body"><div className="toolbox-section-title"><span><b>✳</b><strong>Core Signals</strong><small>เงื่อนไขจากกราฟ {asset.symbol} · {timeframe}</small></span><em className={tradePlan?.tradeAllowed ? 'current' : ''}>{tradePlan?.tradeAllowed ? 'WATCH ENTRY' : 'WAIT'}</em></div>{current ? <><div className="toolbox-signal-plan"><strong>{['thai','dr','us'].includes(asset.id)?'ดูแผน Swing ในตารางสัญญาณ':tradePlan?.tradeAllowed ? 'มีโซนราคาที่จับตา' : 'ยังไม่มีแผนที่ผ่านเกณฑ์'}</strong><p>ดูสัญญาณระบบเพื่อยืนยันจุดเข้า</p><button onClick={onOpenAutomation}>เปิดตารางสัญญาณ ↗</button>{tradePlan?.tradeAllowed && <div className="toolbox-paired"><span>TP1 <b>{formatQuotePrice(tradePlan.tp1,asset)}</b></span><span>Stop <b>{formatQuotePrice(tradePlan.stopLoss,asset)}</b></span></div>}</div><div className="toolbox-signal-events">{analysis.events.map(event => <span key={event.label} className={event.tone}>{event.label}</span>)}</div></> : <div className="toolbox-empty">รอแท่ง {timeframe} ล่าสุดและประวัติราคาอย่างน้อย 50 แท่ง</div>}<p className="toolbox-footnote">ระดับราคาบนกราฟใช้ประกอบการติดตามสัญญาณ</p></div>}
-      {tab === 'alerts' && <div className="toolbox-body"><div className="toolbox-section-title"><span><b>♧</b><strong>AutoPick Alerts</strong><small>เหตุการณ์เข้า · TP1 · SL</small></span><em>WEB</em></div><div className="toolbox-empty">เมื่อ AutoPick เปิดสแกนและมีเหตุการณ์ ระบบจะแจ้งในเว็บขณะเปิดหน้า และบันทึกรายการให้อ่านย้อนหลัง</div><button className="toolbox-alert-action" onClick={onOpenAutomation}>ดู AutoPick และเหตุการณ์ <span>↗</span></button></div>}
-    </>}
-  </section>;
+  // Build deep-linked URLs carrying current symbol & reference entry/SL across tools
+  const riskMarket = ['thai', 'dr', 'us', 'tfex', 'forex'].includes(asset?.id) ? asset.id : 'thai';
+  const refEntry = tradePlan?.entry ?? analysis?.levels?.rrPlan?.entry ?? analysis?.price ?? null;
+  const refStop = tradePlan?.stopLoss ?? analysis?.levels?.rrPlan?.stop ?? analysis?.support ?? null;
+  const refTarget = tradePlan?.tp1 ?? analysis?.levels?.rrPlan?.target ?? analysis?.resistance ?? null;
+
+  const riskParams = new URLSearchParams({ market: riskMarket, symbol: asset?.symbol || '' });
+  if (Number.isFinite(refEntry) && refEntry > 0) riskParams.set('entry', Number(refEntry).toFixed(2));
+  if (Number.isFinite(refStop) && refStop > 0) riskParams.set('sl', Number(refStop).toFixed(2));
+  const riskHref = `/risk?${riskParams.toString()}`;
+  const researchHref = `/research?symbol=${encodeURIComponent(asset?.symbol || 'PTT')}`;
+  const backtestMarket = ['thai', 'dr', 'us'].includes(asset?.id) ? asset.id : 'thai';
+  const backtestHref = `/backtest?market=${backtestMarket}`;
+
+  const overlayItems = [
+    { key: 'ema20', label: 'EMA 20', value: hasData ? formatQuotePrice(analysis.ema20, asset) : '—', desc: 'แนวโน้มระยะสั้น' },
+    { key: 'ema50', label: 'EMA 50', value: hasData ? formatQuotePrice(analysis.ema50, asset) : '—', desc: 'แนวโน้มระยะกลาง' },
+    { key: 'sma20', label: 'SMA 20', value: hasData ? formatQuotePrice(details.sma20, asset) : '—', desc: 'เส้นค่าเฉลี่ย 20 แท่ง' },
+    { key: 'levels', label: 'แนวรับ / ต้าน', value: hasData ? `${formatQuotePrice(analysis.support, asset)} / ${formatQuotePrice(analysis.resistance, asset)}` : '—', desc: 'เส้น Pivot + เป้า 2R' },
+    { key: 'bollinger', label: 'Bollinger Bands', value: hasData ? `${formatQuotePrice(analysis.bollinger.lower, asset)} – ${formatQuotePrice(analysis.bollinger.upper, asset)}` : '—', desc: 'กรอบความผันผวน 2σ' },
+    { key: 'donchian', label: 'Donchian 20', value: hasData ? `${formatQuotePrice(details.donchianLower, asset)} – ${formatQuotePrice(details.donchianUpper, asset)}` : '—', desc: 'กรอบไฮ-โลว์ 20 แท่ง' },
+    { key: 'vwap', label: 'VWAP*', value: hasData && analysis.vwapSeries?.length ? formatQuotePrice(analysis.vwapSeries.at(-1)?.value, asset) : '—', desc: 'ต้นทุนเฉลี่ยถ่วงวอลุ่ม', disabled: !analysis?.vwapSeries?.length },
+    ...(asset?.id !== 'forex' ? [{ key: 'volume', label: 'Volume', value: hasData ? number(details.volume, 0) : '—', desc: 'แถบปริมาณซื้อขายใต้กราฟ' }] : []),
+  ];
+
+  const tabs = [
+    { id: 'overview', label: 'ภาพรวม & แนวรับต้าน', icon: Layers },
+    { id: 'overlays', label: 'เส้นบนกราฟ (Overlays)', icon: SlidersHorizontal },
+    { id: 'plan', label: 'แผน 2R & เชื่อมต่อ', icon: Target },
+    { id: 'momentum', label: 'โมเมนตัม & วอลุ่ม', icon: Activity },
+  ];
+
+  const rsiValue = hasData ? Math.max(0, Math.min(100, analysis.rsi14)) : 50;
+  const rsiNote = !hasData ? 'รอข้อมูล' : analysis.rsi14 >= 70 ? 'โซนตึงตัวสูง (Overbought)' : analysis.rsi14 <= 30 ? 'โซนขายมากเกิน (Oversold)' : 'โซนสมดุล';
+
+  return (
+    <section className="chart-toolbox tbx-modern" aria-label="เครื่องมือวิเคราะห์กราฟและเชื่อมต่อแผนเทรด">
+      <div className="tbx-header">
+        <div className="tbx-header-left">
+          <span className="tbx-kicker">CONNECTED TOOLBOX · {asset.symbol}</span>
+          <h3>เครื่องมือวิเคราะห์กราฟ &amp; เชื่อมต่อแผนเทรด</h3>
+          <p>
+            {hasData
+              ? `คำนวณจากแท่งจริง ${timeframe} ล่าสุด ${latestDay} · กดเปิดเส้นบนกราฟหรือส่งราคาต่อไปคำนวณไม้และ Research ได้ทันที`
+              : `เลือกหุ้นหรือรอข้อมูลแท่ง ${timeframe} ของ ${asset.symbol} เพื่อปลดล็อกเครื่องมือครบทุกแท็บ`}
+          </p>
+        </div>
+        <div className="tbx-header-right">
+          <span className={`tbx-status-pill ${current ? 'is-live' : hasData ? 'is-hist' : 'is-wait'}`}>
+            {current ? '● ข้อมูลล่าสุด' : hasData ? '● ข้อมูลย้อนหลัง' : '○ รอฟีดราคา'}
+          </span>
+          <button
+            type="button"
+            className="tbx-collapse-btn"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(value => !value)}
+          >
+            {expanded ? <><ChevronUp size={16} /> ย่อแผง</> : <><ChevronDown size={16} /> เปิดแผง</>}
+          </button>
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="tbx-content">
+          <div className="tbx-tabs" role="tablist" aria-label="สลับหมวดเครื่องมือวิเคราะห์">
+            {tabs.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  className={`tbx-tab-btn ${tab === item.id ? 'is-active' : ''}`}
+                  onClick={() => setTab(item.id)}
+                >
+                  <Icon size={16} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {tab === 'overview' && (
+            <div className="tbx-pane">
+              {hasData ? (
+                <>
+                  <div className="tbx-metric-grid">
+                    <MetricCard
+                      label="แนวรับสำคัญ (Support)"
+                      value={formatQuotePrice(analysis.support, asset)}
+                      note={analysis.levels?.period === 'month' ? 'Traditional Pivot เดือนก่อน' : analysis.levels?.period === 'week' ? 'Traditional Pivot สัปดาห์ก่อน' : 'Traditional Pivot วันก่อน'}
+                      tone="positive"
+                    />
+                    <MetricCard
+                      label="แนวต้านสำคัญ (Resistance)"
+                      value={formatQuotePrice(analysis.resistance, asset)}
+                      note="โซนแบ่งทำกำไร / ทดสอบแรงขาย"
+                      tone="negative"
+                    />
+                    <MetricCard
+                      label="EMA 20 / EMA 50"
+                      value={`${formatQuotePrice(analysis.ema20, asset)} / ${formatQuotePrice(analysis.ema50, asset)}`}
+                      note={analysis.price >= analysis.ema20 ? 'ราคายืนเหนือ EMA 20 (แรงซื้อคุม)' : 'ราคาต่ำกว่า EMA 20 (ระวังอ่อนแรง)'}
+                      tone={analysis.price >= analysis.ema20 ? 'positive' : 'negative'}
+                    />
+                    <MetricCard
+                      label="RSI (14) · ความแกว่ง ATR"
+                      value={`${number(analysis.rsi14, 1)} · ${number(details.atrPercent, 1)}%`}
+                      note={rsiNote}
+                    />
+                  </div>
+
+                  {details.pivots?.standard && (
+                    <div className="tbx-pivot-panel">
+                      <div className="tbx-subhead">
+                        <strong>ระดับราคา Pivot Points ({analysis.levels?.referenceFrom}–{analysis.levels?.referenceTo})</strong>
+                        <button
+                          type="button"
+                          className={`tbx-inline-toggle ${indicators.levels ? 'is-on' : ''}`}
+                          aria-pressed={Boolean(indicators.levels)}
+                          onClick={() => onToggleIndicator?.('levels')}
+                        >
+                          {indicators.levels ? '✓ แสดงบนกราฟอยู่' : '+ วาดเส้นบนกราฟ'}
+                        </button>
+                      </div>
+                      <div className="tbx-pivot-chips">
+                        {['s3', 's2', 's1', 'pivot', 'r1', 'r2', 'r3']
+                          .filter(key => Number.isFinite(details.pivots.standard[key]))
+                          .map(key => (
+                            <div key={key} className={`tbx-pivot-chip ${key.startsWith('s') ? 'is-sup' : key.startsWith('r') ? 'is-res' : 'is-piv'}`}>
+                              <span>{key === 'pivot' ? 'PIVOT' : key.toUpperCase()}</span>
+                              <b>{formatQuotePrice(details.pivots.standard[key], asset)}</b>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="tbx-empty">
+                  {bars?.length
+                    ? `มีแท่งราคา ${bars.length} แท่ง — ระบบต้องใช้แท่งปิดจริงอย่างน้อย 50 แท่งเพื่อคำนวณ EMA50, Pivot และ RSI`
+                    : `ยังไม่มีแท่งราคาจริงสำหรับ ${asset.symbol} ในกรอบเวลา ${timeframe}`}
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === 'overlays' && (
+            <div className="tbx-pane">
+              <div className="tbx-overlay-grid">
+                {overlayItems.map((item) => {
+                  const isOn = Boolean(indicators[item.key]);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      disabled={!hasData || item.disabled}
+                      aria-pressed={isOn}
+                      className={`tbx-overlay-card ${isOn ? 'is-on' : ''}`}
+                      onClick={() => onToggleIndicator?.(item.key)}
+                    >
+                      <div className="tbx-overlay-top">
+                        <strong>{item.label}</strong>
+                        <span className="tbx-switch-badge">{isOn ? 'เปิดบนกราฟ' : 'ปิดอยู่'}</span>
+                      </div>
+                      <div className="tbx-overlay-val">{item.value}</div>
+                      <small>{item.desc}</small>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="tbx-hint">กดที่การ์ดใดก็ได้เพื่อเปิดหรือซ่อนเส้นอินดิเคเตอร์บนกราฟจตุรัสด้านบนทันที</p>
+            </div>
+          )}
+
+          {tab === 'plan' && (
+            <div className="tbx-pane">
+              <div className="tbx-plan-grid">
+                <div className="tbx-plan-summary">
+                  <div className="tbx-subhead">
+                    <strong>กรอบแผนความเสี่ยง 2R · {asset.symbol}</strong>
+                    <span className={`tbx-status-pill ${tradePlan?.tradeAllowed ? 'is-live' : 'is-hist'}`}>
+                      {tradePlan?.tradeAllowed ? 'พร้อมวางแผนเข้า' : 'เฝ้าดู / รอยืนยัน'}
+                    </span>
+                  </div>
+                  {hasData ? (
+                    <>
+                      <div className="tbx-plan-levels">
+                        <div>
+                          <span>จุดอ้างอิงเข้า (Entry)</span>
+                          <strong>{formatQuotePrice(refEntry, asset)}</strong>
+                        </div>
+                        <div>
+                          <span>จุดคัทลอส (Stop Loss)</span>
+                          <strong className="negative">{formatQuotePrice(refStop, asset)}</strong>
+                        </div>
+                        <div>
+                          <span>เป้าทำกำไร 2R (Target)</span>
+                          <strong className="positive">{formatQuotePrice(refTarget, asset)}</strong>
+                        </div>
+                      </div>
+                      {analysis.events?.length > 0 && (
+                        <div className="tbx-events-row">
+                          {analysis.events.map(event => (
+                            <span key={event.label} className={`tbx-event-tag ${event.tone}`}>{event.label}</span>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <p className="tbx-hint">รอแท่งราคาจริงครบเกณฑ์เพื่อคำนวณระดับ Entry / Stop Loss / Target 2R</p>
+                  )}
+                </div>
+
+                <div className="tbx-workflow-cards">
+                  <Link href={riskHref} className="tbx-link-card is-teal">
+                    <Calculator size={20} />
+                    <div>
+                      <strong>ส่งไปคำนวณจำนวนหุ้น 2R ↗</strong>
+                      <small>ดึงราคาเข้า {formatQuotePrice(refEntry, asset)} และจุดคัท {formatQuotePrice(refStop, asset)} ไปคำนวณขนาดไม้ให้อัตโนมัติ</small>
+                    </div>
+                  </Link>
+                  <Link href={researchHref} className="tbx-link-card is-sky">
+                    <BookOpen size={20} />
+                    <div>
+                      <strong>เปิดห้อง Research อัตโนมัติ ({asset.symbol}) ↗</strong>
+                      <small>ดูเป้านักวิเคราะห์ IAA, งบพื้นฐาน, ข่าวล่าสุด และบทวิเคราะห์ AI</small>
+                    </div>
+                  </Link>
+                  <Link href={backtestHref} className="tbx-link-card is-amber">
+                    <BarChart3 size={20} />
+                    <div>
+                      <strong>ตรวจสถิติ Backtest กฎ 2R ↗</strong>
+                      <small>เช็ก Win Rate, Profit Factor และตารางย้อนหลังทุกไม้เต็มตลาด</small>
+                    </div>
+                  </Link>
+                  <button type="button" className="tbx-link-card is-purple" onClick={onOpenAutomation}>
+                    <Radar size={20} />
+                    <div>
+                      <strong>สแกนหาหุ้นทรงสวยทั้งตลาด ↗</strong>
+                      <small>เปิด Multi-Strategy Scanner เปรียบเทียบหุ้นตัวอื่นในกลุ่มเดียวกัน</small>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'momentum' && (
+            <div className="tbx-pane">
+              {hasData ? (
+                <>
+                  <div className="tbx-rsi-bar-card">
+                    <div className="tbx-subhead">
+                      <strong>RSI (14): {number(analysis.rsi14, 1)}</strong>
+                      <span>{rsiNote}</span>
+                    </div>
+                    <div className="tbx-rsi-track">
+                      <span className="tbx-rsi-pin" style={{ left: `${rsiValue}%` }} />
+                    </div>
+                    <div className="tbx-rsi-scale">
+                      <span>0 · ขายมากเกิน</span>
+                      <span>30</span>
+                      <span>50 · สมดุล</span>
+                      <span>70</span>
+                      <span>100 · ซื้อมากเกิน</span>
+                    </div>
+                  </div>
+                  <div className="tbx-metric-grid">
+                    <MetricCard label="MACD Line" value={number(analysis.macd, 3)} note="EMA12 − EMA26" />
+                    <MetricCard label="MACD Histogram" value={number(analysis.macdHistogram, 3)} note={`Signal ${number(analysis.macdSignal, 3)}`} tone={analysis.macdHistogram >= 0 ? 'positive' : 'negative'} />
+                    <MetricCard label="Stochastic %K / %D" value={`${number(details.stochasticK, 1)} / ${number(details.stochasticD, 1)}`} note="โมเมนตัม 14 แท่ง" />
+                    <MetricCard label="ATR (14) ความผันผวน" value={`${formatQuotePrice(details.atr14, asset)} (${number(details.atrPercent, 1)}%)`} note="ระยะเหวี่ยงเฉลี่ยต่อแท่ง" />
+                    {asset?.id !== 'forex' && (
+                      <>
+                        <MetricCard label="Relative Volume (RVOL)" value={details.relativeVolume == null ? '—' : `${number(details.relativeVolume, 2)}×`} note={`ล่าสุด ${number(details.volume, 0)} vs เฉลี่ย ${number(details.volumeAverage20, 0)}`} tone={(details.relativeVolume ?? 0) >= 1.2 ? 'positive' : ''} />
+                        <MetricCard label="OBV (สะสมวอลุ่ม)" value={number(details.obv, 0)} note="On-Balance Volume" />
+                      </>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="tbx-empty">รอข้อมูลแท่งจริงอย่างน้อย 50 แท่งเพื่อแสดงค่าโมเมนตัมและวอลุ่ม</div>
+              )}
+            </div>
+          )}
+
+          {/* Always-visible Connected Action Bar */}
+          <div className="tbx-connect-bar">
+            <span className="tbx-connect-label">ไปต่อจาก {asset.symbol}:</span>
+            <div className="tbx-connect-actions">
+              <Link href={riskHref} className="tbx-quick-link"><Calculator size={15} /> คำนวณไม้ 2R</Link>
+              <Link href={researchHref} className="tbx-quick-link"><BookOpen size={15} /> Research {asset.symbol}</Link>
+              <Link href={backtestHref} className="tbx-quick-link"><TrendingUp size={15} /> Backtest เต็มตลาด</Link>
+              <button type="button" className="tbx-quick-link" onClick={onOpenAutomation}><Radar size={15} /> สแกนทั้งตลาด</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
