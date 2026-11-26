@@ -11,9 +11,11 @@ export async function GET(request) {
     if (!symbols.length) return baseGet(request);
     const quotes = await fetchWatchlistQuotes(symbols, 'us');
     const hasAvailable = quotes.some(q => q.status === 'available');
+    const liveProvider = quotes.find(q => q.provider === 'webull' || q.provider === 'fmp')?.provider ?? null;
     return Response.json({
         status: hasAvailable ? 'available' : 'unavailable',
-        isLiveFeed: false,
+        isLiveFeed: Boolean(liveProvider),
+        provider: liveProvider || (hasAvailable ? 'eod-or-yahoo' : null),
         generatedAt: new Date().toISOString(),
         market: 'us',
         quotes,

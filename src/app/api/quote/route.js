@@ -20,7 +20,7 @@ export async function GET(request) {
     }
     return Response.json({
         ...first,
-        isLiveFeed: false,
+        isLiveFeed: first.provider === 'webull' || first.provider === 'fmp',
         generatedAt: new Date().toISOString(),
     }, { headers: privateHeaders });
 }

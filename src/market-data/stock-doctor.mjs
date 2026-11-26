@@ -6,6 +6,7 @@ import { enrichThaiRow, enrichUsRow } from './contracts/v1/adapters.mjs';
 import { calcIndicativePrice, scoreDRCandidate, TOP_THAI_DIVIDEND_STOCKS } from '../dr/strategy-tracker.mjs';
 import { DR_SPECS } from '../dr/strategy-feed.mjs';
 import { drTradingHoursInfo } from '../markets/dr-sessions.mjs';
+import { fetchUsLiveQuotes } from './us-live-quotes.mjs';
 
 const createYahoo = () =>
   new YahooFinance({
@@ -160,14 +161,37 @@ export async function fetchLiveQuotesBySymbol(assets = []) {
 
   if (!toFetch.length) return result;
 
+  const usItems = toFetch.filter(item => item.zone === 'America/New_York');
+  const remainingFetch = [];
+  if (usItems.length) {
+    try {
+      const usQuotes = await fetchUsLiveQuotes(usItems);
+      for (const item of toFetch) {
+        const hit = usQuotes.get(item.asset.symbol);
+        if (hit) {
+          quoteCache.set(item.ticker, { value: hit, expiresAt: now + QUOTE_TTL_MS });
+          result.set(item.asset.symbol, hit);
+        } else {
+          remainingFetch.push(item);
+        }
+      }
+    } catch {
+      remainingFetch.push(...toFetch);
+    }
+  } else {
+    remainingFetch.push(...toFetch);
+  }
+
+  if (!remainingFetch.length) return result;
+
   try {
     const client = process.env.STORAGE_PROVIDER === 'd1' ? createYahoo() : yahoo;
-    const tickers = [...new Set(toFetch.map(item => item.ticker))];
+    const tickers = [...new Set(remainingFetch.map(item => item.ticker))];
     const rawQuotes = await client.quote(tickers);
     const quotesArray = Array.isArray(rawQuotes) ? rawQuotes : rawQuotes ? [rawQuotes] : [];
     const byTicker = new Map(quotesArray.filter(Boolean).map(q => [String(q.symbol || '').toUpperCase(), q]));
 
-    for (const item of toFetch) {
+    for (const item of remainingFetch) {
       const q = byTicker.get(item.ticker.toUpperCase());
       if (!q || !Number.isFinite(q.regularMarketPrice) || q.regularMarketPrice <= 0) continue;
 
@@ -773,6 +797,14 @@ export async function fetchWatchlistQuotes(symbols = [], market = 'thai') {
       label = usEnriched.stageLabel ?? null;
     }
 
+    const sourceLabel = q?.provider === 'webull'
+      ? 'Webull OpenAPI · Live Market'
+      : q?.provider === 'fmp'
+        ? 'FMP · Live Market'
+        : q
+          ? 'Yahoo Finance · Live Market'
+          : 'Yahoo Finance · Historical EOD';
+
     return {
       symbol: asset.symbol,
       instrumentId: asset.instrumentId,
@@ -783,7 +815,8 @@ export async function fetchWatchlistQuotes(symbols = [], market = 'thai') {
       change: Number.isFinite(price) && Number.isFinite(changePercent) ? Number((price - price / (1 + changePercent / 100)).toFixed(2)) : null,
       observedAt,
       dataAsOf: observedAt,
-      source: q ? 'Yahoo Finance · Live Market' : 'Yahoo Finance · Historical EOD',
+      provider: q?.provider ?? (q ? 'yahoo' : null),
+      source: sourceLabel,
       trend,
       score,
       label,

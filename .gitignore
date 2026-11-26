@@ -27,3 +27,4 @@ webull*_sdk.log*
 .dev.vars
 .dev.vars.*
 dist/
+conf/
