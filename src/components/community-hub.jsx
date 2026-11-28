@@ -19,7 +19,7 @@ function RetryPending({busy,retryAt,retry}) {
   const seconds=Math.max(0,Math.ceil((retryAt-now)/1000));
   return <button className="account-secondary" disabled={busy||seconds>0} onClick={retry}>{seconds>0?`ลองรายการเดิมได้ใน ${seconds} วินาที`:'ลองรายการเดิมอีกครั้ง'}</button>;
 }
-export default function CommunityHub({team=false, plaza: Plaza}) {
+export default function CommunityHub({team=false, plaza: Plaza, plazaProps}) {
   const [page,setPage]=useState(1),[selected,setSelected]=useState(null),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0);
   const [{busy,uncertain,error,retryAt},setWriteState]=useState({busy:false,uncertain:false,error:'',retryAt:0});
   const writer=useRef(null),incoming=useRef(null);
@@ -45,7 +45,7 @@ export default function CommunityHub({team=false, plaza: Plaza}) {
         {!team&&<NewThread disabled={disabled} write={write} onCreated={id=>setSelected({kind:'thread',id})}/>}
       </aside><section className="community-conversation">
         {Plaza && data.access.rooms && selected && <button className="account-secondary" onClick={()=>setSelected(null)}>← กลับลานนักเทรด</button>}
-        {selected?<Channel key={`${selected.kind}:${selected.id}`} selected={selected} revision={revision} write={write} disabled={disabled} onRead={overview.reload}/>:Plaza && data.access.rooms ? <Plaza rooms={data.rooms} onEnter={id=>setSelected({kind:'room',id})}/> :<div className="account-card community-welcome"><h2>{team?'เลือกหัวข้อเพื่อดูแลสมาชิก':'เลือกห้อง หรือเปิดหัวข้อกับทีม'}</h2><p>ข้อความเก็บในระบบเดียวกับบัญชี LINE ของคุณ การแจ้งข้อความใหม่ทำงานขณะเปิดหน้านี้</p><p>ความเห็นในห้องสมาชิกไม่ได้เป็นคำสั่งซื้อขายหรือผลสแกนของ AutoPick</p></div>}</section></div>
+        {selected?<Channel key={`${selected.kind}:${selected.id}`} selected={selected} revision={revision} write={write} disabled={disabled} onRead={overview.reload}/>:Plaza && data.access.rooms ? <Plaza {...plazaProps} rooms={data.rooms} onEnter={id=>setSelected({kind:'room',id})}/> :<div className="account-card community-welcome"><h2>{team?'เลือกหัวข้อเพื่อดูแลสมาชิก':'เลือกห้อง หรือเปิดหัวข้อกับทีม'}</h2><p>ข้อความเก็บในระบบเดียวกับบัญชี LINE ของคุณ การแจ้งข้อความใหม่ทำงานขณะเปิดหน้านี้</p><p>ความเห็นในห้องสมาชิกไม่ได้เป็นคำสั่งซื้อขายหรือผลสแกนของ AutoPick</p></div>}</section></div>
       {team&&data.access.admin&&<CommunityAdmin revision={revision} write={write} disabled={disabled}/>}
     </>}
   </div>;
