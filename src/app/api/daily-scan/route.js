@@ -1,3 +1,4 @@
+import { scanDayCredit } from '../../../community/scan-level.mjs';
 import {assessThaiDailyFeed,closedThaiChartBars} from '../../../market-data/thai-feed-meta.mjs';
 import {ALL_ASSETS} from '../../../markets/catalog.mjs';
 import { rateLimit } from '../../../security/request-guard.mjs';
@@ -80,6 +81,9 @@ export async function GET(request) {
     }
   }
   const report = { status: 'complete', tier: rights.tier, scannedAt: new Date().toISOString(), timeframe: '1d', results };
-  (await storage.run('INSERT INTO customer_daily_reports VALUES(?,?) ON CONFLICT(member_id) DO UPDATE SET report_json=excluded.report_json',member.id, JSON.stringify(report)));
+  await storage.batch([
+    {sql:'INSERT INTO customer_daily_reports(member_id,report_json) VALUES(?,?) ON CONFLICT(member_id) DO UPDATE SET report_json=excluded.report_json',params:[member.id,JSON.stringify(report)]},
+    ...scanDayCredit(member.id,today,results),
+  ]);
   return Response.json(report, { headers: HEADERS });
 }
