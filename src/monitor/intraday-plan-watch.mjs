@@ -3,12 +3,14 @@ import { speakableSymbol } from '../auto-pick/announcements.mjs';
 import { hasDrNightSession } from '../markets/dr-sessions.mjs';
 import { delayedChartSnapshot } from '../market-data/delayed-candles.mjs';
 import { analyzeCandles } from '../analysis/technical.mjs';
+import { fetchUsLiveQuotes } from '../market-data/us-live-quotes.mjs';
+import { activeReferenceSignals } from '../signals/store.mjs';
+import { memberFavorites } from '../membership/favorites.mjs';
 
-const CACHE_TTL_MS = 5 * 60_000;
+const CACHE_TTL_MS = 60_000;
 const TRIGGER_CACHE = new Map();
-let cachedResult = null;
-let cachedAt = 0;
-let inflight = null;
+const scanCache = new Map();
+const scanInflight = new Map();
 
 const CORE_INTRADAY_WATCH = [
   // Top liquid SET100 leaders
@@ -31,6 +33,15 @@ const CORE_INTRADAY_WATCH = [
   { market: 'dr', symbol: 'MSFT80' },
   { market: 'dr', symbol: 'BABA80' },
   { market: 'dr', symbol: 'TENCENT80' },
+  // Top liquid US leaders (Webull Production)
+  { market: 'us', symbol: 'NVDA' },
+  { market: 'us', symbol: 'AAPL' },
+  { market: 'us', symbol: 'MSFT' },
+  { market: 'us', symbol: 'PLTR' },
+  { market: 'us', symbol: 'TSLA' },
+  { market: 'us', symbol: 'AMD' },
+  { market: 'us', symbol: 'META' },
+  { market: 'us', symbol: 'AMZN' },
 ];
 
 const ASSET_MAP = new Map(ALL_ASSETS.map((a) => [`${a.id}:${a.symbol}`, a]));
@@ -74,18 +85,25 @@ export function bangkokClock(now = Date.now()) {
   const drNightOpen =
     (isWeekday && minutes >= 19 * 60) ||
     (!['Sun', 'Mon'].includes(weekday) && minutes <= 2 * 60 + 45);
+  const usPreOpen = isWeekday && minutes >= 15 * 60 && minutes < 20 * 60 + 30;
+  const usOpen =
+    (isWeekday && minutes >= 20 * 60 + 30) ||
+    (!['Sun', 'Mon'].includes(weekday) && minutes < 3 * 60);
+  const usPostOpen = !['Sun', 'Mon'].includes(weekday) && minutes >= 3 * 60 && minutes < 7 * 60;
 
-  return { day, weekday, hour, minute, minutes, thaiOpen, drDayOpen, drNightOpen };
+  return { day, weekday, hour, minute, minutes, thaiOpen, drDayOpen, drNightOpen, usPreOpen, usOpen, usPostOpen };
 }
 
 function round2(n) {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
-function formatBaht(n) {
-  return Number.isFinite(n)
-    ? n.toLocaleString('th-TH', { minimumFractionDigits: n < 10 ? 2 : 0, maximumFractionDigits: 2 })
-    : '';
+function formatPrice(n, market = 'thai') {
+  if (!Number.isFinite(n)) return '';
+  if (market === 'us') {
+    return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  return n.toLocaleString('th-TH', { minimumFractionDigits: n < 10 ? 2 : 0, maximumFractionDigits: 2 });
 }
 
 export function evaluateIntradayPlanTrigger({
@@ -95,6 +113,9 @@ export function evaluateIntradayPlanTrigger({
   changePct = null,
   bars = [],
   analysis = null,
+  customPlan = null,
+  isWatched = false,
+  sourceName = null,
   day,
   now = Date.now(),
 }) {
@@ -112,25 +133,54 @@ export function evaluateIntradayPlanTrigger({
   const support = Number.isFinite(analysis?.support) ? analysis.support : low20;
   const resistance = Number.isFinite(analysis?.resistance) ? analysis.resistance : high20;
 
-  // Reference 2R plan levels derived strictly from real daily candles
-  const entryRef = round2(Math.max(support, Number.isFinite(ema20) ? Math.min(ema20, lastClose) : support));
-  const stopRef = round2(Math.max(low20 * 0.992, entryRef * 0.955));
+  const entryRef = Number.isFinite(customPlan?.entry) && customPlan.entry > 0
+    ? round2(customPlan.entry)
+    : round2(Math.max(support, Number.isFinite(ema20) ? Math.min(ema20, lastClose) : support));
+  const stopRef = Number.isFinite(customPlan?.stopLoss) && customPlan.stopLoss > 0
+    ? round2(customPlan.stopLoss)
+    : round2(Math.max(low20 * 0.992, entryRef * 0.955));
   const risk = Math.max(0.05, entryRef - stopRef);
-  const tp1Ref = round2(entryRef + risk * 2);
+  const tp1Ref = Number.isFinite(customPlan?.tp1) && customPlan.tp1 > 0
+    ? round2(customPlan.tp1)
+    : round2(entryRef + risk * 2);
+  const tp2Ref = Number.isFinite(customPlan?.tp2) && customPlan.tp2 > 0
+    ? round2(customPlan.tp2)
+    : round2(entryRef + risk * 3);
 
   const spokenName = speakableSymbol(symbol);
+  const unit = market === 'us' ? 'ดอลลาร์' : 'บาท';
   const bullishContext =
+    Boolean(customPlan) ||
     analysis?.trend === 'up' ||
     (Number.isFinite(ema20) && Number.isFinite(ema50) && ema20 >= ema50);
 
   let trigger = null;
   let triggerLabel = '';
   let speechText = '';
-  let side = 'LONG';
+  const side = 'LONG';
   let eventType = 'INTRADAY_PLAN';
 
-  // 1. Breakout above 20-day high with clear intraday strength
-  if (
+  // 1. Reached TP2 or TP1 Target
+  if (Number.isFinite(tp2Ref) && livePrice >= tp2Ref && (customPlan || lastClose < tp2Ref)) {
+    trigger = 'TARGET_2R';
+    triggerLabel = 'แผนหุ้นถึงเป้า TP2 (3R)';
+    eventType = 'TARGET';
+    speechText = `แผนหุ้น ${spokenName} ราคา ${formatPrice(livePrice, market)} ${unit} แตะเป้าหมายสองที่ ${formatPrice(tp2Ref, market)} ${unit} แล้ว อย่าลืมล็อคกำไรตามแผน`;
+  } else if (bullishContext && Number.isFinite(tp1Ref) && livePrice >= tp1Ref && (customPlan || lastClose < tp1Ref)) {
+    trigger = 'TARGET_2R';
+    triggerLabel = 'แผนหุ้นถึงเป้า 2R';
+    eventType = 'TARGET';
+    speechText = `แผนหุ้น ${spokenName} ราคา ${formatPrice(livePrice, market)} ${unit} แตะเป้าทำกำไรแล้ว อย่าลืมล็อคกำไรตามแผน`;
+  }
+  // 2. Stop-Loss breach watch
+  else if (Number.isFinite(stopRef) && livePrice <= stopRef && (customPlan || lastClose > stopRef)) {
+    trigger = 'STOP_WATCH';
+    triggerLabel = 'แผนหุ้นเตือนหลุดจุดคัท';
+    eventType = 'STOP';
+    speechText = `แผนหุ้น ${spokenName} เตือนราคาหลุดแนวรับที่ ${formatPrice(livePrice, market)} ${unit} คุมความเสี่ยงกันด้วยนะ`;
+  }
+  // 3. Breakout above 20-day high with clear intraday strength
+  else if (
     Number.isFinite(high20) &&
     livePrice > high20 * 1.003 &&
     livePrice <= high20 * 1.06 &&
@@ -139,9 +189,16 @@ export function evaluateIntradayPlanTrigger({
     trigger = 'BREAKOUT_20D';
     triggerLabel = 'แผนหุ้นเบรกแนวต้าน 20 วัน';
     eventType = 'ENTRY';
-    speechText = `แผนหุ้น ${spokenName} เบรคแนวต้าน ${formatBaht(high20)} บาท ราคาล่าสุด ${formatBaht(livePrice)} บาท คุมคัทแถว ${formatBaht(stopRef)} บาท`;
+    speechText = `แผนหุ้น ${spokenName} เบรคแนวต้าน ${formatPrice(high20, market)} ${unit} ราคาล่าสุด ${formatPrice(livePrice, market)} ${unit} คุมคัทแถว ${formatPrice(stopRef, market)} ${unit}`;
   }
-  // 2. Pullback into Buy Zone (within ±1.4% of EMA20/Support in bullish structure)
+  // 4. Strong Intraday Surge on watched/favorite or recommended stocks
+  else if ((isWatched || customPlan) && Number.isFinite(changePct) && changePct >= 2.5) {
+    trigger = 'SURGE_UP';
+    triggerLabel = 'หุ้นที่เฝ้าเด้งขึ้นแรง';
+    eventType = 'ENTRY';
+    speechText = `แผนหุ้น ${spokenName} ที่เฝ้าดูเด้งขึ้นมาแรงบวก ${changePct.toFixed(1)} เปอร์เซ็นต์ ที่ราคา ${formatPrice(livePrice, market)} ${unit}`;
+  }
+  // 5. Pullback into Buy Zone
   else if (
     bullishContext &&
     Number.isFinite(entryRef) &&
@@ -151,30 +208,7 @@ export function evaluateIntradayPlanTrigger({
     trigger = 'BUY_ZONE';
     triggerLabel = 'แผนหุ้นเข้าโซนรับ';
     eventType = 'ENTRY';
-    speechText = `แผนหุ้น ${spokenName} เข้าโซนรับแถว ${formatBaht(livePrice)} บาท จุดคัทอ้างอิง ${formatBaht(stopRef)} บาท เป้าสองอาร์ ${formatBaht(tp1Ref)} บาท`;
-  }
-  // 3. Reached 2R Target
-  else if (
-    bullishContext &&
-    Number.isFinite(tp1Ref) &&
-    livePrice >= tp1Ref &&
-    lastClose < tp1Ref
-  ) {
-    trigger = 'TARGET_2R';
-    triggerLabel = 'แผนหุ้นถึงเป้า 2R';
-    eventType = 'TARGET';
-    speechText = `แผนหุ้น ${spokenName} ราคา ${formatBaht(livePrice)} บาท แตะเป้าทำกำไรแล้ว อย่าลืมล็อคกำไรตามแผน`;
-  }
-  // 4. Stop-Loss breach watch
-  else if (
-    Number.isFinite(stopRef) &&
-    livePrice <= stopRef &&
-    lastClose > stopRef
-  ) {
-    trigger = 'STOP_WATCH';
-    triggerLabel = 'แผนหุ้นเตือนหลุดแนวรับ';
-    eventType = 'STOP';
-    speechText = `แผนหุ้น ${spokenName} เตือนราคาหลุดแนวรับที่ ${formatBaht(livePrice)} บาท คุมความเสี่ยงกันด้วยนะ`;
+    speechText = `แผนหุ้น ${spokenName} เข้าโซนรับแถว ${formatPrice(livePrice, market)} ${unit} จุดคัทอ้างอิง ${formatPrice(stopRef, market)} ${unit} เป้าสองอาร์ ${formatPrice(tp1Ref, market)} ${unit}`;
   }
 
   if (!trigger) return null;
@@ -183,7 +217,7 @@ export function evaluateIntradayPlanTrigger({
   const firstSeenIso = TRIGGER_CACHE.get(id) || new Date(now).toISOString();
   if (!TRIGGER_CACHE.has(id)) {
     TRIGGER_CACHE.set(id, firstSeenIso);
-    if (TRIGGER_CACHE.size > 400) {
+    if (TRIGGER_CACHE.size > 600) {
       TRIGGER_CACHE.delete(TRIGGER_CACHE.keys().next().value);
     }
   }
@@ -203,24 +237,28 @@ export function evaluateIntradayPlanTrigger({
     entry: entryRef,
     stopLoss: stopRef,
     tp1: tp1Ref,
+    tp2: tp2Ref,
     support: round2(support),
     resistance: round2(resistance),
     speechText,
     priceAt: firstSeenIso,
     createdAt: firstSeenIso,
-    source: 'Yahoo Live Quote + Daily Plan',
+    source: sourceName || (market === 'us' ? 'Webull OpenAPI Live + Daily Plan' : 'Yahoo Live Quote + Daily Plan'),
   };
 }
 
 export async function scanIntradayPlans({
   now = Date.now(),
+  member = null,
   extraSymbols = [],
   force = false,
   snapshotLoader = delayedChartSnapshot,
   quoteFetcher = null,
+  usQuoteFetcher = null,
 } = {}) {
   const clock = bangkokClock(now);
-  const anyOpen = clock.thaiOpen || clock.drDayOpen || clock.drNightOpen;
+  const usActive = clock.usPreOpen || clock.usOpen || clock.usPostOpen;
+  const anyOpen = clock.thaiOpen || clock.drDayOpen || clock.drNightOpen || usActive;
 
   if (!anyOpen && !force) {
     return {
@@ -229,38 +267,85 @@ export async function scanIntradayPlans({
       watchedCount: 0,
       events: [],
       checkedAt: new Date(now).toISOString(),
-      note: 'นอกเวลาทำการตลาดไทย/DR · ระบบจะเปิดเฝ้าแผนหุ้นอัตโนมัติเมื่อเปิดตลาด',
+      note: 'นอกเวลาทำการตลาดไทย / DR / สหรัฐฯ · ระบบจะเปิดเฝ้าแผนหุ้นอัตโนมัติเมื่อเปิดตลาด',
     };
   }
 
-  if (!force && cachedResult && now - cachedAt < CACHE_TTL_MS && extraSymbols.length === 0) {
-    return cachedResult;
-  }
-  if (!force && inflight && extraSymbols.length === 0) {
-    return inflight;
+  const cacheKey = `${member?.id || 'anon'}:${[...extraSymbols].sort().join(',')}`;
+  if (!force) {
+    const hit = scanCache.get(cacheKey);
+    if (hit && now - hit.at < CACHE_TTL_MS) return hit.data;
+    if (scanInflight.has(cacheKey)) return scanInflight.get(cacheKey);
   }
 
   const job = (async () => {
     const watchSet = new Map();
-    for (const item of CORE_INTRADAY_WATCH) {
-      if (item.market === 'thai' && (clock.thaiOpen || force)) {
-        watchSet.set(`${item.market}:${item.symbol}`, item);
-      } else if (
-        item.market === 'dr' &&
-        (clock.drDayOpen || (clock.drNightOpen && hasDrNightSession(item.symbol)) || force)
-      ) {
-        watchSet.set(`${item.market}:${item.symbol}`, item);
-      }
-    }
-    for (const raw of extraSymbols.slice(0, 8)) {
-      const sym = String(raw || '').trim().toUpperCase();
-      const asset = ASSET_MAP.get(`thai:${sym}`) || ASSET_MAP.get(`dr:${sym}`);
-      if (asset) {
-        watchSet.set(`${asset.id}:${asset.symbol}`, { market: asset.id, symbol: asset.symbol });
+    const customPlans = new Map();
+    const watchedFlags = new Set();
+
+    const addTarget = (market, symbol, { plan = null, watched = false } = {}) => {
+      const key = `${market}:${symbol}`;
+      if (!ASSET_MAP.has(key)) return;
+      if (!watchSet.has(key)) watchSet.set(key, { market, symbol });
+      if (plan && !customPlans.has(key)) customPlans.set(key, plan);
+      if (watched) watchedFlags.add(key);
+    };
+
+    // 1. Active Auto-Pick Signals across Thai, DR, and US
+    const activeMarkets = [];
+    if (clock.thaiOpen || force) activeMarkets.push('thai');
+    if (clock.drDayOpen || clock.drNightOpen || force) activeMarkets.push('dr');
+    if (usActive || force) activeMarkets.push('us');
+
+    for (const mkt of activeMarkets) {
+      try {
+        const activeSignals = await activeReferenceSignals(mkt);
+        for (const sig of activeSignals || []) {
+          if (sig?.symbol && sig?.plan) {
+            addTarget(mkt, sig.symbol, { plan: sig.plan, watched: true });
+          }
+        }
+      } catch {
+        // Non-fatal if signal table empty
       }
     }
 
-    const targets = [...watchSet.values()].slice(0, 22);
+    // 2. Member's Saved Favorites
+    if (member?.id) {
+      try {
+        const favs = await memberFavorites(member);
+        for (const item of favs?.items || []) {
+          if (!item?.market || !item?.symbol) continue;
+          if (item.market === 'thai' && (clock.thaiOpen || force)) addTarget('thai', item.symbol, { watched: true });
+          else if (item.market === 'dr' && (clock.drDayOpen || (clock.drNightOpen && hasDrNightSession(item.symbol)) || force)) {
+            addTarget('dr', item.symbol, { watched: true });
+          } else if (item.market === 'us' && (usActive || force)) {
+            addTarget('us', item.symbol, { watched: true });
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    // 3. Explicit extraSymbols passed from UI
+    for (const raw of extraSymbols.slice(0, 10)) {
+      const sym = String(raw || '').trim().toUpperCase();
+      const asset = ASSET_MAP.get(`thai:${sym}`) || ASSET_MAP.get(`dr:${sym}`) || ASSET_MAP.get(`us:${sym}`);
+      if (asset) addTarget(asset.id, asset.symbol, { watched: true });
+    }
+
+    // 4. Core liquid leaders
+    for (const item of CORE_INTRADAY_WATCH) {
+      if (item.market === 'thai' && (clock.thaiOpen || force)) addTarget('thai', item.symbol);
+      else if (item.market === 'dr' && (clock.drDayOpen || (clock.drNightOpen && hasDrNightSession(item.symbol)) || force)) {
+        addTarget('dr', item.symbol);
+      } else if (item.market === 'us' && (usActive || force)) {
+        addTarget('us', item.symbol);
+      }
+    }
+
+    const targets = [...watchSet.values()].slice(0, 30);
     if (!targets.length) {
       return {
         status: 'closed',
@@ -271,38 +356,64 @@ export async function scanIntradayPlans({
       };
     }
 
-    const bkSymbols = targets.map((t) => `${t.symbol}.BK`);
-    let quotes = [];
-    try {
-      if (typeof quoteFetcher === 'function') {
-        quotes = await quoteFetcher(bkSymbols);
-      } else {
-        const yf = await getYahooClient();
-        quotes = await yf.quote(bkSymbols);
+    const thaiDrTargets = targets.filter((t) => t.market === 'thai' || t.market === 'dr');
+    const usTargets = targets.filter((t) => t.market === 'us');
+
+    const quoteByKey = new Map();
+
+    // Fetch Thai & DR quotes
+    if (thaiDrTargets.length) {
+      const bkSymbols = thaiDrTargets.map((t) => `${t.symbol}.BK`);
+      try {
+        const quotes = typeof quoteFetcher === 'function'
+          ? await quoteFetcher(bkSymbols)
+          : await (await getYahooClient()).quote(bkSymbols);
+        for (const q of Array.isArray(quotes) ? quotes : [quotes]) {
+          if (!q?.symbol) continue;
+          const sym = String(q.symbol).toUpperCase().replace(/\.BK$/i, '');
+          const price = Number(q.regularMarketPrice);
+          const chg = Number(q.regularMarketChangePercent);
+          if (Number.isFinite(price) && price > 0) {
+            quoteByKey.set(`bk:${sym}`, { price, changePct: Number.isFinite(chg) ? chg : null, source: 'Yahoo Live Quote + Daily Plan' });
+          }
+        }
+      } catch {
+        // Non-fatal; US Webull quotes can still succeed independently
       }
-    } catch {
-      return {
-        status: 'unavailable',
-        session: clock,
-        watchedCount: targets.length,
-        events: [],
-        checkedAt: new Date(now).toISOString(),
-      };
     }
 
-    const quoteMap = new Map(
-      (Array.isArray(quotes) ? quotes : [quotes])
-        .filter(Boolean)
-        .map((q) => [String(q.symbol || '').toUpperCase().replace(/\.BK$/i, ''), q])
-    );
+    // Fetch US quotes via Webull Production (or FMP fallback)
+    if (usTargets.length) {
+      try {
+        const usItems = usTargets.map((t) => ({
+          asset: ASSET_MAP.get(`us:${t.symbol}`) || { symbol: t.symbol, id: 'us' },
+          ticker: t.symbol,
+          zone: 'America/New_York',
+        }));
+        const usMap = typeof usQuoteFetcher === 'function'
+          ? await usQuoteFetcher(usItems)
+          : await fetchUsLiveQuotes(usItems, { now });
+        for (const [sym, q] of usMap.entries()) {
+          if (Number.isFinite(q?.price) && q.price > 0) {
+            quoteByKey.set(`us:${sym}`, {
+              price: q.price,
+              changePct: Number.isFinite(q.changePercent) ? q.changePercent : null,
+              source: q.provider === 'webull' ? 'Webull OpenAPI Live + Daily Plan' : 'FMP Live + Daily Plan',
+            });
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
 
     const events = [];
     for (const target of targets) {
-      const q = quoteMap.get(target.symbol);
-      const livePrice = Number(q?.regularMarketPrice);
-      if (!Number.isFinite(livePrice) || livePrice <= 0) continue;
+      const key = `${target.market}:${target.symbol}`;
+      const q = target.market === 'us' ? quoteByKey.get(`us:${target.symbol}`) : quoteByKey.get(`bk:${target.symbol}`);
+      if (!q || !Number.isFinite(q.price) || q.price <= 0) continue;
 
-      const asset = ASSET_MAP.get(`${target.market}:${target.symbol}`);
+      const asset = ASSET_MAP.get(key);
       if (!asset) continue;
       const snap = await snapshotLoader(asset, '1d', now).catch(() => null);
       if (!snap?.bars?.length) continue;
@@ -311,15 +422,16 @@ export async function scanIntradayPlans({
         timeframe: '1d',
         dailyBars: snap.bars,
       });
-      const rawChg = Number(q?.regularMarketChangePercent);
-      const changePct = Number.isFinite(rawChg) ? rawChg : null;
       const ev = evaluateIntradayPlanTrigger({
         market: target.market,
         symbol: target.symbol,
-        livePrice,
-        changePct,
+        livePrice: q.price,
+        changePct: q.changePct,
         bars: snap.bars,
         analysis,
+        customPlan: customPlans.get(key) || null,
+        isWatched: watchedFlags.has(key),
+        sourceName: q.source,
         day: clock.day,
         now,
       });
@@ -330,20 +442,25 @@ export async function scanIntradayPlans({
       status: 'available',
       session: clock,
       watchedCount: targets.length,
-      events: events.slice(0, 6),
+      watchedByMarket: {
+        thai: targets.filter((t) => t.market === 'thai').length,
+        dr: targets.filter((t) => t.market === 'dr').length,
+        us: targets.filter((t) => t.market === 'us').length,
+      },
+      events: events.slice(0, 10),
       checkedAt: new Date(now).toISOString(),
-      note: 'เฝ้าแผนหุ้นระหว่างวันจากราคาตลาดเทียบแนวรับ/เบรก 20D/เป้า 2R อัตโนมัติ',
+      note: 'เฝ้าแผนหุ้น Thai / DR / US และรายการโปรดของคุณระหว่างวันแบบอัตโนมัติ',
     };
 
-    if (extraSymbols.length === 0) {
-      cachedResult = payload;
-      cachedAt = now;
-    }
+    scanCache.set(cacheKey, { data: payload, at: now });
+    if (scanCache.size > 80) scanCache.delete(scanCache.keys().next().value);
     return payload;
-  })().finally(() => {
-    if (extraSymbols.length === 0) inflight = null;
-  });
+  })();
 
-  if (extraSymbols.length === 0) inflight = job;
-  return job;
+  if (!force) scanInflight.set(cacheKey, job);
+  try {
+    return await job;
+  } finally {
+    scanInflight.delete(cacheKey);
+  }
 }

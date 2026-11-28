@@ -64,10 +64,10 @@ function rfc3986Encode(str) {
   return encodeURIComponent(str).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 }
 
-export function buildWebullSignedHeaders({ host, uri, queries, appKey, appSecret, accessToken, now = Date.now(), nonce = randomUUID() }) {
+export function buildWebullSignedHeaders({ host, uri, queries, appKey, appSecret, accessToken, version = 'v3', now = Date.now(), nonce = randomUUID() }) {
   const ts = new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z');
   const headers = {
-    'x-version': 'v3',
+    'x-version': version,
     'x-app-key': appKey,
     'x-timestamp': ts,
     'x-signature-version': '1.0',
@@ -92,6 +92,55 @@ export function buildWebullSignedHeaders({ host, uri, queries, appKey, appSecret
   const encoded = rfc3986Encode(`${uri}&${sorted}`);
   headers['x-signature'] = createHmac('sha256', `${appSecret}&`).update(encoded).digest('base64');
   return headers;
+}
+
+export async function webullSignedGet(uri, queries = {}, { version = 'v3', rootDir = process.cwd(), fetcher = fetch, now = Date.now(), timeoutMs = 6_000 } = {}) {
+  if (process.env.WEBULL_ENVIRONMENT !== 'prod') return null;
+  const region = (process.env.WEBULL_REGION_ID || 'us').toLowerCase();
+  const host = WEBULL_PROD_HOSTS[region];
+  const appKey = process.env.WEBULL_APP_KEY?.trim();
+  const appSecret = process.env.WEBULL_APP_SECRET?.trim();
+  const accessToken = resolveWebullAccessToken(rootDir);
+  if (!host || !appKey || !appSecret || !accessToken) return null;
+
+  const cleanQueries = Object.fromEntries(
+    Object.entries(queries).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  );
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const headers = buildWebullSignedHeaders({
+      host,
+      uri,
+      queries: cleanQueries,
+      appKey,
+      appSecret,
+      accessToken,
+      version,
+      now: Date.now(),
+    });
+    try {
+      const qs = new URLSearchParams(cleanQueries).toString();
+      const url = `https://${host}${uri}${qs ? `?${qs}` : ''}`;
+      const res = await fetcher(url, {
+        method: 'GET',
+        headers,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (res.status === 429 && attempt === 0) {
+        await new Promise(r => setTimeout(r, 350));
+        continue;
+      }
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      if (attempt === 0) {
+        await new Promise(r => setTimeout(r, 200));
+        continue;
+      }
+      return null;
+    }
+  }
+  return null;
 }
 
 export function usLiveProviderStatus({ rootDir = process.cwd() } = {}) {
@@ -182,6 +231,20 @@ export async function fetchWebullNativeSnapshots(symbols, { rootDir = process.cw
       const lowVal = numeric(row.low);
       const volVal = numeric(row.volume);
       const tsVal = numeric(row.last_trade_time ?? row.quote_time);
+      const bidVal = numeric(row.bid);
+      const askVal = numeric(row.ask);
+      const bidSizeVal = numeric(row.bid_size);
+      const askSizeVal = numeric(row.ask_size);
+      const spreadPct = bidVal && askVal && bidVal > 0 && askVal >= bidVal
+        ? Number((((askVal - bidVal) / ((askVal + bidVal) / 2)) * 100).toFixed(3))
+        : null;
+      const peVal = numeric(row.pe_ratio);
+      const pbVal = numeric(row.pb_ratio);
+      const divRaw = numeric(row.yield);
+      const epsVal = numeric(row.eps_ttm);
+      const yearHighVal = numeric(row.fifty_two_wk_high);
+      const yearLowVal = numeric(row.fifty_two_wk_low);
+      const turnoverVal = numeric(row.turnover);
       map.set(sym, {
         symbol: sym,
         price: Number(price.toFixed(2)),
@@ -191,8 +254,19 @@ export async function fetchWebullNativeSnapshots(symbols, { rootDir = process.cw
         high: highVal && highVal > 0 ? Number(Math.max(highVal, price).toFixed(2)) : Number(price.toFixed(2)),
         low: lowVal && lowVal > 0 ? Number(Math.min(lowVal, price).toFixed(2)) : Number(price.toFixed(2)),
         volume: volVal && volVal >= 0 ? Math.trunc(volVal) : 0,
-        bid: numeric(row.bid),
-        ask: numeric(row.ask),
+        bid: bidVal && bidVal > 0 ? Number(bidVal.toFixed(2)) : null,
+        ask: askVal && askVal > 0 ? Number(askVal.toFixed(2)) : null,
+        bidSize: bidSizeVal !== null && bidSizeVal >= 0 ? Math.trunc(bidSizeVal) : null,
+        askSize: askSizeVal !== null && askSizeVal >= 0 ? Math.trunc(askSizeVal) : null,
+        spreadPercent: spreadPct,
+        pe: peVal && peVal > 0 ? Number(peVal.toFixed(2)) : null,
+        pb: pbVal && pbVal > 0 ? Number(pbVal.toFixed(2)) : null,
+        dividendPercent: divRaw !== null && divRaw >= 0 ? Number((divRaw * 100).toFixed(2)) : null,
+        epsTtm: epsVal !== null ? Number(epsVal.toFixed(2)) : null,
+        yearHigh: yearHighVal && yearHighVal > 0 ? Number(yearHighVal.toFixed(2)) : null,
+        yearLow: yearLowVal && yearLowVal > 0 ? Number(yearLowVal.toFixed(2)) : null,
+        turnover: turnoverVal !== null && turnoverVal >= 0 ? Number((turnoverVal * 100).toFixed(2)) : null,
+        tradeStatus: typeof row.trade_status === 'string' ? row.trade_status : null,
         timestamp: tsVal,
       });
     }
@@ -333,6 +407,14 @@ function normalizeQuote(item, raw, provider, now) {
   const highRaw = raw.dayHigh ?? raw.high;
   const lowRaw = raw.dayLow ?? raw.low;
 
+  const bidVal = Number.isFinite(raw.bid) && raw.bid > 0 ? Number(raw.bid.toFixed(2)) : null;
+  const askVal = Number.isFinite(raw.ask) && raw.ask > 0 ? Number(raw.ask.toFixed(2)) : null;
+  const spreadPercent = Number.isFinite(raw.spreadPercent)
+    ? raw.spreadPercent
+    : bidVal && askVal && askVal >= bidVal
+      ? Number((((askVal - bidVal) / ((askVal + bidVal) / 2)) * 100).toFixed(3))
+      : null;
+
   return {
     symbol: item.asset.symbol,
     ticker: item.ticker,
@@ -344,12 +426,19 @@ function normalizeQuote(item, raw, provider, now) {
     high: Number.isFinite(highRaw) && highRaw > 0 ? Number(Math.max(highRaw, price).toFixed(2)) : price,
     low: Number.isFinite(lowRaw) && lowRaw > 0 ? Number(Math.min(lowRaw, price).toFixed(2)) : price,
     volume: Number.isFinite(raw.volume) && raw.volume >= 0 ? raw.volume : 0,
-    bid: Number.isFinite(raw.bid) && raw.bid > 0 ? Number(raw.bid.toFixed(2)) : null,
-    ask: Number.isFinite(raw.ask) && raw.ask > 0 ? Number(raw.ask.toFixed(2)) : null,
-    pe: null,
-    dividendPercent: null,
+    bid: bidVal,
+    ask: askVal,
+    bidSize: Number.isFinite(raw.bidSize) && raw.bidSize >= 0 ? raw.bidSize : null,
+    askSize: Number.isFinite(raw.askSize) && raw.askSize >= 0 ? raw.askSize : null,
+    spreadPercent,
+    pe: Number.isFinite(raw.pe) && raw.pe > 0 ? Number(raw.pe.toFixed(2)) : null,
+    pb: Number.isFinite(raw.pb) && raw.pb > 0 ? Number(raw.pb.toFixed(2)) : null,
+    dividendPercent: Number.isFinite(raw.dividendPercent) && raw.dividendPercent >= 0 ? Number(raw.dividendPercent.toFixed(2)) : null,
+    epsTtm: Number.isFinite(raw.epsTtm) ? Number(raw.epsTtm.toFixed(2)) : null,
     fiftyTwoWeekHigh: Number.isFinite(raw.yearHigh) ? Number(raw.yearHigh.toFixed(2)) : null,
     fiftyTwoWeekLow: Number.isFinite(raw.yearLow) ? Number(raw.yearLow.toFixed(2)) : null,
+    turnover: Number.isFinite(raw.turnover) ? raw.turnover : null,
+    tradeStatus: typeof raw.tradeStatus === 'string' ? raw.tradeStatus : null,
     priceDay: dayInNewYork(safeMs),
     marketTimeIso: new Date(safeMs).toISOString(),
     provider,
@@ -361,6 +450,8 @@ function normalizeQuote(item, raw, provider, now) {
  * Priority: Webull OpenAPI Production (Native Node HMAC-SHA256 -> Python SDK) -> FMP Live Quote.
  * Returns a Map keyed by item.asset.symbol.
  */
+const usInflight = new Map();
+
 export async function fetchUsLiveQuotes(items = [], options = {}) {
   const result = new Map();
   const now = options.now ?? Date.now();
@@ -378,10 +469,27 @@ export async function fetchUsLiveQuotes(items = [], options = {}) {
 
   if (!missing.length) return result;
 
-  const uniqueTickers = [...new Set(missing.map(m => m.ticker.toUpperCase()))];
-  const webullMap = options.skipWebull ? new Map() : await fetchWebullProdSnapshots(uniqueTickers, options);
-  const remainingTickers = uniqueTickers.filter(t => !webullMap.has(t));
-  const fmpMap = remainingTickers.length ? await fetchFmpQuotes(remainingTickers, options) : new Map();
+  const uniqueTickers = [...new Set(missing.map(m => m.ticker.toUpperCase()))].sort();
+  const batchKey = `${options.skipWebull ? 'fmp' : 'wb'}:${uniqueTickers.join(',')}`;
+
+  const loadBatch = async () => {
+    const webullMap = options.skipWebull ? new Map() : await fetchWebullProdSnapshots(uniqueTickers, options);
+    const remainingTickers = uniqueTickers.filter(t => !webullMap.has(t));
+    const fmpMap = remainingTickers.length ? await fetchFmpQuotes(remainingTickers, options) : new Map();
+    return { webullMap, fmpMap };
+  };
+
+  let batchPromise;
+  if (!options.fetcher && usInflight.has(batchKey)) {
+    batchPromise = usInflight.get(batchKey);
+  } else {
+    batchPromise = loadBatch().finally(() => {
+      if (!options.fetcher) usInflight.delete(batchKey);
+    });
+    if (!options.fetcher) usInflight.set(batchKey, batchPromise);
+  }
+
+  const { webullMap, fmpMap } = await batchPromise;
 
   for (const item of missing) {
     const key = item.ticker.toUpperCase();

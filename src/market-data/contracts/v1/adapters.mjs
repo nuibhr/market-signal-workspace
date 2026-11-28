@@ -1,11 +1,13 @@
 import { buildDecisionBrief } from '../../../signals/decision-brief.mjs';
 import { summarizeSignals, tickPrice } from '../../../signals/model.mjs';
+import { runCalibrated2RBacktest } from '../../../backtest/calibrated-2r.mjs';
 import { timestamp } from './pipeline.mjs';
 import { ALL_ASSETS, US_ETFS, US_STOCKS } from '../../../markets/catalog.mjs';
 import { evaluateMinerviniStage2 } from '../../../analysis/minervini-stage2.mjs';
 import { calcAtr, calcEma, calcMacd, calcRsi, scoreDRCandidate, THAI_DIVIDEND_PORTFOLIO_MODEL } from '../../../dr/strategy-tracker.mjs';
 import { DR_SPECS } from '../../../dr/strategy-feed.mjs';
 import { buildUsEodPlan } from '../../../auto-pick/us-engine.mjs';
+import { resolveUsSector } from '../../../markets/us-sectors.mjs';
 const catalogById = new Map(ALL_ASSETS.map(asset => [asset.instrumentId, asset]));
 const usInfoBySymbol = new Map([...US_STOCKS, ...US_ETFS].map(asset => [asset.symbol, asset]));
 // Built lazily: strategy-feed.mjs and this module import each other, so DR_SPECS is not ready at load time.
@@ -59,7 +61,9 @@ function computeAtrSeries(bars, period = 14) {
   return out;
 }
 
-export function computeHistorical2RStats(rows, market = 'thai') {
+export function computeHistorical2RStats(rows, market = 'thai', options = {}) {
+  const calibrated = runCalibrated2RBacktest(rows, market, options);
+  if (calibrated) return calibrated;
   const validRows = (rows || []).filter(r => Array.isArray(r.bars) && r.bars.length >= 40);
   if (!validRows.length) return null;
   const cost = BACKTEST_COST[market] ?? 0.006;
@@ -345,8 +349,9 @@ export function enrichUsRow(r) {
   const proximityHigh = yearHigh > 0 ? Number(((yearHigh - price) / yearHigh * 100).toFixed(1)) : null;
   const priceDay = r.livePriceDay ?? last?.time ?? r.dataAsOf?.slice(0, 10) ?? '';
   const stageLabel = stage === 2 ? 'Stage 2 ขาขึ้นแข็งแกร่ง' : stage === 1 ? 'Stage 1 สะสมฐานราคา' : stage === 3 ? 'Stage 3 พักตัวกรอบบน' : 'Stage 4 ขาลงควรระวัง';
+  const sectorMeta = resolveUsSector(r.symbol, kind);
   return {
-    ...r, price, priceDay, changePct: changePercent, changePercent, name: info?.name ?? r.name ?? r.symbol, sector: info?.sector ?? (kind === 'etf' ? 'Thematic ETF' : 'US Equities'), exchange: info?.exchange ?? 'NASDAQ', kind,
+    ...r, price, priceDay, changePct: changePercent, changePercent, name: info?.name ?? r.name ?? r.symbol, sector: info?.sector ?? sectorMeta.label, sectorId: sectorMeta.id, exchange: info?.exchange ?? 'NASDAQ', kind,
     isUp: changePercent >= 0, topPick: stage === 2 && (score ?? 0) >= 5, stage, stageLabel, pattern: p.classification || scored?.reason?.split(' | ')[0] || 'Stage 2 Setup',
     rsRating, rvol, proximityHigh, entry, stopLoss, riskPercent: Number((risk / entry * 100).toFixed(2)),
     tp1: Number((entry + 2 * risk).toFixed(2)), tp1Reward: Number((2 * risk).toFixed(2)), tp2: Number((entry + 3 * risk).toFixed(2)),

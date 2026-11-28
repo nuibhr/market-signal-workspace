@@ -1,0 +1,368 @@
+.wrap {
+  display: grid;
+  gap: 16px;
+  color: #e2e8f0;
+}
+
+.hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(30, 27, 75, 0.65));
+  border: 1px solid rgba(168, 85, 247, 0.25);
+  box-shadow: 0 14px 32px -12px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.heroTitle h2 {
+  margin: 4px 0 6px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.heroTitle p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #94a3b8;
+  max-width: 680px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: #f472b6;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  border-radius: 9999px;
+  padding: 8px 15px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.pill:hover {
+  background: rgba(51, 65, 85, 0.8);
+  color: #ffffff;
+}
+
+.pillActive {
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.3), rgba(56, 189, 248, 0.28));
+  border-color: rgba(244, 114, 182, 0.65);
+  color: #ffffff;
+  box-shadow: 0 6px 18px -4px rgba(236, 72, 153, 0.45);
+}
+
+.actionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(14, 165, 233, 0.16);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.actionBtn:hover {
+  background: rgba(14, 165, 233, 0.28);
+  color: #ffffff;
+}
+
+.marketCard {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border-radius: 22px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: 0 12px 30px -10px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.marketHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.marketHeader h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.marketHeader small {
+  color: #94a3b8;
+  font-size: 11.5px;
+}
+
+.kpiStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.kpi {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(2, 6, 23, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+.kpi span {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.kpi strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 600px) {
+  .hero,
+  .marketCard,
+  .panel {
+    padding: 14px;
+    border-radius: 18px;
+  }
+  .moverRow {
+    flex-wrap: wrap;
+  }
+  .moverRight {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+.panel {
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(2, 6, 23, 0.42);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.panelTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.rowList {
+  display: grid;
+  gap: 8px;
+}
+
+.moverRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(30, 41, 59, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+.moverLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.moverMeta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.moverMeta b {
+  font-size: 13.5px;
+  color: #ffffff;
+}
+
+.moverMeta small {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.analysisNote {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.45;
+  padding-left: 7px;
+  border-left: 2px solid rgba(56, 189, 248, 0.45);
+}
+
+.regimeNotice {
+  display: grid;
+  gap: 3px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.45;
+}
+
+.regimeNotice strong {
+  color: #7dd3fc;
+  font-size: 12px;
+}
+
+.moverRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pos {
+  color: #34d399;
+  font-weight: 800;
+}
+
+.neg {
+  color: #fb7185;
+  font-weight: 800;
+}
+
+.chartBtn {
+  border: none;
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chartBtn:hover {
+  background: rgba(56, 189, 248, 0.3);
+  color: #ffffff;
+}
+
+.sectorBars {
+  display: grid;
+  gap: 8px;
+}
+
+.sectorRow {
+  display: grid;
+  gap: 4px;
+}
+
+.sectorTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  gap: 8px;
+}
+
+.barTrack {
+  height: 7px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: 9999px;
+}
+
+.newsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.newsCard {
+  display: grid;
+  gap: 5px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(2, 6, 23, 0.45);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  text-decoration: none;
+  color: #e2e8f0;
+}
+
+.newsCard:hover {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(30, 41, 59, 0.72);
+}
+
+.newsCard strong {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.newsCard small {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.emptyNote {
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(2, 6, 23, 0.4);
+  color: #94a3b8;
+  font-size: 12.5px;
+}

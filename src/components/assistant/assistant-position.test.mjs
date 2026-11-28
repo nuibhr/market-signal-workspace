@@ -5,6 +5,9 @@ test('dragged mascot and restored positions stay reachable after resizing to mob
  const desktop={width:1440,height:900},mobile={width:360,height:640};
  const start=clampMascot({x:1300,y:720},desktop),saved=saveMascot(start,desktop),restored=restoreMascot(saved,mobile);
  assert.ok(restored.x>=8&&restored.x+MASCOT_WIDTH<=352);assert.ok(restored.y>=8&&restored.y+MASCOT_HEIGHT<=632);
+ const mobilePhone={width:390,height:844};
+ const phonePos=clampMascot({x:390,y:844},mobilePhone);
+ assert.ok(phonePos.y+MASCOT_HEIGHT<=776,`Expected mascot bottom (${phonePos.y+MASCOT_HEIGHT}) above mobile dock top (776)`);
  assert.deepEqual(restoreMascot('{bad',mobile),clampMascot(null,mobile));
  assert.deepEqual(restoreMascot('{"x":900,"y":-5}',mobile),clampMascot(null,mobile));
 });

@@ -313,12 +313,19 @@ html:not([data-theme='light']) body:not([data-theme='light']) .nav-item {
   background: transparent !important;
   border: none !important;
   border-radius: var(--magic-radius-menu) !important;
-  padding: 8px 12px !important;
+  padding: 7px 10px !important;
+  min-height: 38px !important;
   transition: var(--magic-transition) !important;
   font-weight: 600 !important;
   display: flex !important;
   align-items: center !important;
-  gap: 10px !important;
+  gap: 8px !important;
+}
+
+.hub-subnav span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .nav-item svg,
@@ -470,11 +477,13 @@ html:not([data-theme='light']) body:not([data-theme='light']) .account-menu butt
 
 /* ─── 6. Market Navigation Destinations ─── */
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .page-content > .market-destinations {
-  background: rgba(15, 23, 42, 0.55) !important;
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.84) 0%, rgba(8, 15, 32, 0.9) 100%) !important;
   backdrop-filter: blur(28px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-  border: none !important;
-  border-radius: 9999px !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
+  border-radius: 20px !important;
+  padding: 10px 12px !important;
+  box-shadow: 0 14px 36px -10px rgba(2, 6, 23, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .hub-sidebar .market-destinations,
@@ -491,14 +500,14 @@ html:not([data-theme='light']) aside .market-destinations {
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .market-destinations a,
 html:not([data-theme='light']) body:not([data-theme='light']) .market-destinations a {
-  background: rgba(255, 255, 255, 0.04) !important;
+  background: linear-gradient(155deg, rgba(30, 41, 59, 0.62) 0%, rgba(15, 23, 42, 0.82) 100%) !important;
   backdrop-filter: blur(14px) !important;
   -webkit-backdrop-filter: blur(14px) !important;
-  border: none !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
   color: #CBD5E1 !important;
-  border-radius: 9999px !important;
-  padding: 7px 14px !important;
-  box-shadow: none !important;
+  border-radius: 14px !important;
+  padding: 7px 12px !important;
+  box-shadow: 0 6px 14px -6px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
@@ -518,30 +527,30 @@ html:not([data-theme='light']) aside .market-destinations a[aria-current='page']
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .market-destinations a:hover,
 html:not([data-theme='light']) body:not([data-theme='light']) .market-destinations a:hover {
-  background: rgba(255, 255, 255, 0.1) !important;
-  color: #F1F5F9 !important;
-  border: none !important;
-  transform: translateY(-1px) !important;
+  background: linear-gradient(155deg, rgba(51, 65, 85, 0.78) 0%, rgba(15, 23, 42, 0.92) 100%) !important;
+  color: #FFFFFF !important;
+  border-color: rgba(var(--destination-rgb, 56, 189, 248), 0.45) !important;
+  transform: translateY(-2px) !important;
 }
 
 /* Featured Trio In Magic Dark */
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .market-destinations a.is-featured.market-thai {
-  background: rgba(114, 223, 179, 0.08) !important;
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.14) 0%, rgba(15, 23, 42, 0.82) 100%) !important;
   color: #e2e8f0 !important;
 }
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .market-destinations a.is-featured.market-thai:hover {
-  background: rgba(114, 223, 179, 0.16) !important;
-  box-shadow: 0 0 20px rgba(114, 223, 179, 0.28) !important;
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.24) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
+  box-shadow: 0 8px 20px -4px rgba(114, 223, 179, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
   color: #ffffff !important;
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .market-destinations a.is-featured.market-dr {
-  background: rgba(242, 190, 98, 0.08) !important;
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.14) 0%, rgba(15, 23, 42, 0.82) 100%) !important;
   color: #e2e8f0 !important;
 }
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .market-destinations a.is-featured.market-dr:hover {
-  background: rgba(242, 190, 98, 0.16) !important;
-  box-shadow: 0 0 20px rgba(242, 190, 98, 0.28) !important;
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.24) 0%, rgba(15, 23, 42, 0.9) 100%) !important;
+  box-shadow: 0 8px 20px -4px rgba(242, 190, 98, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
   color: #ffffff !important;
 }
 
@@ -557,17 +566,16 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .market
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .market-destinations a[aria-current='page'],
 html:not([data-theme='light']) body:not([data-theme='light']) .market-destinations a[aria-current='page'] {
-  background: radial-gradient(120% 120% at 50% 0%, rgba(var(--destination-rgb, 56, 189, 248), 0.35) 0%, rgba(var(--destination-rgb, 56, 189, 248), 0.14) 100%) !important;
+  background: linear-gradient(145deg, rgba(var(--destination-rgb, 56, 189, 248), 0.34) 0%, rgba(15, 23, 42, 0.94) 100%) !important;
   color: #ffffff !important;
-  border: none !important;
-  border-radius: 9999px !important;
-  box-shadow: 0 0 24px rgba(var(--destination-rgb, 56, 189, 248), 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
+  border: 1px solid rgba(var(--destination-rgb, 56, 189, 248), 0.72) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 8px 24px -4px rgba(var(--destination-rgb, 56, 189, 248), 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.25) !important;
   font-weight: 700 !important;
 }
 
 /* ─── 7. Thai Workspace Nav Toolbar ─── */
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) #thai-workspace-navigation,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='toolbar']:not([class*='us-workspace-nav']) {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='toolbar']:not([class*='us-workspace-nav']):not([class*='command-dock']) {
   background: rgba(15, 23, 42, 0.35) !important;
   backdrop-filter: blur(28px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
@@ -576,18 +584,16 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25) !important;
 }
 
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) #thai-workspace-navigation h1,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='heading'] h1 {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='heading']:not([class*='command-dock']) h1 {
   color: #F1F5F9 !important;
 }
 
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) #thai-workspace-navigation p,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='heading'] p {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='heading']:not([class*='command-dock']) p {
   color: #94A3B8 !important;
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .views,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']) {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']):not([class*='command-dock']) {
   display: flex !important;
   flex-wrap: wrap !important;
   gap: 6px !important;
@@ -598,7 +604,7 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .views a,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']) a {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']):not([class*='command-dock']) a {
   background: transparent !important;
   border: none !important;
   backdrop-filter: none !important;
@@ -615,7 +621,7 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .views a b,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']) a b {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']):not([class*='command-dock']) a b {
   font-size: 13px !important;
   font-weight: 600 !important;
   color: #cbd5e1 !important;
@@ -623,7 +629,7 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .views a small,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']) a small {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']):not([class*='command-dock']) a small {
   font-size: 11px !important;
   font-weight: 400 !important;
   color: #94a3b8 !important;
@@ -631,7 +637,7 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .views a:hover,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']) a:hover {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']):not([class*='command-dock']) a:hover {
   background: rgba(255, 255, 255, 0.06) !important;
   color: #F1F5F9 !important;
   border: none !important;
@@ -640,12 +646,12 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .views a:hover b,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']) a:hover b {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']):not([class*='command-dock']) a:hover b {
   color: #ffffff !important;
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .views a[aria-current],
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']) a[aria-current] {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']):not([class*='command-dock']) a[aria-current] {
   background: linear-gradient(135deg, rgba(34, 211, 238, 0.18) 0%, rgba(59, 130, 246, 0.24) 100%) !important;
   color: #ffffff !important;
   border: none !important;
@@ -654,13 +660,13 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .views a[aria-current] b,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']) a[aria-current] b {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']):not([class*='command-dock']) a[aria-current] b {
   color: #38bdf8 !important;
   font-weight: 700 !important;
 }
 
 html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .views a[aria-current] small,
-html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']) a[aria-current] small {
+html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) [class*='views']:not([class*='us-workspace-nav']):not([class*='command-dock']) a[aria-current] small {
   color: #a5f3fc !important;
   opacity: 0.85 !important;
 }
@@ -3068,25 +3074,33 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .modal-
   width: 44px !important;
   height: 44px !important;
   padding: 0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
   border-radius: 50% !important;
-  background: rgba(255, 255, 255, 0.13) !important;
-  color: #f8fafc !important;
+  background: linear-gradient(155deg, rgba(30, 41, 59, 0.82), rgba(15, 23, 42, 0.92)) !important;
+  color: #e2e8f0 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  font-size: 26px !important;
+  font-size: 20px !important;
   font-weight: 700 !important;
   line-height: 1 !important;
   flex-shrink: 0 !important;
+  backdrop-filter: blur(8px) !important;
+  box-shadow: 0 6px 14px -4px rgba(2, 6, 23, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease !important;
 }
 
 .modal-close:hover,
 .hub-mobile-sheet-head button:hover,
 .nugaom-chat-head > button:hover,
 .admin-dialog-head > button:hover,
-.signal-toast > button:hover {
-  background: rgba(244, 63, 94, 0.28) !important;
+.signal-toast > button:hover,
+.favorite-notice button[aria-label*='ปิด']:hover {
+  transform: scale(1.06) !important;
+  background: linear-gradient(155deg, rgba(244, 63, 94, 0.28), rgba(159, 18, 57, 0.34)) !important;
+  border-color: rgba(251, 113, 133, 0.55) !important;
   color: #ffffff !important;
+  box-shadow: 0 8px 18px -4px rgba(244, 63, 94, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
 }
 
 /* 3. Search Bars & Search Buttons — comfortable height (>= 46px) & large text */
@@ -3172,11 +3186,14 @@ html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .modal-
   color: #cbd5e1 !important;
 }
 
+.hub-group-toggle,
+.hub-subnav {
+  font-size: 13px !important;
+}
+
 .panel-title,
 .tab-title,
 .nav-item,
-.hub-group-toggle,
-.hub-subnav,
 .modal-market-pills button,
 .timeframe-switch button,
 .chart-toolbar button,
@@ -4631,5 +4648,312 @@ table td {
 
   .tbx-plan-levels {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   31. ANDROID & iOS MOBILE POLISH (Safe Area, No-Zoom Inputs, Zero Overflow)
+   ══════════════════════════════════════════════════════════════════════════ */
+.mobile-menu-trigger {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .mobile-menu-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.85);
+    color: #e0f2fe;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mobile-menu-trigger:hover {
+    background: rgba(2, 132, 199, 0.25);
+    color: #ffffff;
+  }
+
+  .hub-mobile-sheet > .market-destinations {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+    padding: 10px !important;
+  }
+
+  .hub-mobile-sheet > .market-destinations a {
+    width: 100% !important;
+    min-height: 42px !important;
+    padding: 7px 10px !important;
+    font-size: 12.5px !important;
+    justify-content: flex-start !important;
+  }
+
+  .hub-mobile-sheet > .market-destinations a.market-home-link {
+    display: inline-flex !important;
+    grid-column: 1 / -1 !important;
+    justify-content: center !important;
+  }
+}
+
+@supports (min-height: 100dvh) {
+  .app-frame,
+  .market-workspace,
+  .market-lobby {
+    min-height: 100dvh;
+  }
+}
+
+.watchlist-modal-list {
+  display: grid;
+  gap: 8px;
+  max-height: min(56dvh, 420px);
+  overflow-y: auto;
+}
+
+.watchlist-modal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.watchlist-modal-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+}
+
+.watchlist-modal-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.watchlist-modal-copy strong {
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.watchlist-modal-copy small {
+  font-size: 11.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.watchlist-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.watchlist-modal-actions button {
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(2, 132, 199, 0.2);
+  color: #bae6fd;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.watchlist-modal-actions button.is-remove {
+  border-color: rgba(251, 113, 133, 0.28);
+  background: rgba(244, 63, 94, 0.14);
+  color: #fda4af;
+}
+
+@media (max-width: 768px) {
+  /* Prevent iOS Safari & LINE LIFF auto-zoom when tapping form controls */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .main-area,
+  .page-content,
+  .page-content > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .topbar {
+    padding: max(10px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 10px max(12px, env(safe-area-inset-left, 0px)) !important;
+    height: auto !important;
+    min-height: 58px !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .topbar-actions {
+    gap: 6px !important;
+    flex-wrap: wrap !important;
+    margin-left: auto !important;
+  }
+
+  .topbar-search-area {
+    order: 10;
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  /* Responsive phone chart height & scrollable controls */
+  .primary-grid > .chart-panel {
+    padding: 14px 12px !important;
+    border-radius: 16px !important;
+  }
+
+  .chart-panel .chart-surface {
+    height: clamp(270px, 44dvh, 360px) !important;
+    min-height: 250px !important;
+  }
+
+  .chart-panel .chart-canvas,
+  .chart-modal .chart-canvas {
+    min-height: 240px !important;
+  }
+
+  .chart-modal .chart-surface {
+    height: clamp(280px, 50dvh, 420px) !important;
+    min-height: 250px !important;
+  }
+
+  .timeframe-bar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .chart-tools-end {
+    width: 100%;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    margin-left: 0 !important;
+  }
+
+  .indicator-strip {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+
+  .indicator-strip button,
+  .indicator-strip span {
+    flex: 0 0 auto !important;
+  }
+
+  /* Trim fixed desktop min-heights creating empty vertical voids on phones */
+  .watch-strip,
+  .asset-hero,
+  .hero-art {
+    min-height: 0 !important;
+  }
+
+  .hero-art {
+    display: none !important;
+  }
+
+  .page-content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 16px)) !important;
+  }
+
+  /* Smooth touch table scrolling without widening page width */
+  .table-wrap,
+  .tableResponsive,
+  .tableScroll,
+  .tableWrap {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    max-width: 100%;
+  }
+
+  .favorite-notice {
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .modal-backdrop {
+    z-index: 260 !important;
+    padding: max(8px, env(safe-area-inset-top, 0px)) 8px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .modal-card,
+  .modal-card.feature-modal,
+  .modal-card.chart-modal {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+    padding: 15px !important;
+    border-radius: 18px !important;
+  }
+
+  .feature-modal .modal-heading {
+    padding: 14px 16px !important;
+  }
+}
+
+@media (max-width: 560px) {
+  html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .page-content > .market-destinations,
+  html:not([data-theme='light']) body:not([data-theme='light']) header .market-destinations,
+  html:not([data-theme='light']) body:not([data-theme='light']) main .market-destinations,
+  html:not([data-theme='light']) body:not([data-theme='light']) .account-nav-strip > .market-destinations,
+  html:not([data-theme='light']) body:not([data-theme='light']) [class*='navStrip'] > .market-destinations,
+  html:not([data-theme='light']) body:not([data-theme='light']) [class*='_inner__'] > .market-destinations {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 7px !important;
+    padding: 9px !important;
+    width: 100% !important;
+    flex-basis: 100% !important;
+  }
+
+  html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .page-content > .market-destinations a,
+  html:not([data-theme='light']) body:not([data-theme='light']) header .market-destinations a,
+  html:not([data-theme='light']) body:not([data-theme='light']) main .market-destinations a,
+  html:not([data-theme='light']) body:not([data-theme='light']) .account-nav-strip > .market-destinations a,
+  html:not([data-theme='light']) body:not([data-theme='light']) [class*='navStrip'] > .market-destinations a,
+  html:not([data-theme='light']) body:not([data-theme='light']) [class*='_inner__'] > .market-destinations a {
+    width: 100% !important;
+    min-height: 44px !important;
+    padding: 7px 10px !important;
+    font-size: 13px !important;
+    justify-content: flex-start !important;
+  }
+
+  html:not([data-theme='light']) .market-workspace:not(.theme-light-glass) .page-content > .market-destinations a.market-home-link,
+  html:not([data-theme='light']) body:not([data-theme='light']) header .market-destinations a.market-home-link,
+  html:not([data-theme='light']) body:not([data-theme='light']) main .market-destinations a.market-home-link,
+  html:not([data-theme='light']) body:not([data-theme='light']) .account-nav-strip > .market-destinations a.market-home-link,
+  html:not([data-theme='light']) body:not([data-theme='light']) [class*='navStrip'] > .market-destinations a.market-home-link,
+  html:not([data-theme='light']) body:not([data-theme='light']) [class*='_inner__'] > .market-destinations a.market-home-link {
+    grid-column: 1 / -1 !important;
+    justify-content: center !important;
   }
 }

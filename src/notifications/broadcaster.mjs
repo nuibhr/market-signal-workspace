@@ -127,7 +127,7 @@ export const TELEGRAM_MARKET_CATEGORIES = Object.freeze({
   us: {
     id: 'us',
     badge: '🇺🇸 โพยหุ้นอเมริกา S&P 500',
-    hashtag: '#USStocks #Stage2 #Dime',
+    hashtag: '#USStocks #Stage2 #Nugaom2R',
     path: '/us',
     envChatKey: 'TELEGRAM_CHAT_ID_US',
     envThreadKey: 'TELEGRAM_THREAD_ID_US',

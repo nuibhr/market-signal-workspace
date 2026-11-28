@@ -9,6 +9,9 @@ function clientKey(request) {
   return request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
 }
 
+const ALLOWED_MARKETS = new Set(['thai', 'dr', 'us']);
+const SYMBOL_RE = /^[A-Z0-9._-]{1,16}$/;
+
 export async function GET(request) {
   const limited = await rateLimit('stock-doctor', clientKey(request), 90, 60_000);
   if (limited) return limited;
@@ -17,9 +20,12 @@ export async function GET(request) {
   const symbolsParam = (url.searchParams.get('symbols') || '').trim();
   const symbol = (url.searchParams.get('symbol') || '').trim().toUpperCase();
   const market = (url.searchParams.get('market') || 'thai').trim().toLowerCase();
+  if (!ALLOWED_MARKETS.has(market)) {
+    return Response.json({ ok: false, status: 'invalid', code: 'INVALID_MARKET', rows: [] }, { status: 400, headers: privateHeaders });
+  }
 
   if (symbolsParam) {
-    const list = [...new Set(symbolsParam.split(',').map(s => s.trim().toUpperCase()).filter(Boolean))].slice(0, 20);
+    const list = [...new Set(symbolsParam.split(',').map(s => s.trim().toUpperCase()).filter(s => SYMBOL_RE.test(s)))].slice(0, 20);
     if (!list.length) {
       return Response.json({ ok: false, status: 'invalid', code: 'MISSING_SYMBOL', rows: [] }, { status: 400, headers: privateHeaders });
     }
@@ -38,9 +44,9 @@ export async function GET(request) {
     return Response.json({ ok: true, status: rows.length ? 'available' : 'unavailable', rows }, { status: 200, headers: privateHeaders });
   }
 
-  if (!symbol) {
+  if (!symbol || !SYMBOL_RE.test(symbol)) {
     return Response.json(
-      { ok: false, status: 'invalid', code: 'MISSING_SYMBOL', error: 'กรุณาระบุชื่อย่อหุ้น' },
+      { ok: false, status: 'invalid', code: 'MISSING_OR_INVALID_SYMBOL', error: 'กรุณาระบุชื่อย่อหุ้นที่ถูกต้อง' },
       { status: 400, headers: privateHeaders }
     );
   }

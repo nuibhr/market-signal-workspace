@@ -22,7 +22,7 @@ export default function MonitorProvider({children}) {
   const [revision,setRevision]=useState(0);
   const [swingSnapshots,setSwingSnapshots]=useState({});
   const [snapshots,setSnapshots]=useState({}),[errors,setErrors]=useState({}),[events,setEvents]=useState([]),[enabled,setEnabled]=useState(true),[audio,setAudio]=useState('idle'),[durable,setDurable]=useState(true),[now,setNow]=useState(null);
-  const [newsHistory,setNewsHistory]=useState([]),[newsStatus,setNewsStatus]=useState(null),[newsPolicy,setNewsPolicy]=useState(null),[newsArticles,setNewsArticles]=useState([]),[gestureReady,setGestureReady]=useState(false),[record,setRecord]=useState(null),[toast,setToast]=useState(null);
+  const [newsHistory,setNewsHistory]=useState([]),[newsStatus,setNewsStatus]=useState(null),[newsPolicy,setNewsPolicy]=useState(null),[newsArticles,setNewsArticles]=useState([]),[gestureReady,setGestureReady]=useState(false),[record,setRecord]=useState(null),[toast,setToast]=useState(null),[intradayRev,setIntradayRev]=useState(0),[watchSymbols,setWatchSymbols]=useState([]);
   const externalBoxes=useRef(new Map());
   const boxes=useRef(new Map()),adapter=useRef(null),sound=useRef(true),identity=useRef(null);
   const speak=(text,done=()=>{},eligible,key)=>adapter.current?.play(text,done,eligible,key)??false;
@@ -109,7 +109,8 @@ export default function MonitorProvider({children}) {
     let box=null;
     const poll=async()=>{
       try{
-        const r=await fetch('/api/intraday-plans',{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
+        const qs=watchSymbols.length?`?symbols=${encodeURIComponent(watchSymbols.slice(0,10).join(','))}`:'';
+        const r=await fetch(`/api/intraday-plans${qs}`,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
         const feed=await readApiJson(r);
         if(disposed)return;
         if(r.ok&&feed.status==='available'&&Array.isArray(feed.events)&&feed.notificationScope){
@@ -144,11 +145,11 @@ export default function MonitorProvider({children}) {
           }
         }
       }catch{}
-      if(!disposed)timer=setTimeout(poll,5*60000);
+      if(!disposed)timer=setTimeout(poll,60_000);
     };
-    const kickoff=setTimeout(poll,8000);
+    const kickoff=setTimeout(poll,intradayRev>0?200:5000);
     return()=>{disposed=true;controller.abort();clearTimeout(kickoff);clearTimeout(timer);if(box){externalBoxes.current.delete(box.scope);box.release();}};
-  },[active]);
+  },[active,intradayRev,watchSymbols]);
   useEffect(()=>{
     if(!active)return;
     let disposed=false,timer;const controller=new AbortController(),owner=crypto.randomUUID();
@@ -210,7 +211,7 @@ export default function MonitorProvider({children}) {
     };const stop=pollAfterCompletion(poll,{intervalMs:UI_POLL_INTERVAL_MS});
     return()=>{disposed=true;stop();controller.abort();for(const box of boxes.current.values())box.release();boxes.current.clear();};
   },[active,revision]);
-  return <Context.Provider value={{snapshots,swingSnapshots,errors,events:[...events,...newsHistory].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),newsStatus,newsPolicy,newsArticles,gestureReady,enabled,audio,durable,now,toggle,speak,inspectTrade:setRecord,refresh:()=>setRevision(v=>v+1),registerInbox:box=>externalBoxes.current.set(box.scope,box),cancelSpeech:key=>adapter.current?.cancel(key),isSpeechPending:key=>adapter.current?.has(key)}}>{children}{toast&&<aside className="monitor-event-toast" role="status" aria-live="polite"><button className="monitor-toast-close" type="button" aria-label="ปิดแจ้งเตือน" onClick={()=>setToast(null)}>×</button><strong>{eventLabel(toast)} · {toast.symbol}</strong><p>{toast.type==='NEWS'?toast.title:`${toast.side||''} · ราคาอ้างอิง ${toast.price??'—'} · ${MARKET_LABELS[toast.market]}`}</p>{toast.type==='NEWS'?<a href={toast.url} target="_blank" rel="noopener noreferrer">อ่านจาก {toast.source} ↗</a>:tradeReference(toast)&&<button type="button" onClick={()=>{setRecord(tradeReference(toast));setToast(null);}}>ดูไม้ / สถิติ ↗</button>}<small>ทุกเหตุการณ์เก็บในประวัติแจ้งเตือน</small></aside>}{record&&<TradeRecordDialog key={`${record.ledger}:${record.market}:${record.tradeId}`} reference={record} onClose={()=>setRecord(null)}/>}</Context.Provider>;
+  return <Context.Provider value={{snapshots,swingSnapshots,errors,events:[...events,...newsHistory].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),newsStatus,newsPolicy,newsArticles,gestureReady,enabled,audio,durable,now,toggle,speak,watchSymbol:sym=>{const s=String(sym||'').trim().toUpperCase();if(s){setWatchSymbols(p=>p.includes(s)?p:[s,...p].slice(0,10));setIntradayRev(v=>v+1);}},refreshIntradayAlerts:()=>setIntradayRev(v=>v+1),inspectTrade:setRecord,refresh:()=>setRevision(v=>v+1),registerInbox:box=>externalBoxes.current.set(box.scope,box),cancelSpeech:key=>adapter.current?.cancel(key),isSpeechPending:key=>adapter.current?.has(key)}}>{children}{toast&&<aside className="monitor-event-toast" role="status" aria-live="polite"><button className="monitor-toast-close" type="button" aria-label="ปิดแจ้งเตือน" onClick={()=>setToast(null)}>×</button><strong>{eventLabel(toast)} · {toast.symbol}</strong><p>{toast.type==='NEWS'?toast.title:`${toast.side||''} · ราคาอ้างอิง ${toast.price??'—'} ${toast.market==='us'?'$':'฿'} · ${MARKET_LABELS[toast.market]}`}</p>{toast.type==='NEWS'?<a href={toast.url} target="_blank" rel="noopener noreferrer">อ่านจาก {toast.source} ↗</a>:tradeReference(toast)&&<button type="button" onClick={()=>{setRecord(tradeReference(toast));setToast(null);}}>ดูไม้ / สถิติ ↗</button>}<small>ทุกเหตุการณ์เก็บในประวัติแจ้งเตือน</small></aside>}{record&&<TradeRecordDialog key={`${record.ledger}:${record.market}:${record.tradeId}`} reference={record} onClose={()=>setRecord(null)}/>}</Context.Provider>;
 }
 export function SoundControl(){
   const monitor=useMonitor();if(!monitor)return null;

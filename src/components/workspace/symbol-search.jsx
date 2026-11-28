@@ -56,7 +56,7 @@ export default function SymbolSearch({ onSelect,marketId=null }) {
   return <div className="symbol-search" ref={rootRef}>
     <label className="symbol-search-field"><Search size={21} aria-hidden="true" className="symbol-search-icon" /><input
       role="combobox" aria-label="ค้นหา symbol ทุกตลาด" aria-autocomplete="list" aria-expanded={open}
-      aria-controls="symbol-search-results" value={query} placeholder="พิมพ์ชื่อหุ้นที่ต้องการค้นหา เช่น PTT, ADVANC, NVDA80…"
+      aria-controls="symbol-search-results" value={query} placeholder="ค้นหาหุ้น เช่น PTT, ADVANC, NVDA80…"
       onFocus={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setActiveIndex(0); setOpen(true); }}
       onKeyDown={handleKeyDown}
     /><kbd>⌘K</kbd></label>

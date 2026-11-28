@@ -194,7 +194,7 @@ function buildBeginnerBrief(asset, analysis, tradePlan, aiResult, marketContext)
     const catalystGuide = catalystParts.join(' · ');
 
     const thbEntry = usdThb && Number.isFinite(refEntry) ? ` (≈ ฿${format(refEntry * usdThb, 0)} ต่อ 1 หุ้น ที่เรต ${format(usdThb, 2)})` : '';
-    const budgetGuide = `กรอบ Swing 2R ของ ${asset.symbol}: จุดอ้างอิงเข้า ${entryStr}${thbEntry} · จุดคัทลอส ${stopStr}${stopPct != null && stopPct > 0 ? ` (ความเสี่ยง ${stopPct.toFixed(1)}%)` : ''} · เป้า 2R ${targetStr} — ถ้านักลงทุนมือใหม่ทยอยซื้อผ่านแอปหุ้นนอก (เช่น Dime!/InnovestX แบบเศษหุ้น) แนะนำแบ่งเงินเป็น 3 ไม้ ไม่ใส่เต็มพอร์ตในไม้เดียวครับ`;
+    const budgetGuide = `กรอบ Swing 2R ของ ${asset.symbol}: จุดอ้างอิงเข้า ${entryStr}${thbEntry} · จุดคัทลอส ${stopStr}${stopPct != null && stopPct > 0 ? ` (ความเสี่ยง ${stopPct.toFixed(1)}%)` : ''} · เป้า 2R ${targetStr} — ตามแผนหนุ่มนักออม แนะนำทยอยแบ่งสะสมเป็น 3 ไม้ ไม่ใส่เต็มพอร์ตในไม้เดียวครับ`;
 
     const speechScript = `แผนหุ้น สหรัฐฯ ${asset.symbol} ${mood.headline} ราคาล่าสุด ${priceStr} ดอลลาร์ ${c?.targetMean != null ? `เป้านักวิเคราะห์วอลล์สตรีทเฉลี่ย ${format(c.targetMean, 2)} ดอลลาร์` : ''} ${earn?.isSoon ? `ระวังใกล้วันประกาศงบอีก ${earn.daysUntil} วัน` : ''} แนวรับ ${supStr} จุดคัท ${stopStr} เป้าสองอาร์ ${targetStr}`;
 

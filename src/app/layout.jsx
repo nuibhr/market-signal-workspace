@@ -30,6 +30,19 @@ export const metadata = {
   title: 'Nugaom AI Pick — Market Intelligence Workspace',
   description: 'Nugaom AI Pick: พื้นที่สำรวจราคา กราฟ และแผนการเทรดพร้อมแยกข้อมูลจริงกับข้อมูลตัวอย่าง',
   icons: { icon: '/nugaom-mascot.png' },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Nugaom AI Pick',
+  },
+};
+
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: 'cover',
+  themeColor: '#070c14',
 };
 
 export default function RootLayout({ children }) {

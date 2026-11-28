@@ -214,11 +214,15 @@
 }
 
 .admin-subview-tabs {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  padding: 4px;
-  border-radius: 9999px;
+  padding: 5px;
+  margin-bottom: 16px;
+  border-radius: 18px;
   background: rgba(255, 255, 255, 0.04);
+  width: fit-content;
+  max-width: 100%;
 }
 
 .admin-subview-tabs button {

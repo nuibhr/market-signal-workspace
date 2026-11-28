@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import MarketNavigation from '../layout/market-navigation.jsx';
+import SmartBackLink from '../layout/smart-back-link.jsx';
 
 export default function CommunityShell({ children, team = false }) {
   return (
@@ -13,7 +14,8 @@ export default function CommunityShell({ children, team = false }) {
             <small>{team ? 'กล่องงานทีมและผู้ดูแล' : 'ชุมชนนักเทรด & TFEX'}</small>
           </span>
         </Link>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <SmartBackLink fallback="/thai" currentPathname="/community" className="account-back" />
           <Link className="account-back" href="/tfex">TFEX Desk →</Link>
           <Link className="account-back" href="/account">บัญชีของฉัน →</Link>
         </div>

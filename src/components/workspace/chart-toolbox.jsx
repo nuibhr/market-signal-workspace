@@ -67,10 +67,11 @@ export default function ChartToolbox({
   const riskParams = new URLSearchParams({ market: riskMarket, symbol: asset?.symbol || '' });
   if (Number.isFinite(refEntry) && refEntry > 0) riskParams.set('entry', Number(refEntry).toFixed(2));
   if (Number.isFinite(refStop) && refStop > 0) riskParams.set('sl', Number(refStop).toFixed(2));
-  const riskHref = `/risk?${riskParams.toString()}`;
-  const researchHref = `/research?symbol=${encodeURIComponent(asset?.symbol || 'PTT')}`;
+  const originPath = ['thai', 'dr', 'us', 'tfex'].includes(asset?.id) ? `/${asset.id}` : '';
+  const riskHref = `/risk?${riskParams.toString()}${originPath ? `&from=${encodeURIComponent(originPath)}` : ''}`;
+  const researchHref = `/research?symbol=${encodeURIComponent(asset?.symbol || 'PTT')}${originPath ? `&from=${encodeURIComponent(originPath)}` : ''}`;
   const backtestMarket = ['thai', 'dr', 'us'].includes(asset?.id) ? asset.id : 'thai';
-  const backtestHref = `/backtest?market=${backtestMarket}`;
+  const backtestHref = `/backtest?market=${backtestMarket}${originPath ? `&from=${encodeURIComponent(originPath)}` : ''}`;
 
   const overlayItems = [
     { key: 'ema20', label: 'EMA 20', value: hasData ? formatQuotePrice(analysis.ema20, asset) : '—', desc: 'แนวโน้มระยะสั้น' },

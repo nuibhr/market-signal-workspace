@@ -12,6 +12,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import MarketNavigation from '../layout/market-navigation.jsx';
+import SmartBackLink from '../layout/smart-back-link.jsx';
 import AmbientLiquidGlass from '../landing/ambient-liquid-glass.jsx';
 import SoundMonitorPill from '../monitor/sound-monitor-pill.jsx';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
@@ -112,7 +113,7 @@ export default function ResearchScannerPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#020617', color: '#f8fafc', position: 'relative' }}>
+    <div style={{ minHeight: '100dvh', background: '#020617', color: '#f8fafc', position: 'relative', overflowX: 'clip' }}>
       <AmbientLiquidGlass isLight={false} />
 
       <header
@@ -138,8 +139,9 @@ export default function ResearchScannerPage() {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
-            <Link
-              href="/thai"
+            <SmartBackLink
+              fallback="/thai"
+              currentPathname="/research"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -154,9 +156,7 @@ export default function ResearchScannerPage() {
                 fontSize: '15px',
                 fontWeight: 700,
               }}
-            >
-              <ArrowLeft size={19} /> กลับหน้าหุ้น
-            </Link>
+            />
             <div>
               <div style={{ fontSize: '12.5px', letterSpacing: '0.06em', fontWeight: 800, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Globe size={15} /> AUTO ONLINE RESEARCH
@@ -195,7 +195,7 @@ export default function ResearchScannerPage() {
         </div>
       </header>
 
-      <main style={{ maxWidth: '1320px', margin: '0 auto', padding: '22px 20px 72px', position: 'relative', zIndex: 1, display: 'grid', gap: '20px' }}>
+      <main style={{ maxWidth: '1320px', margin: '0 auto', padding: '20px 16px calc(88px + env(safe-area-inset-bottom, 0px))', position: 'relative', zIndex: 1, display: 'grid', gap: '18px' }}>
         {/* Hero Search & Auto-Sync Bar (Zero Document Uploads!) */}
         <section
           style={{
@@ -248,7 +248,7 @@ export default function ResearchScannerPage() {
             }}
             style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}
           >
-            <div style={{ position: 'relative', flex: '1 1 320px', display: 'flex', alignItems: 'center' }}>
+            <div style={{ position: 'relative', flex: '1 1 220px', display: 'flex', alignItems: 'center' }}>
               <Search size={22} color="#7dd3fc" style={{ position: 'absolute', left: '16px', pointerEvents: 'none' }} />
               <input
                 value={query}
@@ -384,7 +384,7 @@ export default function ResearchScannerPage() {
             </select>
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
+          <div className="research-table-wrap" style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '15px' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid rgba(148, 163, 184, 0.2)', color: '#cbd5e1', textAlign: 'left' }}>
@@ -483,6 +483,74 @@ export default function ResearchScannerPage() {
               </tbody>
             </table>
           </div>
+
+          <div className="research-mobile-cards">
+            {loading ? (
+              <div style={{ padding: '20px', textAlign: 'center', color: '#cbd5e1' }}>กำลังดึงข้อมูลนักวิเคราะห์จากออนไลน์…</div>
+            ) : filteredItems.length === 0 ? (
+              <div style={{ padding: '20px', textAlign: 'center', color: '#cbd5e1' }}>ไม่พบในรายการ — กดค้นหาด้านบนเพื่อดึงสด</div>
+            ) : (
+              filteredItems.map((row) => {
+                const isSelected = row.symbol === selectedSymbol;
+                const upColor = row.upsidePct == null ? '#94a3b8' : row.upsidePct >= 0 ? '#34d399' : '#f87171';
+                const assetObj = ASSET_BY_SYMBOL.get(row.symbol) || { symbol: row.symbol, id: row.market };
+                return (
+                  <article
+                    key={`m-${row.symbol}`}
+                    onClick={() => openSymbol(row.symbol)}
+                    style={{
+                      padding: '14px',
+                      borderRadius: '16px',
+                      background: isSelected ? 'rgba(56, 189, 248, 0.14)' : 'rgba(2, 6, 23, 0.65)',
+                      border: `1px solid ${isSelected ? 'rgba(56, 189, 248, 0.45)' : 'rgba(148, 163, 184, 0.16)'}`,
+                      display: 'grid',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                        <InstrumentLogo asset={assetObj} />
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={{ color: '#ffffff', fontSize: '16px', display: 'block' }}>{row.symbol}</strong>
+                          <small style={{ color: '#94a3b8', fontSize: '12px', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {row.drUnderlying ? `อ้างอิง ${row.drUnderlying}` : row.name}
+                          </small>
+                        </div>
+                      </div>
+                      <span style={{ fontWeight: 800, color: upColor, fontSize: '15px' }}>
+                        {row.upsidePct != null ? `${row.upsidePct >= 0 ? '+' : ''}${row.upsidePct}%` : '—'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '13px', color: '#cbd5e1' }}>
+                      <div>ราคา: <b>{row.currentPrice != null ? `${row.currentPrice.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${row.currency}` : '—'}</b></div>
+                      <div>เป้า: <b style={{ color: '#38bdf8' }}>{row.targetMean != null ? `${row.targetMean.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${row.currency}` : '—'}</b></div>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '12.5px' }}>
+                      <div>
+                        <span style={{ color: '#34d399', fontWeight: 700 }}>ซื้อ {row.counts?.buy ?? 0}</span> ·{' '}
+                        <span style={{ color: '#fbbf24' }}>ถือ {row.counts?.hold ?? 0}</span> ·{' '}
+                        <span style={{ color: '#f87171' }}>ขาย {row.counts?.sell ?? 0}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openSymbol(row.symbol); }}
+                        style={{ minHeight: '36px', padding: '6px 12px', borderRadius: '999px', border: '1px solid rgba(56, 189, 248, 0.4)', background: isSelected ? '#38bdf8' : 'rgba(56, 189, 248, 0.16)', color: isSelected ? '#020617' : '#e0f2fe', fontWeight: 800, fontSize: '12.5px' }}
+                      >
+                        {isSelected ? 'กำลังดู' : 'ดูสรุป & AI'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+          <style>{`
+            .research-mobile-cards { display: none; }
+            @media (max-width: 720px) {
+              .research-table-wrap { display: none; }
+              .research-mobile-cards { display: grid; gap: 10px; }
+            }
+          `}</style>
         </section>
       </main>
     </div>

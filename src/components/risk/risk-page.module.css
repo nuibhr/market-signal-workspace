@@ -2,11 +2,13 @@
 
 .riskPage {
   min-height: 100vh;
+  min-height: 100dvh;
   background: radial-gradient(circle at 80% 10%, rgba(14, 116, 144, 0.12) 0%, transparent 45%),
               linear-gradient(135deg, #07151e 0%, #030a0f 100%);
   color: #e2e8f0;
   font-family: inherit;
-  padding-bottom: 90px;
+  overflow-x: clip;
+  padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px));
 }
 
 /* ── Top Header ── */

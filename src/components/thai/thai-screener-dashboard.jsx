@@ -114,7 +114,7 @@ export function ThaiScreenerTable({rows,favorites=[],selectedSymbol,onSelect,onT
  </tr>)}</tbody></table></div>;
 }
 
-export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',ownerPreview=false,signalAccess=null,voiceAccess=null,telegramVipAccess=null,favorites=[],onToggleFavorite,onSelect,selectedSymbol,favoritesRequest=0,onOpenStyleScanner,onResults,compact=false,visible=true}){
+export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',ownerPreview=false,signalAccess=null,voiceAccess=null,telegramVipAccess=null,favorites=[],onToggleFavorite,onSelect,selectedSymbol,favoritesRequest=0,onOpenStyleScanner,onResults,compact=false,visible=true,onRowsLoaded=null,onOpenXray=null,onSendToSizing=null}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0),[fetchCycle,setFetchCycle]=useState(0);
  const [preset,setPreset]=useState('all'),[query,setQuery]=useState(''),[savedOnly,setSavedOnly]=useState(false),[sector,setSector]=useState('all'),[peMax,setPeMax]=useState(80),[rsiMin,setRsiMin]=useState(0),[rsiMax,setRsiMax]=useState(100),[sort,setSort]=useState('quality'),[page,setPage]=useState(1);
  const [showMetrics,setShowMetrics]=useState(!compact);
@@ -229,10 +229,10 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
  useEffect(()=>{if(favoritesRequest){setSavedOnly(true);setPreset('all');}},[favoritesRequest]);
  useEffect(()=>{
   if(signalAccess!==true){setData(null);setError('');setBusy(false);return;}
-  if(!visible){setBusy(false);return;}
-  setData(null);setError('');
+  if(!visible&&data){setBusy(false);return;}
+  if(!data){setData(null);setError('');}
   const controller=new AbortController();
-  const stop=pollAfterCompletion(async()=>{setBusy(true);try{const r=await fetch(apiUrl,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])}),value=await readApiJson(r);if(!r.ok)throw Error(value.code||value.error||'SOURCE_UNAVAILABLE');if(!controller.signal.aborted){setData(value);setFetchCycle(v=>v+1);setError('');}}catch(e){if(!controller.signal.aborted){setData(null);setError(e.message);}}finally{if(!controller.signal.aborted)setBusy(false);}},{intervalMs:DISCOVERY_INTERVAL_MS});
+  const stop=pollAfterCompletion(async()=>{setBusy(true);try{const r=await fetch(apiUrl,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])}),value=await readApiJson(r);if(!r.ok)throw Error(value.code||value.error||'SOURCE_UNAVAILABLE');if(!controller.signal.aborted){setData(value);onRowsLoaded?.(value?.rows??[]);setFetchCycle(v=>v+1);setError('');}}catch(e){if(!controller.signal.aborted){setData(null);setError(e.message);}}finally{if(!controller.signal.aborted)setBusy(false);}},{intervalMs:DISCOVERY_INTERVAL_MS});
   return()=>{stop();controller.abort();};
  },[signalAccess,revision,visible,apiUrl]);
 
@@ -447,7 +447,9 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
       <strong style={{ color: '#f59e0b', display: 'block' }}>{toastData.title}</strong>
       <span style={{ color: '#cbd5e1', fontSize: '12px' }}>{toastData.desc}</span>
      </div>
-     <button type="button" onClick={()=>setToastData(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '18px', cursor: 'pointer', padding: '0 4px' }} aria-label="ปิดแจ้งเตือน">×</button>
+     <button type="button" className={styles.toastCloseBtn} onClick={()=>setToastData(null)} aria-label="ปิดแจ้งเตือน">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+     </button>
     </div>
    )}
 
@@ -900,7 +902,8 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
        <span className={styles.rsHighlight}>{item.rs?.excessReturnPercent?`RS ชนะ SET +${n(item.rs.excessReturnPercent)}%`:'Stage 2 Leader'}</span>
        <div className={styles.focusActions}>
         <button type="button" onClick={()=>speakText(buildStockSupportResistanceSpeech(item))}>🔊 ฟังแผน</button>
-        <button type="button" onClick={()=>onSelect?.(item.symbol)}>คำนวณไม้ ↗</button>
+        {onOpenXray && <button type="button" onClick={()=>onOpenXray(item)}>🔎 X-Ray</button>}
+        <button type="button" onClick={()=>onSendToSizing ? onSendToSizing(item) : onSelect?.(item.symbol)}>🎒 คำนวณไม้</button>
         <button type="button" onClick={()=>onSelect?.(item.symbol)} aria-label={`ดูกราฟ ${item.symbol}`}>ดูกราฟ ↗</button>
        </div>
       </div>
@@ -941,9 +944,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
      <span>{selected?.plan?'⚠️ เงินจัดสรรหรือความเสี่ยงที่กรอกยังไม่พอซื้อ 1 Lot (100 หุ้น) หรือตัวเลขไม่ถูกต้อง':'💡 คลิกเลือกหุ้นจาก Top 3 หรือในตารางด้านบนที่มีแผน 2R เพื่อให้ระบบคำนวณไม้ที่ปลอดภัยให้ทันที'}</span>
     </div>}
    </div>
-
-   <details className={styles.riskDetails}><summary>รายละเอียดแผนควบคุมความเสี่ยงเดิม · {selectedSymbol}</summary><div className={styles.risk}><b>งบแผน {selectedSymbol}</b><span aria-live="polite">{sizing?.quantity?`${n(sizing.quantity,0)} หุ้น · ใช้เงิน ≈${n(sizing.estimatedCapital)} · เสี่ยงตามแผน ≈${n(sizing.estimatedRisk)} บาท`:selected?.plan?'งบยังไม่พอหรือข้อมูลที่กรอกไม่ถูกต้อง':'เลือกหุ้นที่มีแผน 2R เพื่อคำนวณขนาดไม้'}</span></div></details>
   </>
-  <details className={styles.method}><summary>กฎคัดกรอง เวลา และข้อจำกัดข้อมูล (Proprietary AI Engine)</summary><p>ระบบคัดกรองหุ้นใช้โมเดลเชิงปริมาณกรรมสิทธิ์เฉพาะ Nugaom AI Core Engine (Proprietary Quantitative Trend Model) โดยสงวนสิทธิ์ในสูตรคำนวณและพารามิเตอร์ภายในเพื่อความลับทางการค้า · ระบบประมวลผลโครงสร้างแนวโน้ม ความแข็งแกร่งสัมพัทธ์ (Relative Strength) และแรงผลักดันโมเมนตัมแบบหลายมิติ</p><p>ราคาและอินดิเคเตอร์ใช้ข้อมูลราคาปิด Timeframe หลักที่มีการหน่วงเวลาตามมาตรฐานผู้ให้บริการ รายการนับเฉพาะชุดสแกนที่ข้อมูลพร้อม ไม่ใช่ตลาด SET ทั้งหมด · P/E และ Div เป็นข้อมูลอ้างอิงของ provider ดูเวลา profile ในข้อมูล API · ซ่อนแท็บพักโหลด กลับมาดูอ่านผลใหม่ · แผนคัดกรองเป็นเพียงข้อมูลช่วยตัดสินใจ ไม่ใช่คำแนะนำชักชวนการลงทุน</p><p>แผนบริหารความเสี่ยงและอัตราผลตอบแทนต่อความเสี่ยง (Risk/Reward) ใช้โครงสร้างเชิงปริมาณมาตรฐานของระบบ หากแผน 4H ยังไม่พร้อมจะแสดงแผน D1 พร้อมระบุกรอบเวลา · อัตราส่วนและขนาดชุดอ้างอิงเป็นไปเพื่อการจำลองความเสี่ยงทางสถิติ · ผลไม้จริงอยู่ในบัญชี Trade Ledger ประวัติสัญญาณ</p></details>
+  <details className={styles.method}><summary>ℹ เกณฑ์คัดกรอง 2R และข้อจำกัดข้อมูล (Proprietary AI Engine)</summary><p>ประมวลผลจากแท่งปิด Timeframe หลักตามรอบตลาด (SET100+mai ที่ข้อมูลครบ) · คำนวณ Stop โครงสร้างและเป้าหมายสุทธิ 2R อัตโนมัติ · ข้อมูลช่วยประกอบการตัดสินใจ ไม่ใช่คำแนะนำชักชวนลงทุน</p></details>
  </section>;
 }

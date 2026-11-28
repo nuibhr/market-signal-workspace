@@ -22,16 +22,16 @@ const QUOTE_TTL_MS = 60_000;
 
 const EXTRA_DR_SPECS = [
   { symbol: 'GOOG80', name: 'Alphabet Inc. DR', underlying: 'GOOGL', ratio: 2000, currency: 'USD' },
-  { symbol: 'META80', name: 'Meta Platforms DR', underlying: 'META', ratio: 2000, currency: 'USD' },
-  { symbol: 'AMZN80', name: 'Amazon.com DR', underlying: 'AMZN', ratio: 1000, currency: 'USD' },
-  { symbol: 'AMD80', name: 'Advanced Micro Devices DR', underlying: 'AMD', ratio: 1000, currency: 'USD' },
-  { symbol: 'NFLX80', name: 'Netflix Inc. DR', underlying: 'NFLX', ratio: 2000, currency: 'USD' },
-  { symbol: 'AVGO80', name: 'Broadcom Inc. DR', underlying: 'AVGO', ratio: 2000, currency: 'USD' },
-  { symbol: 'BKNG80', name: 'Booking Holdings DR', underlying: 'BKNG', ratio: 5000, currency: 'USD' },
-  { symbol: 'KO80', name: 'Coca-Cola Co. DR', underlying: 'KO', ratio: 200, currency: 'USD' },
-  { symbol: 'PEP80', name: 'PepsiCo Inc. DR', underlying: 'PEP', ratio: 500, currency: 'USD' },
-  { symbol: 'SBUX80', name: 'Starbucks Corp. DR', underlying: 'SBUX', ratio: 500, currency: 'USD' },
-  { symbol: 'NKE80', name: 'NIKE Inc. DR', underlying: 'NKE', ratio: 500, currency: 'USD' },
+  { symbol: 'META80', name: 'Meta Platforms DR', underlying: 'META', ratio: 8000, currency: 'USD' },
+  { symbol: 'AMZN80', name: 'Amazon.com DR', underlying: 'AMZN', ratio: 4000, currency: 'USD' },
+  { symbol: 'AMD80', name: 'Advanced Micro Devices DR', underlying: 'AMD', ratio: 5000, currency: 'USD' },
+  { symbol: 'NFLX80', name: 'Netflix Inc. DR', underlying: 'NFLX', ratio: 1000, currency: 'USD' },
+  { symbol: 'AVGO80', name: 'Broadcom Inc. DR', underlying: 'AVGO', ratio: 5000, currency: 'USD' },
+  { symbol: 'BKNG80', name: 'Booking Holdings DR', underlying: 'BKNG', ratio: 2000, currency: 'USD' },
+  { symbol: 'KO80', name: 'Coca-Cola Co. DR', underlying: 'KO', ratio: 1000, currency: 'USD' },
+  { symbol: 'PEP80', name: 'PepsiCo Inc. DR', underlying: 'PEP', ratio: 5000, currency: 'USD' },
+  { symbol: 'SBUX80', name: 'Starbucks Corp. DR', underlying: 'SBUX', ratio: 2000, currency: 'USD' },
+  { symbol: 'NKE80', name: 'NIKE Inc. DR', underlying: 'NKE', ratio: 2000, currency: 'USD' },
   { symbol: 'SONY80', name: 'Sony Group DR', underlying: '6758.T', ratio: 200, currency: 'JPY' },
   { symbol: 'UNIQLO80', name: 'Fast Retailing DR', underlying: '9983.T', ratio: 1000, currency: 'JPY' },
   { symbol: 'TOYOTA80', name: 'Toyota Motor DR', underlying: '7203.T', ratio: 200, currency: 'JPY' },
@@ -43,10 +43,9 @@ const EXTRA_DR_SPECS = [
   { symbol: 'TRIPCOM80', name: 'Trip.com Group DR', underlying: '9961.HK', ratio: 100, currency: 'HKD' },
   { symbol: 'BIDU80', name: 'Baidu Inc. DR', underlying: '9888.HK', ratio: 100, currency: 'HKD' },
   { symbol: 'JD80', name: 'JD.com Inc. DR', underlying: '9618.HK', ratio: 100, currency: 'HKD' },
-  { symbol: 'ASML01', name: 'ASML Holding DR', underlying: 'ASML', ratio: 1000, currency: 'USD' },
+  { symbol: 'ASML01', name: 'ASML Holding DR', underlying: 'ASML.AS', ratio: 1200, currency: 'EUR' },
   { symbol: 'LVMH01', name: 'LVMH Moet Hennessy DR', underlying: 'MC.PA', ratio: 1000, currency: 'EUR' },
-  { symbol: 'SPY80', name: 'SPDR S&P 500 ETF DR', underlying: 'SPY', ratio: 1000, currency: 'USD' },
-  { symbol: 'NDX01', name: 'Invesco QQQ Trust DR', underlying: 'QQQ', ratio: 500, currency: 'USD' },
+  { symbol: 'NDX01', name: 'ChinaAMC NASDAQ 100 DR', underlying: '3086.HK', ratio: 10, currency: 'HKD' },
 ];
 
 export function resolveDrSpec(symbol) {
@@ -266,6 +265,12 @@ export function overlayLiveQuoteOnRawRow(rawRow, quote) {
     bars.push(liveBar);
   }
 
+  const sourceLabel = quote.provider === 'webull'
+    ? 'Webull OpenAPI · Live Market'
+    : quote.provider === 'fmp'
+      ? 'FMP · Live Market'
+      : 'Yahoo Finance · Live Market';
+
   return {
     ...rawRow,
     name: rawRow.name && rawRow.name !== rawRow.symbol ? rawRow.name : quote.name,
@@ -274,9 +279,21 @@ export function overlayLiveQuoteOnRawRow(rawRow, quote) {
     changePct: quote.changePercent,
     livePriceDay: quote.priceDay,
     dataAsOf: quote.marketTimeIso,
-    source: 'Yahoo Finance · Live Market',
+    provider: quote.provider ?? 'yahoo',
+    source: sourceLabel,
+    bid: quote.bid ?? rawRow.bid ?? null,
+    ask: quote.ask ?? rawRow.ask ?? null,
+    bidSize: quote.bidSize ?? rawRow.bidSize ?? null,
+    askSize: quote.askSize ?? rawRow.askSize ?? null,
+    spreadPercent: quote.spreadPercent ?? rawRow.spreadPercent ?? null,
     pe: quote.pe ?? rawRow.pe ?? null,
+    pb: quote.pb ?? rawRow.pb ?? null,
     dividendPercent: quote.dividendPercent ?? rawRow.dividendPercent ?? null,
+    epsTtm: quote.epsTtm ?? rawRow.epsTtm ?? null,
+    fiftyTwoWeekHigh: quote.fiftyTwoWeekHigh ?? rawRow.fiftyTwoWeekHigh ?? null,
+    fiftyTwoWeekLow: quote.fiftyTwoWeekLow ?? rawRow.fiftyTwoWeekLow ?? null,
+    turnover: quote.turnover ?? rawRow.turnover ?? null,
+    tradeStatus: quote.tradeStatus ?? rawRow.tradeStatus ?? null,
     bars,
   };
 }
@@ -434,14 +451,24 @@ export async function diagnoseStock(inputSymbol, { market = 'thai' } = {}) {
       underlying: spec.underlying,
     });
     let underlyingUsd = null;
+    let underlyingProvider = 'yahoo';
     let fxRate = null;
     let bridge = null;
     if (spec.underlying && spec.ratio > 0) {
       const fxTicker = fxSymbolForCurrency(spec.currency);
-      const rawMap = await fetchRawYahooQuotes([spec.underlying, fxTicker]);
+      const [usLiveMap, rawMap] = await Promise.all([
+        spec.currency === 'USD'
+          ? fetchUsLiveQuotes([{ asset: { symbol: spec.underlying }, ticker: spec.underlying, zone: 'America/New_York' }]).catch(() => new Map())
+          : Promise.resolve(new Map()),
+        fetchRawYahooQuotes([spec.currency === 'USD' ? fxTicker : spec.underlying, fxTicker]),
+      ]);
+      const uLive = usLiveMap.get(spec.underlying.toUpperCase());
       const uQuote = rawMap.get(spec.underlying.toUpperCase());
       const fQuote = rawMap.get(fxTicker.toUpperCase());
-      if (Number.isFinite(uQuote?.regularMarketPrice) && uQuote.regularMarketPrice > 0) {
+      if (Number.isFinite(uLive?.price) && uLive.price > 0) {
+        underlyingUsd = Number(uLive.price.toFixed(2));
+        underlyingProvider = uLive.provider || 'webull';
+      } else if (Number.isFinite(uQuote?.regularMarketPrice) && uQuote.regularMarketPrice > 0) {
         underlyingUsd = Number(uQuote.regularMarketPrice.toFixed(2));
       }
       if (Number.isFinite(fQuote?.regularMarketPrice) && fQuote.regularMarketPrice > 0) {
@@ -455,7 +482,7 @@ export async function diagnoseStock(inputSymbol, { market = 'thai' } = {}) {
           currentDrPrice: enriched.price,
         });
         if (bridge) {
-          bridge = { ...bridge, currency: spec.currency };
+          bridge = { ...bridge, currency: spec.currency, underlyingProvider };
         }
       }
     }
@@ -817,9 +844,77 @@ export async function fetchWatchlistQuotes(symbols = [], market = 'thai') {
       dataAsOf: observedAt,
       provider: q?.provider ?? (q ? 'yahoo' : null),
       source: sourceLabel,
+      bid: q?.bid ?? null,
+      ask: q?.ask ?? null,
+      bidSize: q?.bidSize ?? null,
+      askSize: q?.askSize ?? null,
+      spreadPercent: q?.spreadPercent ?? null,
+      pe: q?.pe ?? null,
+      pb: q?.pb ?? null,
+      dividendPercent: q?.dividendPercent ?? null,
+      epsTtm: q?.epsTtm ?? null,
+      fiftyTwoWeekHigh: q?.fiftyTwoWeekHigh ?? null,
+      fiftyTwoWeekLow: q?.fiftyTwoWeekLow ?? null,
+      tradeStatus: q?.tradeStatus ?? null,
       trend,
       score,
       label,
+    };
+  });
+}
+
+const US_DR_BRIDGE_MAP = new Map(
+  [...(DR_SPECS || []), ...EXTRA_DR_SPECS]
+    .filter(s => s.currency === 'USD' && s.underlying && s.ratio > 0)
+    .map(s => [s.underlying.toUpperCase(), s])
+);
+
+export async function attachThaiDrSpread(usRows = [], { fxRate = null } = {}) {
+  if (!Array.isArray(usRows) || !usRows.length) return usRows;
+  const matched = usRows
+    .map(row => ({ row, spec: US_DR_BRIDGE_MAP.get(String(row?.symbol || '').toUpperCase()) }))
+    .filter(item => item.spec);
+  if (!matched.length) return usRows;
+
+  const drSymbols = [...new Set(matched.map(m => m.spec.symbol))];
+  const [drQuotes, fxMap] = await Promise.all([
+    fetchWatchlistQuotes(drSymbols, 'dr').catch(() => []),
+    fxRate && fxRate > 0 ? Promise.resolve(new Map()) : fetchRawYahooQuotes(['USDTHB=X']),
+  ]);
+  const drMap = new Map(drQuotes.filter(q => q?.status === 'available' && Number.isFinite(q.price)).map(q => [q.symbol, q]));
+  const liveFx = Number.isFinite(fxRate) && fxRate > 0
+    ? fxRate
+    : Number(fxMap.get('USDTHB=X')?.regularMarketPrice) || null;
+
+  return usRows.map(row => {
+    const spec = US_DR_BRIDGE_MAP.get(String(row?.symbol || '').toUpperCase());
+    if (!spec || !Number.isFinite(row.price)) return row;
+    const drQ = drMap.get(spec.symbol);
+    if (!drQ || !liveFx) return row;
+    const calc = calcIndicativePrice({
+      underlyingUsd: row.price,
+      usdThbRate: liveFx,
+      conversionRatio: spec.ratio,
+      currentDrPrice: drQ.price,
+    });
+    if (!calc) return row;
+    return {
+      ...row,
+      drBridge: {
+        drSymbol: spec.symbol,
+        ratio: spec.ratio,
+        fxRate: Number(liveFx.toFixed(2)),
+        drPriceThb: drQ.price,
+        drChangePct: drQ.changePercent ?? null,
+        fairValueThb: calc.fairPriceThb,
+        diffThb: calc.diffThb,
+        diffPct: calc.diffPct,
+        spreadStatus: calc.diffPct < -0.5
+          ? '🟢 ถูกกว่าหุ้นแม่ (Discount)'
+          : calc.diffPct > 2.0
+            ? '⚠️ แพงกว่าหุ้นแม่ (Premium)'
+            : '⚖️ ใกล้เคียงมูลค่าหุ้นแม่',
+      },
     };
   });
 }

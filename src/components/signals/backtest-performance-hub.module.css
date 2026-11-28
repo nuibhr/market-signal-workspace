@@ -11,9 +11,11 @@
 
 .pageWrap {
   min-height: 100vh;
+  min-height: 100dvh;
   background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.12), transparent 45%), #020617;
   color: #e2e8f0;
-  padding: 16px 20px 64px;
+  overflow-x: clip;
+  padding: 16px 20px calc(72px + env(safe-area-inset-bottom, 0px));
 }
 
 .pageInner {
@@ -157,6 +159,51 @@
   color: #6ee7b7;
 }
 
+.strategyBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.strategyGroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.strategyGroupLabel {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-right: 2px;
+}
+
+.strategyChip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.strategyChip:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+}
+
+.strategyChipActive {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #e0f2fe;
+}
+
 .auditNotice {
   display: flex;
   gap: 12px;
@@ -168,6 +215,70 @@
   font-size: 12.5px;
   line-height: 1.55;
   color: #cbd5e1;
+}
+
+.auditBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.auditBarMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.4;
+}
+
+.auditBarMain strong {
+  color: #7dd3fc;
+}
+
+.methodDetails {
+  position: relative;
+}
+
+.methodDetails summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7dd3fc;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  user-select: none;
+}
+
+.methodDetails summary::-webkit-details-marker {
+  display: none;
+}
+
+.methodPopover {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  display: grid;
+  gap: 4px;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.45;
+  width: 100%;
+}
+
+.methodDetails[open] {
+  width: 100%;
 }
 
 .auditNotice strong {
@@ -191,6 +302,23 @@
   border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 8px;
   padding: 3px 9px;
+}
+
+.strategyBrief {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.56);
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.strategyBrief b {
+  color: #f8fafc;
 }
 
 .kpiGrid {
@@ -410,6 +538,21 @@
   display: block;
 }
 
+.analysisCell {
+  max-width: 310px;
+  min-width: 220px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.analysisOutcome {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
 .pager {
   display: flex;
   justify-content: space-between;
@@ -478,11 +621,71 @@
   text-decoration: none;
 }
 
+.mobileTradeCards {
+  display: none;
+}
+
 @media (max-width: 700px) {
   .hub {
     padding: 16px;
   }
   .pageWrap {
-    padding: 12px 12px 48px;
+    padding: 12px 12px calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+  .tableWrap {
+    display: none;
+  }
+  .mobileTradeCards {
+    display: grid;
+    gap: 10px;
+  }
+  .mobileTradeCard {
+    background: rgba(2, 6, 23, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: grid;
+    gap: 8px;
+  }
+  .mobileTradeHead {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .mobileTradeGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+  .mobileTradeGrid small {
+    display: block;
+    font-size: 10.5px;
+    color: #94a3b8;
+  }
+  .mobileTradeFoot {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #94a3b8;
+    border-top: 1px solid rgba(148, 163, 184, 0.1);
+    padding-top: 6px;
+  }
+  .mobileAnalysis {
+    display: grid;
+    gap: 3px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.76);
+    border: 1px solid rgba(56, 189, 248, 0.14);
+    font-size: 11.5px;
+    color: #cbd5e1;
+    line-height: 1.45;
+  }
+  .mobileAnalysis small {
+    color: #94a3b8;
+    font-size: 11px;
   }
 }

@@ -97,6 +97,8 @@ export async function adminMemberships(admin,options={}){
     (SELECT COUNT(*) FROM billing_payments bp WHERE bp.member_id=m.id AND bp.status='paid' AND ${payModeClause}) AS stripe_payment_count,
     (SELECT MAX(bp.paid_at) FROM billing_payments bp WHERE bp.member_id=m.id AND bp.status='paid' AND ${payModeClause}) AS stripe_last_paid_at,
     (SELECT bp.interval FROM billing_payments bp WHERE bp.member_id=m.id AND bp.status='paid' AND ${payModeClause} ORDER BY bp.paid_at DESC LIMIT 1) AS stripe_last_interval,
+    (SELECT pal.full_name FROM partner_account_leads pal WHERE pal.member_id=m.id ORDER BY pal.updated_at DESC LIMIT 1) AS lead_full_name,
+    (SELECT pal.phone FROM partner_account_leads pal WHERE pal.member_id=m.id ORDER BY pal.updated_at DESC LIMIT 1) AS lead_phone,
     tg.status AS tg_status,tg.telegram_user_id,tg.telegram_username,tg.joined_at AS tg_joined_at,tg.kicked_at AS tg_kicked_at,tg.kick_reason AS tg_kick_reason,
     (SELECT COUNT(*) FROM ai_questions aq WHERE aq.member_id=m.id AND aq.day_key=? AND aq.charge_type='free') AS ai_used_today,
     ${tier.sql} AS tier
@@ -105,7 +107,11 @@ export async function adminMemberships(admin,options={}){
     LEFT JOIN telegram_vip_members tg ON tg.member_id=m.id)`;
   const cteParams=[...tier.stripePlanParams,...subModeParams,...subModeParams,...subModeParams,...payModeParams,...payModeParams,...payModeParams,...payModeParams,today,...tier.params];
   const params=[...cteParams],where=[];
-  if(query){where.push("(display_name LIKE ? ESCAPE '\\' OR broker LIKE ? ESCAPE '\\' OR portfolio_last4 LIKE ? ESCAPE '\\' OR COALESCE(telegram_username,'') LIKE ? ESCAPE '\\' OR COALESCE(referred_by_code,'') LIKE ? ESCAPE '\\')");params.push(like(query),like(query),like(query),like(query),like(query));}
+  if(query){
+    const qLike=like(query);
+    where.push("(display_name LIKE ? ESCAPE '\\' OR broker LIKE ? ESCAPE '\\' OR portfolio_last4 LIKE ? ESCAPE '\\' OR COALESCE(telegram_username,'') LIKE ? ESCAPE '\\' OR COALESCE(referred_by_code,'') LIKE ? ESCAPE '\\' OR COALESCE(lead_full_name,'') LIKE ? ESCAPE '\\' OR COALESCE(lead_phone,'') LIKE ? ESCAPE '\\' OR EXISTS(SELECT 1 FROM partner_account_leads pal WHERE pal.member_id=directory.id AND (pal.full_name LIKE ? ESCAPE '\\' OR pal.phone LIKE ? ESCAPE '\\' OR COALESCE(pal.line_id,'') LIKE ? ESCAPE '\\' OR COALESCE(pal.account_no,'') LIKE ? ESCAPE '\\')))");
+    params.push(qLike,qLike,qLike,qLike,qLike,qLike,qLike,qLike,qLike,qLike,qLike);
+  }
   if(filter==='pending')where.push("portfolio_status='pending'");
   else if(['trial','subscriber','expired','onboarding','portfolio-fix'].includes(filter)){where.push('tier=?');params.push(filter);}
   else if(filter==='partner_vip')where.push("tier='subscriber' AND stripe_plan_id IS NULL");

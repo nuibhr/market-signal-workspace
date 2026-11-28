@@ -489,6 +489,15 @@ export default function ForexWorkspace({ initialSymbol = null, initialSection = 
       {/* Unified Main Area & Topbar matching Thai / DR / TFEX / US */}
       <main id="forex-content" className="main-area" tabIndex={-1}>
         <header className="topbar">
+          <button
+            type="button"
+            className="mobile-menu-trigger"
+            onClick={() => setMobileSheetOpen(true)}
+            aria-label="เปิดเมนูและเครื่องมือทั้งหมด"
+          >
+            <Compass size={17} />
+            <span>เมนู</span>
+          </button>
           <div className="topbar-context">
             <small>กำลังดู / CURRENT SYMBOL</small>
             <strong>{selected.display_symbol || selected.canonical_symbol}</strong>

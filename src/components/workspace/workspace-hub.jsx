@@ -8,46 +8,39 @@ import { Activity, Bell, BookOpen, CalendarDays, CandlestickChart, ChartNoAxesCo
 import MemberAvatar from '../account/member-avatar.jsx';
 import { ALL_ASSETS } from '../../markets/catalog.mjs';
 
-// Streamlined 3-group navigation: direct, uncluttered 1-click paths with zero dead-end stubs.
+// Streamlined 2-group navigation: every shortcut opens a live view or quick modal with zero dead clicks.
 const GROUPS = [
   {
     id: 'core',
-    label: 'สแกน & โพยประจำวัน',
+    label: 'เครื่องมือด่วนประจำวัน',
     icon: Compass,
     items: [
-      ['overview', 'แดชบอร์ดภาพรวมตลาด', LayoutDashboard],
-      ['scanner', 'Multi-Strategy Scanner', Radar],
-      ['watchlist', 'Watchlist (หุ้นโปรด)', Star],
       ['search', 'ค้นหาสินทรัพย์ 5 ตลาด', Search],
-    ],
-  },
-  {
-    id: 'charts-signals',
-    label: 'กราฟ · Research · 2R',
-    icon: CandlestickChart,
-    items: [
-      ['chart', 'กราฟเทคนิค & Toolbox', CandlestickChart],
-      ['results', 'Backtest & ผลงาน 2R', ChartNoAxesCombined],
-      ['research', 'ห้อง Research อัตโนมัติ', BookOpen],
-      ['risk', 'คำนวณไม้ & 2R Risk', Gauge],
+      ['watchlist', 'Watchlist (หุ้นโปรด)', Star],
+      ['scanner', 'สแกน Swing / EOD', Radar],
+      ['chart', 'กราฟเทคนิค & AI', CandlestickChart],
     ],
   },
   {
     id: 'intel-tools',
-    label: 'ข่าว & บัญชีสมาชิก',
+    label: 'วางแผน · ข่าว · สมาชิก',
     icon: Wallet,
     items: [
-      ['calendar', 'ปฏิทินเศรษฐกิจ & ข่าว', CalendarDays],
-      ['news', 'ข่าวตลาด (ไทย & โลก)', Newspaper],
+      ['risk', 'หนุ่มนักออม 2R Risk', Gauge],
+      ['results', 'Backtest & ผลงาน 2R', ChartNoAxesCombined],
+      ['research', 'Auto Research (AI)', BookOpen],
+      ['news', 'ข่าวตลาด & ปฏิทิน', Newspaper],
       ['account', 'บัญชี & สิทธิ์สมาชิก', Wallet],
       ['portfolio', 'เปิดพอร์ต VIP ฟรี', ShieldCheck],
     ],
   },
 ];
 
-export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, account, loginHref = '/account', hasRealBars, favoriteCount }) {
-  const [expanded, setExpanded] = useState(['core', 'charts-signals', 'intel-tools']);
-  const [mobileOpen, setMobileOpen] = useState(false);
+export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, account, loginHref = '/account', hasRealBars, favoriteCount, mobileOpen: controlledMobileOpen, onMobileOpenChange }) {
+  const [expanded, setExpanded] = useState(['core', 'intel-tools']);
+  const [internalMobileOpen, setInternalMobileOpen] = useState(false);
+  const mobileOpen = typeof controlledMobileOpen === 'boolean' ? controlledMobileOpen : internalMobileOpen;
+  const setMobileOpen = onMobileOpenChange ?? setInternalMobileOpen;
   useEffect(() => {
     const group = GROUPS.find(item => item.items.some(([id]) => id === activeNav));
     if (group) setExpanded(current => current.includes(group.id) ? current : [...current, group.id]);
@@ -57,7 +50,7 @@ export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, acco
     const closeOnEscape = event => { if (event.key === 'Escape') setMobileOpen(false); };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [mobileOpen]);
+  }, [mobileOpen, setMobileOpen]);
   const toggle = id => setExpanded(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   const mobileNavigate = id => { setMobileOpen(false); onNavigate(id); };
   const isGuest = rights?.tier === 'guest' || !rights;
@@ -76,14 +69,89 @@ export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, acco
           <span className="hub-account-arrow">↗</span>
         </a>
       )}
-      <MarketNavigation current={marketId}/><div className="hub-sidebar-caption">เครื่องมือประจำตลาด</div>
+      <MarketNavigation current={marketId}/><div className="hub-sidebar-caption">ทางลัดเครื่องมือประจำตลาด</div>
       <nav className="hub-group-list" aria-label="เมนูหลัก">
-        {GROUPS.map((group, index) => <section key={group.id} className="hub-menu-group"><button className="hub-group-toggle" aria-expanded={expanded.includes(group.id)} onClick={() => toggle(group.id)}><span className="hub-group-index">0{index + 1}</span><span className="hub-nav-glyph"><group.icon size={17} strokeWidth={1.9} /></span><span>{group.label}</span><ChevronDown size={14} className={expanded.includes(group.id) ? 'hub-chevron open' : 'hub-chevron'} /></button>{expanded.includes(group.id) && <div className="hub-group-items">{group.items.map(([id, label, Icon]) => <button key={id} className={activeNav === id ? 'hub-subnav active' : 'hub-subnav'} onClick={() => onNavigate(id)}><Icon size={15} strokeWidth={1.9} /><span>{label}</span>{id === 'watchlist' && favoriteCount > 0 && <em>{favoriteCount}</em>}</button>)}</div>}</section>)}
+        {GROUPS.map((group, index) => <section key={group.id} className="hub-menu-group"><button type="button" className="hub-group-toggle" aria-expanded={expanded.includes(group.id)} onClick={() => toggle(group.id)}><span className="hub-group-index">0{index + 1}</span><span className="hub-nav-glyph"><group.icon size={17} strokeWidth={1.9} /></span><span>{group.label}</span><ChevronDown size={14} className={expanded.includes(group.id) ? 'hub-chevron open' : 'hub-chevron'} /></button>{expanded.includes(group.id) && <div className="hub-group-items">{group.items.map(([id, label, Icon]) => <button type="button" key={id} className={activeNav === id ? 'hub-subnav active' : 'hub-subnav'} onClick={() => onNavigate(id)}><Icon size={15} strokeWidth={1.9} /><span>{label}</span>{id === 'watchlist' && favoriteCount > 0 && <em>{favoriteCount}</em>}</button>)}</div>}</section>)}
       </nav>
       <div className="engine-card"><div className="engine-heading">สถานะข้อมูล <span className={hasRealBars ? 'real-pill' : 'demo-pill'}>{hasRealBars ? 'OHLC จริง' : 'รอฟีด'}</span></div><p>ราคาและผลสัญญาณแสดงเฉพาะข้อมูลที่เชื่อมได้ พร้อมที่มาและเวลา</p></div>
     </div>
     <div className="sidebar-foot">NUGAOM <span>ทุกวัน เริ่มจากข้อมูล</span></div>
-  </aside><nav className="hub-mobile-dock" aria-label="เมนูมือถือ"><button className={activeNav === 'overview' ? 'active' : ''} onClick={() => onNavigate('overview')}><LayoutDashboard size={20} /><span>วันนี้</span></button><button className={activeNav === 'scanner' ? 'active' : ''} onClick={() => onNavigate('scanner')}><Radar size={20} /><span>สแกน</span></button><button className={activeNav === 'results' ? 'active' : ''} onClick={() => onNavigate('results')}><ChartNoAxesCombined size={20} /><span>ผลงาน</span></button><a className="hub-mobile-line" href={loginHref}><span className="hub-line-icon">LINE</span><span>{isGuest ? 'เข้า LINE' : 'บัญชี'}</span></a><button onClick={() => setMobileOpen(true)} aria-expanded={mobileOpen}><Compass size={20} /><span>ทั้งหมด</span></button></nav>{mobileOpen && <div className="hub-mobile-scrim" onClick={() => setMobileOpen(false)}><div className="hub-mobile-sheet" role="dialog" aria-modal="true" aria-label="เครื่องมือทั้งหมดของ Nugaom" onClick={event => event.stopPropagation()}><div className="hub-mobile-sheet-head"><strong>เครื่องมือทั้งหมด</strong><button onClick={() => setMobileOpen(false)} aria-label="ปิดเมนู">×</button></div><a className="hub-mobile-membership" href={loginHref}><span className="hub-line-icon">LINE</span><span>{isGuest ? 'เข้าสู่ระบบด้วย LINE · ทดลองฟรี 7 วัน' : `มุมสมาชิก · ${rights?.label}`}</span><span>↗</span></a><MarketNavigation current={marketId}/>{GROUPS.map((group, index) => <div key={group.id} className="hub-mobile-group"><strong>0{index + 1} / {group.label}</strong><div>{group.items.map(([id, label, Icon]) => <button key={id} className={activeNav === id ? 'active' : ''} onClick={() => mobileNavigate(id)}><Icon size={18} />{label}</button>)}</div></div>)}</div></div>}</>;
+  </aside><nav className="hub-mobile-dock" aria-label="เมนูมือถือ"><button type="button" className={activeNav === 'overview' ? 'active' : ''} onClick={() => onNavigate('overview')}><LayoutDashboard size={20} /><span>วันนี้</span></button><button type="button" className={activeNav === 'scanner' ? 'active' : ''} onClick={() => onNavigate('scanner')}><Radar size={20} /><span>สแกน</span></button><button type="button" className={activeNav === 'results' ? 'active' : ''} onClick={() => onNavigate('results')}><ChartNoAxesCombined size={20} /><span>ผลงาน</span></button><a className="hub-mobile-line" href={loginHref}><span className="hub-line-icon">LINE</span><span>{isGuest ? 'เข้า LINE' : 'บัญชี'}</span></a><button type="button" onClick={() => setMobileOpen(true)} aria-expanded={mobileOpen}><Compass size={20} /><span>ทั้งหมด</span></button></nav>{mobileOpen && <div className="hub-mobile-scrim" onClick={() => setMobileOpen(false)}><div className="hub-mobile-sheet" role="dialog" aria-modal="true" aria-label="เครื่องมือทั้งหมดของ Nugaom" onClick={event => event.stopPropagation()}><div className="hub-mobile-sheet-head"><strong>เครื่องมือทั้งหมด</strong><button type="button" onClick={() => setMobileOpen(false)} aria-label="ปิดเมนู">×</button></div><a className="hub-mobile-membership" href={loginHref}><span className="hub-line-icon">LINE</span><span>{isGuest ? 'เข้าสู่ระบบด้วย LINE · ทดลองฟรี 7 วัน' : `มุมสมาชิก · ${rights?.label}`}</span><span>↗</span></a><MarketNavigation current={marketId}/>{GROUPS.map((group, index) => <div key={group.id} className="hub-mobile-group"><strong>0{index + 1} / {group.label}</strong><div>{group.items.map(([id, label, Icon]) => <button type="button" key={id} className={activeNav === id ? 'active' : ''} onClick={() => mobileNavigate(id)}><Icon size={18} />{label}</button>)}</div></div>)}</div></div>}</>;
+}
+
+export function WatchlistModalPanel({ market, favorites = [], onSelect, onToggleFavorite, onOpenSearch }) {
+  const favoriteItems = useMemo(() => {
+    const matched = [];
+    for (const sym of favorites) {
+      const candidate =
+        ALL_ASSETS.find(a => a.symbol === sym && a.id === market.id) ||
+        ALL_ASSETS.find(a => a.symbol === sym);
+      if (candidate) matched.push(candidate);
+      else matched.push({ symbol: sym, name: sym, id: market.id, sectionId: market.label });
+    }
+    return matched;
+  }, [favorites, market.id, market.label]);
+
+  const marketItems = favoriteItems.filter(item => item.id === market.id);
+  const otherItems = favoriteItems.filter(item => item.id !== market.id);
+
+  return (
+    <div className="hub-panel">
+      <div className="hub-intro" style={{ marginBottom: '12px' }}>
+        <span className="hub-heading-icon"><Star size={21} /></span>
+        <div>
+          <h3>หุ้นโปรดของคุณ (Watchlist)</h3>
+          <p>บันทึกใน {market.label} {marketItems.length} ตัว · รวมทุกตลาด {favoriteItems.length} ตัว</p>
+        </div>
+      </div>
+
+      {!favoriteItems.length ? (
+        <div className="daily-empty" style={{ flexDirection: 'column', gap: '10px', padding: '22px' }}>
+          <Star size={22} />
+          <span>ยังไม่มีหุ้นใน Watchlist กดค้นหาหรือติดดาวเพื่อดูกราฟไวขึ้น</span>
+          <button type="button" className="feature-primary" onClick={onOpenSearch}>
+            ค้นหาและปักหมุดสินทรัพย์ 5 ตลาด ↗
+          </button>
+        </div>
+      ) : (
+        <div className="watchlist-modal-list">
+          {marketItems.map(item => (
+            <div key={`m-${item.symbol}`} className="watchlist-modal-row">
+              <button type="button" className="watchlist-modal-open" onClick={() => onSelect(item)}>
+                <span className="watchlist-modal-copy">
+                  <strong>⭐ {item.symbol}</strong>
+                  <small>{item.name && item.name !== item.symbol ? `${item.name} · ` : ''}{market.label}</small>
+                </span>
+              </button>
+              <div className="watchlist-modal-actions">
+                <button type="button" onClick={() => onSelect(item)}>ดูกราฟ</button>
+                <button type="button" className="is-remove" aria-label={`เลิกติดตาม ${item.symbol}`} onClick={() => onToggleFavorite(item.symbol)}>นำออก</button>
+              </div>
+            </div>
+          ))}
+          {otherItems.length > 0 && (
+            <>
+              <small style={{ color: '#94a3b8', marginTop: '6px', display: 'block' }}>ตลาดอื่นๆ ที่ปักหมุดไว้ ({otherItems.length})</small>
+              {otherItems.map(item => (
+                <div key={`o-${item.id}-${item.symbol}`} className="watchlist-modal-row">
+                  <button type="button" className="watchlist-modal-open" onClick={() => onSelect(item)}>
+                    <span className="watchlist-modal-copy">
+                      <strong>{item.symbol}</strong>
+                      <small>{item.name && item.name !== item.symbol ? `${item.name} · ` : ''}{String(item.id).toUpperCase()}</small>
+                    </span>
+                  </button>
+                  <div className="watchlist-modal-actions">
+                    <button type="button" onClick={() => onSelect(item)}>เปิดหน้าตลาด ↗</button>
+                    <button type="button" className="is-remove" aria-label={`เลิกติดตาม ${item.symbol}`} onClick={() => onToggleFavorite(item.symbol)}>นำออก</button>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 const PRESETS = [

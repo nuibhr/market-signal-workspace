@@ -1,7 +1,9 @@
 export const MASCOT_WIDTH=84,MASCOT_HEIGHT=118;
 export function clampMascot(p,viewport){
- const maxX=Math.max(8,viewport.width-MASCOT_WIDTH-8),maxY=Math.max(8,viewport.height-MASCOT_HEIGHT-8);
- return {x:Math.max(8,Math.min(maxX,Number.isFinite(p?.x)?p.x:maxX)),y:Math.max(8,Math.min(maxY,Number.isFinite(p?.y)?p.y:maxY-72))};
+ const reserveBottom=viewport.width<=960&&viewport.height>=420?92:8;
+ const maxX=Math.max(8,viewport.width-MASCOT_WIDTH-8),maxY=Math.max(8,viewport.height-MASCOT_HEIGHT-reserveBottom);
+ const defaultY=viewport.width<=960?maxY-12:maxY-72;
+ return {x:Math.max(8,Math.min(maxX,Number.isFinite(p?.x)?p.x:maxX)),y:Math.max(8,Math.min(maxY,Number.isFinite(p?.y)?p.y:defaultY))};
 }
 export function restoreMascot(raw,viewport){
  let saved;try{saved=JSON.parse(raw);}catch{}

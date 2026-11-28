@@ -23,9 +23,10 @@ export async function GET(request) {
     .split(',')
     .map((s) => s.trim().toUpperCase())
     .filter((s) => /^[A-Z0-9._-]{1,12}$/.test(s))
-    .slice(0, 8);
+    .slice(0, 10);
+  const force = url.searchParams.get('force') === '1';
 
-  const payload = await scanIntradayPlans({ extraSymbols });
+  const payload = await scanIntradayPlans({ member, extraSymbols, force });
   return Response.json(
     {
       ...payload,

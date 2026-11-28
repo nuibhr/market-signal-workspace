@@ -1,6 +1,7 @@
 import { storage } from '../storage/database.mjs';
 import { ALL_ASSETS } from '../markets/catalog.mjs';
 import { computeHistorical2RStats } from '../market-data/contracts/v1/adapters.mjs';
+import { STRATEGY_VARIANTS, RR_VARIANTS } from './calibrated-2r.mjs';
 
 export const BACKTEST_MARKETS = ['thai', 'dr', 'us'];
 const CACHE_TTL_MS = 15 * 60 * 1000;
@@ -9,6 +10,16 @@ const cache = new Map();
 function normalizeMarket(market) {
   const m = String(market || '').trim().toLowerCase();
   return BACKTEST_MARKETS.includes(m) ? m : null;
+}
+
+function normalizeStrategy(strategy) {
+  const s = String(strategy || 'balanced').trim().toLowerCase();
+  return STRATEGY_VARIANTS[s] ? s : 'balanced';
+}
+
+function normalizeRrMode(rrMode) {
+  const r = String(rrMode || 'standard').trim().toLowerCase();
+  return RR_VARIANTS[r] ? r : 'standard';
 }
 
 function buildAssetLookup(market) {
@@ -29,12 +40,15 @@ export function clearUniverseBacktestCache() {
   cache.clear();
 }
 
-export async function loadUniverseBacktest(market, { refresh = false, db = storage } = {}) {
+export async function loadUniverseBacktest(market, { refresh = false, strategy = 'balanced', rrMode = 'standard', db = storage } = {}) {
   const normalized = normalizeMarket(market);
   if (!normalized) throw new Error('INVALID_MARKET');
+  const strategyId = normalizeStrategy(strategy);
+  const rrId = normalizeRrMode(rrMode);
+  const cacheKey = `${normalized}:${strategyId}:${rrId}`;
 
   const now = Date.now();
-  const cached = cache.get(normalized);
+  const cached = cache.get(cacheKey);
   if (!refresh && cached && now - cached.ts < CACHE_TTL_MS) {
     return cached.payload;
   }
@@ -89,16 +103,18 @@ export async function loadUniverseBacktest(market, { refresh = false, db = stora
     }
   }
 
-  const trackRecord = computeHistorical2RStats(universeRows, normalized);
+  const trackRecord = computeHistorical2RStats(universeRows, normalized, { strategy: strategyId, rrMode: rrId });
   const payload = {
     status: trackRecord?.closed ? 'available' : 'empty',
     market: normalized,
+    strategy: strategyId,
+    rrMode: rrId,
     universeSize: universeRows.length,
     catalogSize: assets.length,
     cachedAt: new Date(now).toISOString(),
     trackRecord,
   };
 
-  cache.set(normalized, { ts: now, payload });
+  cache.set(cacheKey, { ts: now, payload });
   return payload;
 }

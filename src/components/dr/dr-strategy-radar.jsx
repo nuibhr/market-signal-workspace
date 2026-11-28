@@ -65,6 +65,11 @@ import ScanRules from './scan-rules.jsx';
 import SignalWorkflow from './signal-workflow.jsx';
 import WholeMarketScans from './whole-market-scans.jsx';
 import DecisionDesk from './decision-desk.jsx';
+import MarketSectorHeatmap from '../market-command/market-sector-heatmap.jsx';
+import MarketCompareLab from '../market-command/market-compare-lab.jsx';
+import NugaomSizingLab from '../market-command/nugaom-sizing-lab.jsx';
+import MarketXrayDrawer from '../market-command/market-xray-drawer.jsx';
+import WeeklyWrapupHub from '../signals/weekly-wrapup-hub.jsx';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function getRsiLabel(rsi) {
@@ -247,19 +252,46 @@ function TechnicalAccordion({ scored, currentPrice }) {
 
 const DR_POPULAR_SYMBOLS = ['NVDA80', 'AAPL80', 'TSLA80', 'MSFT80', 'BABA80', 'TENCENT80'];
 
-export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', resultsRequest = 0, favorites = [], favoritesByMarket = {}, onToggleFavorite, signalAccess = null, voiceAccess = null, telegramVipAccess = null, onOpenStyleScanner, compact = false, visible = true, workspaceView = null, onOpenResults }) {
+export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', resultsRequest = 0, favorites = [], favoritesByMarket = {}, onToggleFavorite, signalAccess = null, voiceAccess = null, telegramVipAccess = null, onOpenStyleScanner, compact = false, visible = true, workspaceView = null, onOpenResults, externalTab = null, onTabChange = null, hideInternalTabs = false, onRowsLoaded = null, onBackFromResults = null }) {
   // Navigation tabs
-  const [activeTab, setActiveTab] = useState(currentMarket === 'thai' ? 'thai-scanner' : 'decision');
+  const [internalTab, setInternalTab] = useState(currentMarket === 'thai' ? 'thai-scanner' : 'decision');
+  const activeTab = externalTab ?? internalTab;
+  const setActiveTab = useCallback((nextTab) => {
+    setInternalTab(nextTab);
+    onTabChange?.(nextTab);
+  }, [onTabChange]);
+  const [drXrayRow, setDrXrayRow] = useState(null);
+  const [drCompareSymbols, setDrCompareSymbols] = useState(['NVDA80', 'AMD80', 'AVGO80', 'MSFT80']);
+  const [drSizingPreset, setDrSizingPreset] = useState(null);
+  const [drScannerSubView, setDrScannerSubView] = useState('featured');
+  const [drWorkflowSubView, setDrWorkflowSubView] = useState('backtest');
   const [showSummary, setShowSummary] = useState(false);
+  const isDrTabsIsolated = Boolean(hideInternalTabs && currentMarket !== 'thai');
+  const openCompareFor = useCallback((sym) => {
+    const clean = String(sym || '').trim().toUpperCase();
+    if (clean) {
+      setDrCompareSymbols(prev => (prev.includes(clean) ? prev : [clean, ...prev.slice(0, 3)]));
+    }
+    setActiveTab('dr-bridge');
+  }, [setActiveTab]);
+  const openSizingFor = useCallback((row) => {
+    if (!row?.symbol) return;
+    setDrSizingPreset({
+      ticker: row.symbol,
+      entry: row.scored?.entry ?? row.plan?.entry ?? row.support ?? row.currentDrPrice ?? row.thbPrice ?? row.price,
+      stop: row.scored?.sl ?? row.plan?.stopLoss ?? row.stop,
+    });
+    setActiveTab('sizing');
+  }, [setActiveTab]);
   const lastRadarTab = useRef(currentMarket === 'thai' ? 'thai-scanner' : 'decision');
-  useEffect(() => { if (workspaceView === 'results') setActiveTab('workflow'); else if (workspaceView === 'radar') setActiveTab(lastRadarTab.current); }, [workspaceView]);
+  useEffect(() => { if (workspaceView === 'results') setInternalTab('workflow'); else if (workspaceView === 'radar') setInternalTab(lastRadarTab.current); }, [workspaceView]);
   useEffect(() => { if (activeTab !== 'workflow') lastRadarTab.current = activeTab; }, [activeTab]);
   const [resultsMarket, setResultsMarket] = useState(currentMarket);
   const [resultsView, setResultsView] = useState(null);
   const [resultSnapshots, setResultSnapshots] = useState({});
   const receiveResults = useCallback(snapshot => setResultSnapshots(previous => ({ ...previous, [snapshot.market]: snapshot })), []);
   const openResults = market => { if (compact && onOpenResults) { onOpenResults(); return; } setResultsMarket(market); setResultsView(previous => ({ scope: 'closed', sequence: (previous?.sequence ?? 0) + 1 })); setActiveTab('workflow'); };
-  useEffect(() => { if (resultsRequest > 0) { setResultsMarket(currentMarket); setResultsView(previous => ({ scope: 'closed', sequence: (previous?.sequence ?? 0) + 1 })); setActiveTab('workflow'); } }, [resultsRequest, currentMarket]);
+  useEffect(() => { if (resultsRequest > 0) { setResultsMarket(currentMarket); setResultsView(previous => ({ scope: 'closed', sequence: (previous?.sequence ?? 0) + 1 })); setInternalTab('workflow'); } }, [resultsRequest, currentMarket]);
   const [filterMode, setFilterMode] = useState('all'); // 'all' | 'bullish' | 'buyzone' | 'highscore'
   const [ledgerFilter, setLedgerFilter] = useState('all'); // 'all' | 'dr' | 'thai' | 'buyzone' | 'tp' | 'sl'
   const [searchQuery, setSearchQuery] = useState('');
@@ -315,19 +347,19 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
     }
   }, [monitor?.enabled]);
 
-  // Sync activeTab when currentMarket prop changes or workspaceView changes
+  // Sync internalTab when currentMarket prop changes or workspaceView changes (unless externally controlled)
   useEffect(() => {
     if (workspaceView === 'results') {
-      setActiveTab('workflow');
-    } else {
-      setActiveTab(currentMarket === 'thai' ? 'thai-scanner' : 'decision');
+      setInternalTab('workflow');
+    } else if (externalTab == null) {
+      setInternalTab(currentMarket === 'thai' ? 'thai-scanner' : 'decision');
     }
     setResultsMarket(currentMarket);
-  }, [currentMarket, workspaceView]);
+  }, [currentMarket, workspaceView, externalTab]);
 
   useEffect(() => {
     if (workspaceView === 'results') {
-      setActiveTab('workflow');
+      setInternalTab('workflow');
     }
   }, [workspaceView]);
 
@@ -373,7 +405,10 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
   useEffect(() => {
     if (liveData?.updatedAt) setLastScanTime(new Date(liveData.updatedAt).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }) + ' น.');
     if (liveData?.liveUsdThb) setCalcFxRate(liveData.liveUsdThb);
-  }, [liveData]);
+    if (currentMarket === 'dr' && Array.isArray(liveData?.scoredDRs)) {
+      onRowsLoaded?.(liveData.scoredDRs);
+    }
+  }, [liveData, currentMarket, onRowsLoaded]);
 
   // Arbitrage Calculator inputs (Live real defaults)
   const [calcUnderlying, setCalcUnderlying] = useState('');
@@ -971,8 +1006,8 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
       )}
 
       <div hidden={compact && !showSummary || compact && workspaceView === 'results'}>
-        {/* Header Banner */}
-        <div className={styles.heroHeader}>
+        {/* Header Banner (omitted in isolated DR tab view since DrWorkspaceNav provides hero header) */}
+        {!isDrTabsIsolated && <div className={styles.heroHeader}>
           <div className={styles.heroLeft}>
             <div className={styles.badgePill}>
               <Sparkles size={14} className="text-amber-400" />
@@ -1008,9 +1043,9 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
               </div>
             </div>
           </div>
-        </div>
+        </div>}
 
-        {currentMarket === 'dr' && drGuardStats && (
+        {currentMarket === 'dr' && drGuardStats && (!isDrTabsIsolated || activeTab === 'decision') && (
           <aside className={styles.drGuard} aria-label="DR Arbitrage & Fair Value Guard">
             <div className={styles.drGuardIcon} aria-hidden="true">🛡️</div>
             <div className={styles.drGuardContent}>
@@ -1026,7 +1061,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
         )}
 
         {/* ── 0. DR Daily Voice Playbook (08:00 เช้า / 17:30 เย็น + 19:00-02:45 ค่ำ) ── */}
-        {currentMarket === 'dr' && (
+        {currentMarket === 'dr' && (!isDrTabsIsolated || activeTab === 'decision') && (
           <section className={styles.scoreboardSection} style={{ marginBottom: '20px' }} aria-label="โพยเสียง DR80 ประจำวัน รอบกลางวัน 08:00 และรอบค่ำ 19:00">
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', marginBottom: '14px', borderRadius: '12px', background: 'rgba(2, 132, 199, 0.12)', border: '1px solid rgba(56, 189, 248, 0.28)', fontSize: '12px', color: '#e0f2fe' }}>
               <div>
@@ -1199,20 +1234,34 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                         <div><span style={{ color: '#94a3b8', display: 'block', fontSize: '10px' }}>🚀 TP2</span><strong style={{ color: '#38bdf8' }}>฿{item.target2?.toFixed(2)}</strong></div>
                         <div><span style={{ color: '#94a3b8', display: 'block', fontSize: '10px' }}>🔴 จุดคัท SL</span><strong style={{ color: '#fb7185' }}>฿{item.stop?.toFixed(2)}</strong></div>
                       </div>
-                      <div className={styles.winnerDetails} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <div className={styles.winnerDetails} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                         <button
                           type="button"
                           className={styles.quickPillBtn}
                           onClick={() => speakDrText(buildDrSupportResistanceSpeech(item))}
                         >
-                          🔊 ฟังแผน {item.symbol}
+                          🔊 ฟังแผน
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.quickPillBtn}
+                          onClick={() => setDrXrayRow({ symbol: item.symbol, name: item.name, price: item.thbPrice, plan: { entry: item.support, stopLoss: item.stop, minimumTarget: item.target1, target2: item.target2 } })}
+                        >
+                          🔎 X-Ray
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.quickPillBtn}
+                          onClick={() => openCompareFor(item.symbol)}
+                        >
+                          ⚔️ เทียบ
                         </button>
                         <button
                           type="button"
                           className={styles.quickPillBtn}
                           onClick={() => handleGoToChart({ symbol: item.symbol, market: 'dr' })}
                         >
-                          เปิดกราฟ {item.symbol} ↗
+                          กราฟ {item.symbol} ↗
                         </button>
                       </div>
                     </div>
@@ -1224,7 +1273,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
         )}
 
         {/* ── DR Backtest & Track Record Scoreboard ── */}
-        {currentMarket === 'dr' && (() => {
+        {currentMarket === 'dr' && (!isDrTabsIsolated || (activeTab === 'workflow' && drWorkflowSubView === 'backtest')) && (() => {
           const tr = fullBacktest || liveData?.trackRecord;
           const hasBacktest = Boolean(tr && tr.closed > 0);
           const isValidatedForward = Boolean(tr?.validated);
@@ -1246,8 +1295,8 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                 </h3>
                 <p>
                   {isValidatedForward
-                    ? 'คัดกรองเฉพาะ DR80 ที่มีแต้มต่อราคา Fair/Discount + ทรงกราฟ Stage 2 แข็งแกร่ง บันทึก Entry / SL / TP ชัดเจน'
-                    : 'เข้าที่ราคาเปิดวันถัดไป (Next-Open) · แท่งกำกวมนับ SL ก่อน · หักต้นทุนซื้อขายจริง · เป็นผลทดสอบย้อนหลัง ไม่ใช่ผลเทรดจริงในอนาคต'}
+                    ? 'คัดกรองเฉพาะ DR80 ที่มีแต้มต่อราคา Fair/Discount + ทรงกราฟขาขึ้นแข็งแกร่ง บันทึก Entry / SL / TP ชัดเจน'
+                    : 'คำนวณจากราคาปิดตลาดจริง · หักต้นทุนซื้อขายแล้ว · เป็นผลทดสอบย้อนหลัง ไม่ใช่ผลเทรดจริงในอนาคต'}
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1279,12 +1328,12 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
               <div className={styles.scoreMetricCard} data-accent="cyan">
                 <span className={styles.scoreMetricLabel}>💰 กำไรเฉลี่ยเมื่อชนะ</span>
                 <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgWinPct) ? `+${tr.avgWinPct.toFixed(2)}%` : '—'}</strong>
-                <small className={styles.scoreMetricSub}>หลังถึง TP1 (1.8R) รัน Trailing 10D Low ถึง 4.8R (หลังต้นทุน)</small>
+                <small className={styles.scoreMetricSub}>หลังผ่านเป้าแรก ปล่อยกำไรวิ่งต่อตามเทรนด์ (หักต้นทุนแล้ว)</small>
               </div>
               <div className={styles.scoreMetricCard} data-accent="red">
                 <span className={styles.scoreMetricLabel}>🛡️ ขาดทุนเฉลี่ยเมื่อคัท (SL)</span>
                 <strong className={styles.scoreMetricValue}>{hasBacktest && Number.isFinite(tr.avgLossPct) ? `-${Math.abs(tr.avgLossPct).toFixed(2)}%` : '—'}</strong>
-                <small className={styles.scoreMetricSub}>คุมจุดคัทแคบ ≤ {(tr?.stopCapPct ?? 3.8).toFixed(1)}% ตาม ATR + โครงสร้าง</small>
+                <small className={styles.scoreMetricSub}>คุมจุดตัดขาดทุนสั้น ≤ {(tr?.stopCapPct ?? 3.8).toFixed(1)}% ตามความผันผวน</small>
               </div>
               <div className={styles.scoreMetricCard} data-accent="gold">
                 <span className={styles.scoreMetricLabel}>📈 Profit Factor &amp; Net R</span>
@@ -1327,7 +1376,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
         })()}
 
         {/* ── 2. Instant DR Doctor (เช็คแนวรับ-แนวต้าน & Fair Value ด่วน 3 บรรทัด) ── */}
-        {currentMarket === 'dr' && (
+        {currentMarket === 'dr' && (!isDrTabsIsolated || activeTab === 'decision') && (
           <section id="dr-stock-doctor" className={styles.doctorSection} aria-label="ตรวจแนวรับแนวต้านและ Fair Value DR ด่วน 3 บรรทัด">
             <div className={styles.doctorHead}>
               <div className={styles.doctorTitleGroup}>
@@ -1486,6 +1535,31 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                   </button>
                   <button
                     type="button"
+                    className={styles.quickPillBtn}
+                    onClick={() => setDrXrayRow({
+                      symbol: activeDrDoctor.symbol,
+                      name: activeDrDoctor.name,
+                      price: activeDrDoctor.drPrice,
+                      underlyingUsd: activeDrDoctor.underlyingUsd,
+                      currency: activeDrDoctor.currency,
+                      plan: {
+                        entry: Number(String(activeDrDoctor.buyZone).split(' ')[0]) || activeDrDoctor.drPrice,
+                        stopLoss: Number(activeDrDoctor.sl),
+                        minimumTarget: Number(activeDrDoctor.tp1),
+                      },
+                    })}
+                  >
+                    🔎 เปิด X-Ray
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.quickPillBtn}
+                    onClick={() => openCompareFor(activeDrDoctor.symbol)}
+                  >
+                    ⚔️ เทียบหุ้น
+                  </button>
+                  <button
+                    type="button"
                     className={styles.doctorChartBtn}
                     onClick={() => handleGoToChart({ symbol: activeDrDoctor.symbol, market: 'dr' })}
                   >
@@ -1504,7 +1578,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
           </section>
         )}
 
-        {currentMarket === 'dr' && topDrFocus.length > 0 && (
+        {currentMarket === 'dr' && topDrFocus.length > 0 && (!isDrTabsIsolated || activeTab === 'decision') && (
           <section className={styles.drFocusSection} aria-label="Top 3 DR High Conviction Focus Picks">
             <div className={styles.drFocusHeader}>
               <span className={styles.drFocusBadge}>⭐ Daily DR High Conviction</span>
@@ -1562,11 +1636,17 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                       {item.bridge?.label || 'Fair Value'}
                     </span>
                     <div className={styles.drFocusActions}>
-                      <button type="button" onClick={() => setActiveTab('decision')}>
-                        คำนวณไม้ ↗
+                      <button type="button" onClick={() => setDrXrayRow(item)}>
+                        🔎 X-Ray
+                      </button>
+                      <button type="button" onClick={() => openCompareFor(item.symbol)}>
+                        ⚔️ เทียบ
+                      </button>
+                      <button type="button" onClick={() => openSizingFor(item)}>
+                        🎒 วางไม้
                       </button>
                       <button type="button" onClick={() => handleGoToChart(item)} aria-label={`ดูกราฟ ${item.symbol}`}>
-                        ดูกราฟ ↗
+                        กราฟ ↗
                       </button>
                     </div>
                   </div>
@@ -1576,8 +1656,8 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
           </section>
         )}
 
-        {/* ── TOP MORNING AUDIO SIGNAL BRIEFING BANNER ── */}
-        <div className={styles.morningBriefingCard}>
+        {/* ── TOP MORNING AUDIO SIGNAL BRIEFING BANNER (Thai standalone / non-DR duplicate removed) ── */}
+        {currentMarket === 'thai' && (!isDrTabsIsolated || activeTab === 'decision') && <div className={styles.morningBriefingCard}>
           <div className={styles.morningTopRow}>
             <div className={styles.morningTitleGroup}>
               <div className={styles.morningIconWrap}>
@@ -1699,12 +1779,12 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
               })}
             </div>
           </details>
-        </div>
+        </div>}
 
       </div>
-      <div hidden={compact && workspaceView === 'results'}><ScanRules coverage={liveData?.coverage} currentMarket={currentMarket} /></div>
+      {(!isDrTabsIsolated || activeTab === 'workflow') && <div hidden={compact && workspaceView === 'results'}><ScanRules coverage={liveData?.coverage} currentMarket={currentMarket} /></div>}
       {/* Main Tabs Navigation */}
-      <div className={styles.navTabs}>
+      {!hideInternalTabs && <div className={styles.navTabs}>
         {!compact && <button type="button" onClick={onOpenStyleScanner} className={styles.tabBtn}>สแกนตามสไตล์ (Swing / EOD) ↗</button>}
         <button type="button" onClick={() => setActiveTab('decision')} className={`${styles.tabBtn} ${activeTab === 'decision' ? styles.tabBtnActive : ''}`}>🎯 แผนเทรด &amp; คุมความเสี่ยง</button>
         <button type="button" onClick={() => showAllScans('all')} className={`${styles.tabBtn} ${activeTab === 'all-scans' ? styles.tabBtnActive : ''}`}>📊 ผลสแกนทั้งหมด ({scoredThaiStocks.length + scoredDRs.length})</button>
@@ -1772,18 +1852,102 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
         </button>}
 
 
-      </div>
+      </div>}
 
       {activeTab === 'decision' && <DecisionDesk initialMarket={currentMarket} fixedMarket favorites={favorites} favoritesByMarket={favoritesByMarket} onToggleFavorite={onToggleFavorite} onSelect={handleGoToChart} onResults={openResults} signalAccess={signalAccess} />}
-      <div hidden={activeTab !== 'workflow'}><SignalWorkflow market={resultsMarket} trackRecord={fullBacktest ?? null} onSelect={(symbol, market) => handleGoToChart({ symbol, market: market ?? resultsMarket })} viewRequest={resultsView} onSnapshot={receiveResults} /></div>
-      {activeTab === 'all-scans' && <section className={styles.workflowPanel} aria-label="สแกนรวม">
-        <h3>ผลสแกนกลยุทธ์รวม · ทุกตัวในชุด Radar</h3>
-        <p>หน้าเด่นแสดง 5 ตัว ส่วนที่เกินยังอยู่ที่นี่ · รายการเฝ้าดูไม่ใช่การยืนยัน Entry · จำนวนหุ้นที่สแกนไม่เปลี่ยนตามจำนวนที่แสดง</p>
+      {currentMarket !== 'thai' && activeTab === 'heatmap' && (
+        <MarketSectorHeatmap
+          market="dr"
+          rows={scoredDRs.length ? scoredDRs : drFeaturedLiveRows}
+          onOpenXray={setDrXrayRow}
+          onSelectChart={handleGoToChart}
+        />
+      )}
+      {currentMarket !== 'thai' && activeTab === 'weekly' && (
+        <WeeklyWrapupHub
+          initialMarket="dr"
+          fixedMarket
+          onSelect={handleGoToChart}
+        />
+      )}
+      {currentMarket !== 'thai' && activeTab === 'sizing' && (
+        <NugaomSizingLab
+          market="dr"
+          picks={scoredDRs.length ? scoredDRs : drFeaturedLiveRows}
+          initialTicker={drSizingPreset?.ticker}
+          initialEntry={drSizingPreset?.entry}
+          initialStop={drSizingPreset?.stop}
+          onSelectChart={handleGoToChart}
+        />
+      )}
+      {activeTab === 'workflow' && (hideInternalTabs || (compact && workspaceView === 'results')) && (
+        <div className={styles.subControlStrip}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '13px', color: '#e2e8f0', fontWeight: 700 }}>
+              📊 100 ไม้ &amp; Backtest 2R ({currentMarket === 'thai' ? 'หุ้นไทย SET' : 'DR80 หุ้นโลก'})
+            </span>
+            {isDrTabsIsolated && (
+              <div className={styles.subSegmentGroup} role="tablist" aria-label="สลับมุมมอง Backtest และบันทึกส่วนตัว">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drWorkflowSubView === 'backtest'}
+                  className={`${styles.subSegmentBtn} ${drWorkflowSubView === 'backtest' ? styles.subSegmentBtnActive : ''}`}
+                  onClick={() => setDrWorkflowSubView('backtest')}
+                >
+                  📊 Backtest 2R &amp; 100 ไม้
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drWorkflowSubView === 'picks'}
+                  className={`${styles.subSegmentBtn} ${drWorkflowSubView === 'picks' ? styles.subSegmentBtnActive : ''}`}
+                  onClick={() => setDrWorkflowSubView('picks')}
+                >
+                  ⭐ รายการเฝ้าดูส่วนตัว ({marketPicks.length})
+                </button>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className={styles.subBackBtn}
+            onClick={() => {
+              if (compact && onBackFromResults) onBackFromResults();
+              else setActiveTab('decision');
+            }}
+          >
+            ← กลับไปที่หน้าหลัก{currentMarket === 'thai' ? 'หุ้นไทย' : ' DR80'}
+          </button>
+        </div>
+      )}
+      <div hidden={activeTab !== 'workflow' || (isDrTabsIsolated && drWorkflowSubView === 'picks')}>
+        <SignalWorkflow market={resultsMarket} trackRecord={fullBacktest ?? null} onSelect={(symbol, market) => handleGoToChart({ symbol, market: market ?? resultsMarket })} viewRequest={resultsView} onSnapshot={receiveResults} />
+      </div>
+      {(activeTab === 'all-scans' || (isDrTabsIsolated && activeTab === 'dr-scanner' && drScannerSubView === 'all')) && <section className={styles.workflowPanel} aria-label="สแกนรวม">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
+          <div>
+            <h3>ผลสแกนกลยุทธ์รวม · ทุกตัวในชุด Radar</h3>
+            <p>หน้าเด่นแสดง 5 ตัว ส่วนที่เกินยังอยู่ที่นี่ · รายการเฝ้าดูไม่ใช่การยืนยัน Entry · จำนวนหุ้นที่สแกนไม่เปลี่ยนตามจำนวนที่แสดง</p>
+          </div>
+          {isDrTabsIsolated && (
+            <button
+              type="button"
+              className={styles.subBackBtn}
+              onClick={() => {
+                setDrScannerSubView('featured');
+                if (activeTab === 'all-scans') setActiveTab('dr-scanner');
+              }}
+            >
+              ← กลับหน้า DR80 Scanner (การ์ดคัดเด่น)
+            </button>
+          )}
+        </div>
         <div className={styles.workflowControls}>
           <span>ตลาด {currentMarket === 'thai' ? 'หุ้นไทย' : 'DR'}</span>
           <label>ค้นหา <input aria-label="ค้นหาในสแกนรวม" value={allScanQuery} onChange={e => { setAllScanQuery(e.target.value); setAllScanPage(1); }} /></label>
         </div>
-        <div className={styles.tableResponsive}><table className={styles.table}><thead><tr><th>หุ้น / ตลาด</th><th>คะแนน</th><th>ราคาแท่งปิด</th><th>Entry / SL / TP1</th><th>R:R</th><th>สถานะ</th><th>กราฟ</th></tr></thead><tbody>{allScans.rows.map(item => <tr key={`${item.market}:${item.symbol}`}><td><span className={styles.assetIdentity}><InstrumentLogo asset={{ market: item.market === 'SET' ? 'thai' : 'dr', symbol: item.symbol }} /><span><b>{item.symbol}</b><small>{item.market}</small></span></span></td><td>{item.scored.totalScore}/16</td><td>{item.currentDrPrice.toFixed(2)}<small>{item.dataAsOf}</small></td><td>{item.scored.entry.toFixed(2)} / {item.scored.sl.toFixed(2)} / {item.scored.tp1.toFixed(2)}</td><td>{item.scored.riskReward.toFixed(2)}</td><td>เฝ้าดู · ยังไม่ยืนยันเข้า</td><td><button type="button" onClick={() => handleGoToChart(item)}>ดูกราฟ ↗</button></td></tr>)}</tbody></table></div>
+        <div className={styles.tableResponsive}><table className={styles.table}><thead><tr><th>หุ้น / ตลาด</th><th>คะแนน</th><th>ราคาแท่งปิด</th><th>Entry / SL / TP1</th><th>R:R</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody>{allScans.rows.map(item => <tr key={`${item.market}:${item.symbol}`}><td><span className={styles.assetIdentity}><InstrumentLogo asset={{ market: item.market === 'SET' ? 'thai' : 'dr', symbol: item.symbol }} /><span><b>{item.symbol}</b><small>{item.market}</small></span></span></td><td>{item.scored.totalScore}/16</td><td>{item.currentDrPrice.toFixed(2)}<small>{item.dataAsOf}</small></td><td>{item.scored.entry.toFixed(2)} / {item.scored.sl.toFixed(2)} / {item.scored.tp1.toFixed(2)}</td><td>{item.scored.riskReward.toFixed(2)}</td><td>เฝ้าดู · ยังไม่ยืนยันเข้า</td><td><div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap' }}><button type="button" className={styles.quickPillBtn} onClick={() => setDrXrayRow(item)}>🔎 X-Ray</button><button type="button" className={styles.quickPillBtn} onClick={() => openCompareFor(item.symbol)}>⚔️ เทียบ</button><button type="button" className={styles.quickPillBtn} onClick={() => handleGoToChart(item)}>ดูกราฟ ↗</button></div></td></tr>)}</tbody></table></div>
         <nav className={styles.workflowPagination} aria-label="หน้าสแกนรวม"><button type="button" disabled={allScans.page === 1} onClick={() => setAllScanPage(p => p - 1)}>ก่อนหน้า</button><span>{allScans.page} / {allScans.pages} · ทั้งหมด {allScans.total} ตัว · หน้าละ 7</span><button type="button" disabled={allScans.page === allScans.pages} onClick={() => setAllScanPage(p => p + 1)}>ถัดไป</button></nav>
         <WholeMarketScans initialMarket={currentMarket} fixedMarket onSelect={handleGoToChart} />
       </section>}
@@ -1810,8 +1974,35 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
       {/* ──────────────────────────────────────────────────────────────────────────
           TAB 1: DR80 SCANNER (GLOBAL DRs)
           ────────────────────────────────────────────────────────────────────────── */}
-      {currentMarket !== 'thai' && activeTab === 'dr-scanner' && (
+      {currentMarket !== 'thai' && activeTab === 'dr-scanner' && (!isDrTabsIsolated || drScannerSubView === 'featured') && (
         <div className={styles.tabContent}>
+          {isDrTabsIsolated && (
+            <div className={styles.subControlStrip}>
+              <div className={styles.subSegmentGroup} role="tablist" aria-label="มุมมอง DR80 Scanner">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drScannerSubView === 'featured'}
+                  className={`${styles.subSegmentBtn} ${drScannerSubView === 'featured' ? styles.subSegmentBtnActive : ''}`}
+                  onClick={() => setDrScannerSubView('featured')}
+                >
+                  ⚡ คัดเด่น DR80 Top 5 &amp; กรอง 16-Point
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drScannerSubView === 'all'}
+                  className={`${styles.subSegmentBtn} ${drScannerSubView === 'all' ? styles.subSegmentBtnActive : ''}`}
+                  onClick={() => { setAllScanMarket('DR80'); setDrScannerSubView('all'); }}
+                >
+                  📋 สแกนรวมทั้งหมด ({filteredDRs.length}) &amp; Whole Market
+                </button>
+              </div>
+              <button type="button" className={styles.subBackBtn} onClick={() => setActiveTab('dr-bridge')}>
+                ⚔️ เทียบ DR &amp; Arbitrage →
+              </button>
+            </div>
+          )}
           {/* Bloomberg Header Bar */}
           <div className={styles.integrationBanner}>
             <div className={styles.integrationLeft}>
@@ -1939,7 +2130,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
             </div>
           </div>
 
-          <div className={styles.displayLimit}><span>แสดงเด่นสูงสุด 5 ตัว จากผลคัดกรอง {filteredDRs.length} ตัว · เป็นแผนเฝ้าดู ยังไม่ยืนยันเข้า</span><button type="button" onClick={() => showAllScans('DR80')}>เปิดสแกนรวม DR ({filteredDRs.length})</button></div>
+          <div className={styles.displayLimit}><span>แสดงเด่นสูงสุด 5 ตัว จากผลคัดกรอง {filteredDRs.length} ตัว · เป็นแผนเฝ้าดู ยังไม่ยืนยันเข้า</span><button type="button" onClick={() => isDrTabsIsolated ? (setAllScanMarket('DR80'), setDrScannerSubView('all')) : showAllScans('DR80')}>เปิดสแกนรวม DR ({filteredDRs.length})</button></div>
           {/* DR Cards Grid */}
           <div className={styles.cardsGrid}>
             {rankedRadarRows(filteredDRs).slice(0, FEATURED_LIMIT).map((item, index) => {
@@ -2058,13 +2249,34 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
 
                   {isExpanded && <TechnicalAccordion scored={scored} currentPrice={item.currentDrPrice} />}
 
-                  <div className={styles.cardActions}>
+                  <div className={styles.cardActions} style={{ flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => setDrXrayRow(item)}
+                      className={`${styles.actionBtn} ${styles.actionBtnXray}`}
+                    >
+                      🔎 X-Ray
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openCompareFor(item.symbol)}
+                      className={`${styles.actionBtn} ${styles.actionBtnCompare}`}
+                    >
+                      ⚔️ เทียบ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openSizingFor(item)}
+                      className={`${styles.actionBtn} ${styles.actionBtnSecondary}`}
+                    >
+                      🎒 วางไม้
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleTogglePick(item, 'DR80')}
                       className={`${styles.actionBtn} ${isTracked ? styles.actionBtnPicked : styles.actionBtnSecondary}`}
                     >
-                      {isTracked ? '✓ บันทึกใน DR Picks แล้ว' : '+ เพิ่มเข้า DR Picks'}
+                      {isTracked ? '✓ ใน DR Picks' : '+ DR Picks'}
                     </button>
                     <button
                       type="button"
@@ -2375,7 +2587,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
       {/* ──────────────────────────────────────────────────────────────────────────
           TAB 3: PICKS LEDGER & PERFORMANCE TRACKING
           ────────────────────────────────────────────────────────────────────────── */}
-      {activeTab === 'picks-ledger' && (
+      {(activeTab === 'picks-ledger' || (isDrTabsIsolated && activeTab === 'workflow' && drWorkflowSubView === 'picks')) && (
         <div className={styles.tabContent}>
           <div className={styles.ledgerContainer}>
             {/* Header Strip */}
@@ -2537,10 +2749,11 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                                     type: 'info',
                                   });
                                 }}
-                                className="text-slate-500 hover:text-red-400 text-xs px-1.5 py-1 rounded transition"
+                                className={styles.rowRemoveBtn}
                                 title="ลบออกจากบันทึก"
+                                aria-label={`ลบ ${pick.symbol}`}
                               >
-                                ×
+                                <X size={13} />
                               </button>
                             </div>
                           </td>
@@ -2560,15 +2773,28 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
           ────────────────────────────────────────────────────────────────────────── */}
       {currentMarket !== 'thai' && activeTab === 'dr-bridge' && (
         <div className={styles.tabContent}>
-          <div className={styles.bridgeIntroCard}>
-            <div className={styles.bridgeIconWrap}>
-              <Coins size={28} className="text-amber-400" />
+          <div style={{ marginBottom: '18px' }}>
+            <MarketCompareLab
+              market="dr"
+              seedRows={scoredDRs.length ? scoredDRs : drFeaturedLiveRows}
+              initialSymbols={drCompareSymbols}
+              onOpenXray={setDrXrayRow}
+              onSelectSizing={(row) => {
+                setDrSizingPreset({ ticker: row.symbol, entry: row.plan?.entry ?? row.price, stop: row.plan?.stopLoss });
+                setActiveTab('sizing');
+              }}
+              onSelectChart={handleGoToChart}
+            />
+          </div>
+
+          <div className={styles.bridgeIntroCard} style={{ padding: '12px 16px', marginBottom: '12px' }}>
+            <div className={styles.bridgeIconWrap} style={{ width: '36px', height: '36px' }}>
+              <Coins size={20} className="text-amber-400" />
             </div>
             <div>
-              <h3 className={styles.bridgeTitle}>Indicative Fair Value &amp; Arbitrage Spread Bridge</h3>
-              <p className={styles.bridgeDesc}>
-                เปรียบเทียบมูลค่าที่แท้จริงของ DR กับราคาตลาดหุ้นแม่ (Underlying USD) ผ่านอัตราแลกเปลี่ยน (USD/THB)
-                ทำให้เห็นทันทีว่า DR บนกระดาน SET ปัจจุบันกำลังเทรดถูกกว่า (Discount) หรือแพงกว่า (Premium)
+              <h3 className={styles.bridgeTitle} style={{ fontSize: '14.5px', marginBottom: '2px' }}>Arbitrage Sandbox · คำนวณส่วนต่างราคา DR กับหุ้นแม่ (USD/THB)</h3>
+              <p className={styles.bridgeDesc} style={{ fontSize: '12px', margin: 0 }}>
+                ปรับราคาหุ้นแม่และค่าเงินบาทเพื่อเช็ก Fair Value (Premium/Discount %) ได้ทันที
               </p>
             </div>
           </div>
@@ -2667,6 +2893,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                     <th>ราคาตลาด SET (THB)</th>
                     <th>Premium / Discount</th>
                     <th>สถานะ</th>
+                    <th>จัดการ</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2697,6 +2924,13 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
                           >
                             {b.status}
                           </span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap' }}>
+                            <button type="button" className={styles.quickPillBtn} onClick={() => setDrXrayRow(item)}>🔎 X-Ray</button>
+                            <button type="button" className={styles.quickPillBtn} onClick={() => setDrCompareSymbols(prev => (prev.includes(item.symbol) ? prev : [item.symbol, ...prev.slice(0, 3)]))}>⚔️ เพิ่มเทียบ</button>
+                            <button type="button" className={styles.quickPillBtn} onClick={() => handleGoToChart(item)}>กราฟ ↗</button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -2820,6 +3054,21 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
           </div>
         </div>
       )}
+
+      <MarketXrayDrawer
+        market="dr"
+        row={drXrayRow}
+        onClose={() => setDrXrayRow(null)}
+        onSendToSizing={(r) => {
+          setDrSizingPreset({ ticker: r.symbol, entry: r.plan?.entry ?? r.price, stop: r.plan?.stopLoss });
+          setActiveTab('sizing');
+        }}
+        onSendToCompare={(sym) => {
+          setDrCompareSymbols(prev => (prev.includes(sym) ? prev : [sym, ...prev.slice(0, 3)]));
+          setActiveTab('dr-bridge');
+        }}
+        onOpenChart={handleGoToChart}
+      />
     </section>
   );
 }

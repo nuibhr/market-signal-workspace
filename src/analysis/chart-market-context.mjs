@@ -4,6 +4,8 @@ import { DR_SPECS } from '../dr/strategy-feed.mjs';
 import { delayedChartSnapshot } from '../market-data/delayed-candles.mjs';
 import { fetchOnlineStockResearch, resolveOnlineQueryTarget } from '../research/online-automation.mjs';
 import { bangkokClock } from '../monitor/intraday-plan-watch.mjs';
+import { getWebullSymbolIntel } from '../market-data/webull-intel.mjs';
+import { fetchWatchlistQuotes } from '../market-data/stock-doctor.mjs';
 
 const CONTEXT_TTL_MS = 15 * 60_000;
 const contextCache = new Map();
@@ -201,14 +203,17 @@ export async function fetchChartMarketContext({
     }
 
     if (mkt === 'us') {
-      const [online, rsVsSpy, fxQuote, calSummary] = await Promise.all([
+      const [wbIntel, wbQuotes, online, rsVsSpy, fxQuote, calSummary] = await Promise.all([
+        getWebullSymbolIntel(sym).catch(() => null),
+        fetchWatchlistQuotes([sym], 'us').catch(() => []),
         onlineFetcher(sym, { includeNews: false, now, yfClient: yf }).catch(() => null),
         computeRsVsSpy20d(sym, now, snapshotLoader),
         yf ? yf.quote('USDTHB=X').catch(() => null) : Promise.resolve(null),
         yf ? yf.quoteSummary(sym, { modules: ['calendarEvents'] }).catch(() => null) : Promise.resolve(null),
       ]);
+      const wbQuote = Array.isArray(wbQuotes) ? wbQuotes[0] : null;
 
-      const rawEarnings = calSummary?.calendarEvents?.earnings?.earningsDate?.[0] || null;
+      const rawEarnings = wbIntel?.earnings?.expectedDate || calSummary?.calendarEvents?.earnings?.earningsDate?.[0] || null;
       let earningsDate = null;
       let daysToEarnings = null;
       if (rawEarnings) {
@@ -220,9 +225,9 @@ export async function fetchChartMarketContext({
         }
       }
 
-      const hi52 = online?.fundamentals?.fiftyTwoWeekHigh ?? null;
-      const lo52 = online?.fundamentals?.fiftyTwoWeekLow ?? null;
-      const refPrice = currentPrice ?? online?.currentPrice ?? null;
+      const hi52 = wbQuote?.fiftyTwoWeekHigh ?? online?.fundamentals?.fiftyTwoWeekHigh ?? null;
+      const lo52 = wbQuote?.fiftyTwoWeekLow ?? online?.fundamentals?.fiftyTwoWeekLow ?? null;
+      const refPrice = currentPrice ?? wbQuote?.price ?? online?.currentPrice ?? null;
       const pctFrom52wHigh =
         Number.isFinite(refPrice) && Number.isFinite(hi52) && hi52 > 0
           ? roundNum(((refPrice - hi52) / hi52) * 100, 1)
@@ -232,20 +237,43 @@ export async function fetchChartMarketContext({
           ? Math.max(0, Math.min(100, Math.round(((refPrice - lo52) / (hi52 - lo52)) * 100)))
           : null;
 
+      const wbTargetMean = wbIntel?.targetPrice?.mean ?? null;
+      const wbTargetHigh = wbIntel?.targetPrice?.high ?? null;
+      const wbTargetLow = wbIntel?.targetPrice?.low ?? null;
+      const targetMean = wbTargetMean ?? online?.targetMean ?? null;
+      const upsidePct = targetMean && Number.isFinite(refPrice) && refPrice > 0
+        ? roundNum(((targetMean - refPrice) / refPrice) * 100, 1)
+        : (online?.upsidePct ?? null);
+      const wbRate = wbIntel?.analystRating;
+      const counts = wbRate
+        ? {
+            buy: (wbRate.strongBuy || 0) + (wbRate.buy || 0),
+            hold: wbRate.hold || 0,
+            sell: (wbRate.sell || 0) + (wbRate.underPerform || 0),
+          }
+        : (online?.counts ?? { buy: 0, hold: 0, sell: 0 });
+
       const data = {
         mode: 'us_wallstreet',
         market: 'us',
         symbol: sym,
         fetchedAt: new Date(now).toISOString(),
         consensus: {
-          targetMean: online?.targetMean ?? null,
-          targetHigh: online?.targetHigh ?? null,
-          targetLow: online?.targetLow ?? null,
-          upsidePct: online?.upsidePct ?? null,
-          analystCount: online?.analystCount ?? 0,
-          counts: online?.counts ?? { buy: 0, hold: 0, sell: 0 },
+          targetMean,
+          targetHigh: wbTargetHigh ?? online?.targetHigh ?? null,
+          targetLow: wbTargetLow ?? online?.targetLow ?? null,
+          upsidePct,
+          analystCount: wbRate?.total ?? online?.analystCount ?? 0,
+          counts,
           recommendation: online?.recommendationNorm ?? null,
         },
+        smartMoney: wbIntel?.capitalFlow?.length
+          ? {
+              largeNet5d: wbIntel.largeNet5d ?? 0,
+              smallNet5d: wbIntel.smallNet5d ?? 0,
+              days: wbIntel.capitalFlow,
+            }
+          : null,
         range52w: {
           high: hi52,
           low: lo52,
@@ -257,14 +285,18 @@ export async function fetchChartMarketContext({
           date: earningsDate,
           daysUntil: daysToEarnings,
           isSoon: daysToEarnings != null && daysToEarnings >= 0 && daysToEarnings <= 14,
+          epsActual: wbIntel?.earnings?.epsActual ?? null,
+          epsEst: wbIntel?.earnings?.epsEst ?? null,
         },
         usdThbRate: roundNum(fxQuote?.regularMarketPrice, 2),
         fundamentals: {
-          trailingPE: online?.fundamentals?.trailingPE ?? null,
+          trailingPE: wbQuote?.pe ?? online?.fundamentals?.trailingPE ?? null,
           forwardPE: online?.fundamentals?.forwardPE ?? null,
+          pb: wbQuote?.pb ?? null,
+          epsTtm: wbQuote?.epsTtm ?? null,
           revenueGrowthPct: online?.fundamentals?.revenueGrowthPct ?? null,
           profitMarginPct: online?.fundamentals?.profitMarginPct ?? null,
-          dividendYieldPct: online?.fundamentals?.dividendYieldPct ?? null,
+          dividendYieldPct: wbQuote?.dividendPercent ?? online?.fundamentals?.dividendYieldPct ?? null,
         },
       };
 

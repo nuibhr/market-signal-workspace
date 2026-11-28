@@ -1,65 +1,80 @@
 'use client';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
-import styles from './us-workspace-nav.module.css';
+import { NavEmblem } from '../layout/nav-emblems.jsx';
+import styles from '../layout/command-dock.module.css';
 
 export const US_VIEWS = [
-  { id: 'focus', hash: '#section-focus', label: '🎯 Stage 2 Picks' },
-  { id: 'screener', hash: '#section-screener', label: '📊 S&P 500 Scanner' },
-  { id: 'rotation', hash: '#section-rotation', label: '🌐 ETF Rotation' },
-  { id: 'sizing', hash: '#section-sizing', label: '📐 Dime! & 2R Lab' },
-  { id: 'fx', hash: '#section-fx', label: '💵 USD/THB Hedge' },
-  { id: 'chart', hash: '#chart-panel', label: '📈 Interactive Chart' },
+  { id: 'focus', hash: '#section-focus', emblem: 'radar', label: 'Smart Radar', note: 'สแกนผู้นำตลาด & Bid/Ask' },
+  { id: 'heatmap', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังสี 11 กลุ่มอุตสาหกรรม' },
+  { id: 'smartmoney', hash: '#section-smartmoney', emblem: 'smartmoney', label: 'Smart Money', note: 'เงินสถาบัน & ETF Flow' },
+  { id: 'compare', hash: '#section-compare', emblem: 'compare', label: 'Compare & DR80', note: 'ชนหุ้นแม่ vs กระดานไทย' },
+  { id: 'screener', hash: '#section-screener', emblem: 'screener', label: 'Screener', note: 'คัดกรอง Stage 2 ลึก' },
+  { id: 'weekly', hash: '#section-weekly', emblem: 'weekly', label: 'สรุปสัปดาห์', note: 'Recap & แผนสัปดาห์หน้า', badge: 'NEW' },
+  { id: 'sizing', hash: '#section-sizing', emblem: 'sizing', label: 'หนุ่มนักออม 2R', note: 'คำนวณไม้ & FX Simulator' },
+  { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟแท่งเทียน', note: 'Chart & AI วิเคราะห์' },
 ];
 
 export default function UsWorkspaceNav({ activeTab = 'focus', symbol, onTabChange, onScrollToChart }) {
   return (
-    <section id="us-workspace-navigation" className={styles.toolbar} aria-label="พื้นที่ทำงานหุ้นสหรัฐฯ และ Thematic ETFs">
-      <div className={styles.heading}>
-        <div className={styles.titleGroup} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <img
-            src="/nugaom-mascot.png"
-            alt="โลโก้ Nugaom AI"
-            width="42"
-            height="42"
-            style={{ borderRadius: '12px', objectFit: 'cover', flexShrink: 0, boxShadow: '0 4px 12px rgba(0,0,0,0.35)' }}
-          />
-          <h1>
-            <span>🇺🇸 หุ้นสหรัฐฯ &amp; Global ETFs</span>
-            <span className={styles.scopeBadge}>S&amp;P 500 · NASDAQ 100</span>
-          </h1>
+    <section
+      id="us-workspace-navigation"
+      className={styles.dockToolbar}
+      style={{ '--dock-accent': '#38bdf8', '--dock-rgb': '56, 189, 248' }}
+      aria-label="พื้นที่ทำงานหุ้นสหรัฐฯ และ Thematic ETFs"
+    >
+      <div className={styles.dockHead}>
+        <div className={styles.dockTitleWrap}>
+          <div className={styles.mascotFrame}>
+            <img src="/nugaom-mascot.png" alt="โลโก้ Nugaom AI" width="42" height="42" />
+          </div>
+          <div className={styles.dockTitleMeta}>
+            <h1>
+              <span>🇺🇸 US Command Center · หุ้นเมกา &amp; ETF</span>
+              <span className={styles.scopePill}>US Real-Time · Smart Money · DR80</span>
+            </h1>
+            <p>ศูนย์คำสั่งลงทุนตลาดสหรัฐฯ ดูเรดาร์สด เทียบกระดาน DR และวางแผนไม้แบบหนุ่มนักออม 2R</p>
+          </div>
         </div>
-        <span className={styles.symbol}>
+        <span className={styles.focusChip}>
           {symbol ? <InstrumentLogo asset={{ market: 'us', symbol }} /> : null}
           <span className={styles.liveDot} />
-          <span>วิเคราะห์:</span>
-          <b>{symbol}</b>
+          <span>โฟกัส:</span>
+          <b>{symbol || 'NVDA'}</b>
         </span>
       </div>
-      <div className={styles.row}>
-        <nav aria-label="เลือกเครื่องมือหุ้นสหรัฐฯ" className={styles.views}>
-          {US_VIEWS.map((v) => (
+
+      <nav aria-label="เลือกเครื่องมือหุ้นสหรัฐฯ" className={styles.dockGrid}>
+        {US_VIEWS.map((v) => {
+          const isActive = activeTab === v.id;
+          return (
             <a
               key={v.id}
               href={v.hash}
-              aria-current={activeTab === v.id ? 'location' : undefined}
+              aria-current={isActive ? 'location' : undefined}
+              className={`${styles.dockCard} ${isActive ? styles.dockCardActive : ''} ${v.badge ? styles.dockCardWithTag : ''}`}
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
                 if (v.id === 'chart') {
-                  if (onTabChange) onTabChange('chart');
-                  if (onScrollToChart) onScrollToChart();
+                  onTabChange?.('chart');
+                  onScrollToChart?.();
                 } else {
-                  if (onTabChange) onTabChange(v.id);
-                  const el = document.getElementById('us-stage2-command-desk') || document.querySelector('[class*="us-stage2-desk_desk"]');
+                  onTabChange?.(v.id);
+                  const el = document.getElementById('us-stage2-command-desk');
                   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
               }}
             >
-              <span>{v.label}</span>
+              <NavEmblem kind={v.emblem} size={30} />
+              <span className={styles.dockText}>
+                <b>{v.label}</b>
+                <small>{v.note}</small>
+              </span>
+              {v.badge && <span className={styles.dockTag}>{v.badge}</span>}
             </a>
-          ))}
-        </nav>
-      </div>
+          );
+        })}
+      </nav>
     </section>
   );
 }

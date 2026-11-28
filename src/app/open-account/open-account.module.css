@@ -5,6 +5,7 @@
 
 .openAccountPage {
   min-height: 100vh;
+  min-height: 100dvh;
   background-color: #050914;
   background-image:
     radial-gradient(ellipse 80% 50% at 50% -10%, rgba(56, 189, 248, 0.16) 0%, transparent 65%),
@@ -14,19 +15,55 @@
   color: #f8fafc;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   position: relative;
-  overflow-x: hidden;
-  padding-bottom: 80px;
+  overflow-x: clip;
+  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }
 
 .topBar {
   max-width: 1400px;
   margin: 0 auto;
-  padding: 16px 24px;
+  padding: 14px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+.subNavStrip {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 24px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.benefitChips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px auto 0;
+}
+
+.benefitChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.faqItem summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.faqItem[open] .faqQuestion {
+  margin-bottom: 10px;
 }
 
 .brandGroup {
@@ -135,7 +172,7 @@
 
 .benefitsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
   gap: 16px;
   margin-bottom: 40px;
 }

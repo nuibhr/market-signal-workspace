@@ -136,6 +136,21 @@ def main():
                 change_pct = round(((price - prev_close) / prev_close) * 100, 2)
             else:
                 change_pct = 0.0
+            bid = numeric(row.get("bid"))
+            ask = numeric(row.get("ask"))
+            bid_size = numeric(row.get("bid_size"))
+            ask_size = numeric(row.get("ask_size"))
+            spread_pct = None
+            if bid and ask and bid > 0 and ask >= bid:
+                spread_pct = round(((ask - bid) / ((ask + bid) / 2)) * 100, 3)
+            pe = numeric(row.get("pe_ratio"))
+            pb = numeric(row.get("pb_ratio"))
+            div_yield = numeric(row.get("yield"))
+            eps_ttm = numeric(row.get("eps_ttm"))
+            year_high = numeric(row.get("fifty_two_wk_high"))
+            year_low = numeric(row.get("fifty_two_wk_low"))
+            turnover = numeric(row.get("turnover"))
+            trade_status = row.get("trade_status") if isinstance(row.get("trade_status"), str) else None
             quotes.append({
                 "symbol": sym,
                 "price": round(price, 2),
@@ -145,6 +160,19 @@ def main():
                 "high": round(max(numeric(row.get("high")) or price, price), 2),
                 "low": round(min(numeric(row.get("low")) or price, price), 2),
                 "volume": int(numeric(row.get("volume")) or 0),
+                "bid": round(bid, 2) if bid and bid > 0 else None,
+                "ask": round(ask, 2) if ask and ask > 0 else None,
+                "bidSize": int(bid_size) if bid_size is not None and bid_size >= 0 else None,
+                "askSize": int(ask_size) if ask_size is not None and ask_size >= 0 else None,
+                "spreadPercent": spread_pct,
+                "pe": round(pe, 2) if pe is not None and pe > 0 else None,
+                "pb": round(pb, 2) if pb is not None and pb > 0 else None,
+                "dividendPercent": round(div_yield * 100, 2) if div_yield is not None and div_yield >= 0 else None,
+                "epsTtm": round(eps_ttm, 2) if eps_ttm is not None else None,
+                "yearHigh": round(year_high, 2) if year_high and year_high > 0 else None,
+                "yearLow": round(year_low, 2) if year_low and year_low > 0 else None,
+                "turnover": round(turnover * 100, 2) if turnover is not None and turnover >= 0 else None,
+                "tradeStatus": trade_status,
                 "marketTimeIso": utc_iso(row.get("last_trade_time")),
             })
         emit({"ok": True, "quotes": quotes})

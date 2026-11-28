@@ -23,6 +23,7 @@ import {
   Video,
 } from 'lucide-react';
 import LandingRobot from './landing-robot.jsx';
+import HydrogenWorkbench from './hydrogen-workbench.jsx';
 import ProductsShowcase from './products-showcase.jsx';
 import MobileDock from '../layout/mobile-dock.jsx';
 import '../../app/landing.css';
@@ -95,6 +96,19 @@ const markets = [
     tone: '#38bdf8',
     rgb: '56, 189, 248',
     glyph: 'US',
+  },
+  {
+    id: 'backtest',
+    href: '/backtest',
+    number: '06',
+    name: 'Backtest กฎ 2R & Research AI',
+    en: 'AUDIT & CONSENSUS LAB',
+    badge: 'PROVEN 2R MATH',
+    detail: 'ทดสอบผลตอบแทนย้อนหลังบนแท่งปิดจริง หักค่าคอมฯ แล้ว และเช็กเป้านักวิเคราะห์ IAA Consensus',
+    tags: 'Next-Open Backtest · Forward Ledger · Research AI',
+    tone: '#2dd4bf',
+    rgb: '45, 212, 191',
+    glyph: '2R',
   },
 ];
 
@@ -199,6 +213,10 @@ export default function HomeLanding() {
             <ChartNoAxesCombined size={15} />
             <span>หุ้นสหรัฐฯ</span>
           </Link>
+          <a href="#hydrogen-studio" className="ng-nav-link nav-pro">
+            <Sparkles size={15} />
+            <span>Hydrogen Lab</span>
+          </a>
           <Link href="/risk" className="ng-nav-link nav-pro">
             <Sparkles size={15} />
             <span>Pro Suite</span>
@@ -264,6 +282,9 @@ export default function HomeLanding() {
         <span><ShieldCheck size={16} /> เชื่อมพอร์ตปลอดภัย · โปร่งใส 100%</span>
         <span><Globe size={16} /> หุ้นไทย · DR · TFEX · US</span>
       </div>
+
+      {/* Hydrogen Interactive Multi-Agent Workbench & Dual-View Simulator */}
+      <HydrogenWorkbench />
 
       {/* Section 01: Flagship Markets Bento Grid */}
       <section id="discover" className="ng-section ng-markets" tabIndex={-1} aria-labelledby="ng-markets-title">
@@ -611,7 +632,7 @@ export default function HomeLanding() {
           <p>เครื่องมือช่วยวิเคราะห์ ไม่ใช่คำแนะนำในการลงทุน การลงทุนมีความเสี่ยง ผู้ใช้งานควรศึกษาข้อมูลและตัดสินใจด้วยตนเอง</p>
           <small>
             <span>© {new Date().getFullYear()} Nugaom AI Pick · Official Ecosystem</span>
-            <span>3D Engine: Nugaom / Three.js · <a href="/landing-pages/licenses/THREE-LICENSE">MIT License</a></span>
+            <span>Interactive Hero: Nugaom Stock Bag · Hydrogen UI</span>
           </small>
         </div>
       </footer>

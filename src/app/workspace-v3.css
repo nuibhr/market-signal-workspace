@@ -144,16 +144,16 @@
 }
 
 @media (max-width: 680px) {
-  .topbar { gap: 9px; padding: 0 10px; }
-  .topbar-context { min-width: 0; padding-right: 9px; }
+  .topbar { gap: 8px; padding: 8px 12px; }
+  .topbar-context { min-width: 0; padding-right: 4px; }
   .topbar-context small { display: none; }
-  .topbar-context strong { font-size: 11px; }
-  .topbar-actions { gap: 3px; }
+  .topbar-context strong { font-size: 13px; }
+  .topbar-actions { gap: 6px; margin-left: auto; }
   .topbar-actions .chat-launch { display: none; }
-  .symbol-search-field { padding: 0 7px; }
-  .symbol-search-field input { font-size: 9px; }
+  .symbol-search-field { padding: 0 10px; min-height: 44px; }
+  .symbol-search-field input { font-size: 16px; }
   .symbol-search-field kbd { display: none; }
-  .symbol-search-popover { left: auto; right: -75px; width: calc(100vw - 82px); }
+  .symbol-search-popover { position: fixed; left: 10px; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 106px); width: auto; max-height: 64dvh; z-index: 280; }
   .primary-grid { grid-template-columns: 1fr; }
   .watch-strip { grid-column: auto; }
   .insight-rail { grid-column: auto; }

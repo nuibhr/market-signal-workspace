@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import MarketNavigation from '../../components/layout/market-navigation.jsx';
 import ProToolsNav from '../../components/layout/pro-tools-nav.jsx';
 import BacktestPerformanceHub from '../../components/signals/backtest-performance-hub.jsx';
+import WeeklyWrapupHub from '../../components/signals/weekly-wrapup-hub.jsx';
 import styles from '../../components/signals/backtest-performance-hub.module.css';
 
 export const runtime = 'nodejs';
@@ -33,6 +34,9 @@ export default async function BacktestPage({ searchParams }) {
             sectionId="backtest-hub"
             standalone
           />
+          <div style={{ marginTop: '22px' }}>
+            <WeeklyWrapupHub initialMarket={initialMarket} />
+          </div>
         </Suspense>
       </div>
     </main>

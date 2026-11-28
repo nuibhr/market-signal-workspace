@@ -28,10 +28,12 @@ import MobileDock from '../layout/mobile-dock.jsx';
 import SoundMonitorPill from '../monitor/sound-monitor-pill.jsx';
 import ProToolsNav from '../layout/pro-tools-nav.jsx';
 import MarketNavigation from '../layout/market-navigation.jsx';
+import { marketLabelForOrigin, resolveReturnOrigin } from '../layout/return-context.mjs';
 import styles from './risk-page.module.css';
 
 const PRESET_MARKETS = [
   { id: 'thai', label: '🇹🇭 หุ้นไทย (SET/mai)', currency: 'THB', defaultEntry: 50.0, defaultSl: 48.0, step: 0.25 },
+  { id: 'dr', label: '🌐 DR80 หุ้นโลก', currency: 'THB', defaultEntry: 25.3, defaultSl: 23.0, step: 0.05 },
   { id: 'tfex', label: '⚡ TFEX SET50', currency: 'THB', defaultEntry: 920.0, defaultSl: 915.0, step: 0.5 },
   { id: 'us', label: '🇺🇸 หุ้นสหรัฐฯ (US Equity)', currency: 'USD', defaultEntry: 150.0, defaultSl: 145.0, step: 0.5 },
   { id: 'gold', label: '🟡 ทองคำ (XAU/USD)', currency: 'USD', defaultEntry: 2650.0, defaultSl: 2642.0, step: 1.0 },
@@ -49,6 +51,7 @@ const MARKET_TERMINAL_MAP = {
 
 export default function RiskPage() {
   const [market, setMarket] = useState('thai');
+  const [returnHref, setReturnHref] = useState('/thai');
   const [linkedSymbol, setLinkedSymbol] = useState('');
   const [capital, setCapital] = useState(100000);
   const [riskPercent, setRiskPercent] = useState(1.0);
@@ -57,7 +60,7 @@ export default function RiskPage() {
   const [stopLossPrice, setStopLossPrice] = useState(48.0);
   const [targetMultiple, setTargetMultiple] = useState(2.0);
 
-  // Auto-fill from Chart Toolbox links (/risk?market=thai&symbol=PTT&entry=32.5&sl=31.0)
+  // Auto-fill from Chart Toolbox links (/risk?market=thai&symbol=PTT&entry=32.5&sl=31.0&from=/dr)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -65,12 +68,17 @@ export default function RiskPage() {
     const qSymbol = params.get('symbol');
     const qEntry = Number(params.get('entry'));
     const qSl = Number(params.get('sl'));
-    const mappedMarket = qMarket === 'dr' ? 'thai' : qMarket;
+    const mappedMarket = qMarket;
     if (mappedMarket && PRESET_MARKETS.some(m => m.id === mappedMarket)) {
       setMarket(mappedMarket);
       const preset = PRESET_MARKETS.find(m => m.id === mappedMarket);
       if (preset?.currency === 'USD') setCapital(5000);
     }
+    setReturnHref(resolveReturnOrigin({
+      search: window.location.search,
+      fallback: MARKET_TERMINAL_MAP[mappedMarket]?.href || '/thai',
+      currentPathname: '/risk',
+    }));
     if (qSymbol) setLinkedSymbol(qSymbol.toUpperCase());
     if (Number.isFinite(qEntry) && qEntry > 0) setEntryPrice(qEntry);
     if (Number.isFinite(qSl) && qSl > 0) setStopLossPrice(qSl);
@@ -129,12 +137,12 @@ export default function RiskPage() {
         <div className={styles.headerInner}>
           <div className={styles.brandArea}>
             <Link
-              href={terminalInfo.href}
+              href={returnHref}
               className={styles.backLink}
-              title={`กลับสู่หน้ากระดานเทรด ${terminalInfo.name}`}
+              title={`กลับสู่${marketLabelForOrigin(returnHref)}`}
             >
               <ArrowLeft size={16} />
-              <span>กลับสู่กระดาน</span>
+              <span>กลับ{marketLabelForOrigin(returnHref)}</span>
             </Link>
             <div>
               <span className={styles.pageBadge}>PRO ANALYSIS SUITE · RISK &amp; POSITION</span>

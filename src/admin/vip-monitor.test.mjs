@@ -169,6 +169,33 @@ test('Promo VIP & Partner ≥฿4,000/month commission monitor flow persists on 
     assert.equal(detail.codes[0].grant_type, 'partner_vip');
     assert.equal(detail.codes[0].duration_days, 30);
     assert.equal(detail.codes[0].min_volume_thb, 4000);
+
+    // 7. Verify adminMemberships search matches linked partner_account_leads full_name / phone / account_no
+    await storage.run(
+      `INSERT INTO partner_account_leads (
+        id, member_id, broker_id, broker_name, full_name, phone, lead_type, account_no, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'lead_search_link_01',
+      partnerPass.id,
+      '003',
+      'Pi Securities (บล.พาย)',
+      'นายสมเกียรติ ทดสอบค้นหา',
+      '0891112222',
+      'existing_port',
+      'PI-88990011',
+      'new',
+      new Date().toISOString(),
+      new Date().toISOString()
+    );
+    const byRealName = await ops.adminMemberships(admin, { q: 'สมเกียรติ' });
+    assert.equal(byRealName.total, 1);
+    assert.equal(byRealName.members[0].id, partnerPass.id);
+    assert.equal(byRealName.members[0].lead_full_name, 'นายสมเกียรติ ทดสอบค้นหา');
+    assert.equal(byRealName.members[0].lead_phone, '0891112222');
+
+    const byPhone = await ops.adminMemberships(admin, { q: '0891112222' });
+    assert.equal(byPhone.total, 1);
+    assert.equal(byPhone.members[0].id, partnerPass.id);
   } finally {
     if (prevDbPath === undefined) delete process.env.DATABASE_PATH;
     else process.env.DATABASE_PATH = prevDbPath;

@@ -12,10 +12,22 @@ const BACKTEST_MARKETS = [
   { id: 'us', label: '🇺🇸 หุ้นสหรัฐฯ (S&P 500)', endpoint: '/api/backtest?market=us', currency: '$', costLabel: '0.20% ไป-กลับ' },
 ];
 
+const STRATEGY_MODES = [
+  { id: 'balanced', label: 'ก · สมดุล' },
+  { id: 'pullback', label: 'ข · ย่อรับเทรนด์' },
+  { id: 'momentum', label: 'ค · เบรกตัวนำ' },
+];
+
+const RR_MODES = [
+  { id: 'standard', label: 'เป้ามาตรฐาน' },
+  { id: 'steady', label: 'ล็อกกำไรไว' },
+  { id: 'runner', label: 'ปล่อยรันคำใหญ่' },
+];
+
 const STAGE_LABELS = {
-  TP2_RUNNER: 'ชนเป้า TP2 (+4.8R)',
+  TP2_RUNNER: 'ชนเป้าหลัก (TP2)',
   TP2_2R: 'ชนเป้า TP2 (+2R)',
-  TP1_RUNNER: 'Trailing 10D Low (หลัง TP1)',
+  TP1_RUNNER: 'Trailing Stop (หลัง TP1)',
   BE_LOCK: 'ล็อกกำไรบังทุน',
   SL_HIT: 'ตัดขาดทุน (SL)',
   TIME_EXIT: 'ออกตามกรอบเวลา',
@@ -110,6 +122,8 @@ export default function BacktestPerformanceHub({
 }) {
   const defaultMarket = ['thai', 'dr', 'us'].includes(fixedMarket ?? initialMarket) ? (fixedMarket ?? initialMarket) : 'thai';
   const [market, setMarket] = useState(defaultMarket);
+  const [strategyId, setStrategyId] = useState('balanced');
+  const [rrMode, setRrMode] = useState('standard');
   const [activeMode, setActiveMode] = useState('backtest'); // 'backtest' | 'forward'
   const [trackRecord, setTrackRecord] = useState(initialTrackRecord);
   const [loading, setLoading] = useState(!initialTrackRecord);
@@ -129,17 +143,19 @@ export default function BacktestPerformanceHub({
   }, [fixedMarket]);
 
   useEffect(() => {
-    if (initialTrackRecord && market === defaultMarket && revision === 0) {
+    if (initialTrackRecord && market === defaultMarket && strategyId === 'balanced' && rrMode === 'standard' && revision === 0) {
       setTrackRecord(initialTrackRecord);
       setLoading(false);
       setErrorCode('');
     }
-  }, [initialTrackRecord, market, defaultMarket, revision]);
+  }, [initialTrackRecord, market, defaultMarket, strategyId, rrMode, revision]);
 
   useEffect(() => {
-    if (initialTrackRecord && market === defaultMarket && revision === 0) return undefined;
+    if (initialTrackRecord && market === defaultMarket && strategyId === 'balanced' && rrMode === 'standard' && revision === 0) return undefined;
     const marketMeta = BACKTEST_MARKETS.find(m => m.id === market) ?? BACKTEST_MARKETS[0];
-    const url = revision > 0 ? `${marketMeta.endpoint}&refresh=1` : marketMeta.endpoint;
+    const params = new URLSearchParams({ strategy: strategyId, rr: rrMode });
+    if (revision > 0) params.set('refresh', '1');
+    const url = `${marketMeta.endpoint}&${params.toString()}`;
     const controller = new AbortController();
     setLoading(true);
     setErrorCode('');
@@ -167,11 +183,11 @@ export default function BacktestPerformanceHub({
       });
 
     return () => controller.abort();
-  }, [market, revision, initialTrackRecord, defaultMarket]);
+  }, [market, strategyId, rrMode, revision, initialTrackRecord, defaultMarket]);
 
   useEffect(() => {
     setPage(1);
-  }, [market, query, statusFilter, setupFilter]);
+  }, [market, strategyId, rrMode, query, statusFilter, setupFilter]);
 
   const marketMeta = BACKTEST_MARKETS.find(m => m.id === market) ?? BACKTEST_MARKETS[0];
   const trades = trackRecord?.trades ?? [];
@@ -223,7 +239,7 @@ export default function BacktestPerformanceHub({
             <span>คำนวณล่าสุด</span>
           </button>
           {!standalone && (
-            <a href={`/backtest?market=${market}`} className={styles.actionBtn}>
+            <a href={`/backtest?market=${market}&from=${encodeURIComponent(`/${market}`)}`} className={styles.actionBtn}>
               <BarChart3 size={14} />
               <span>เปิดหน้า Backtest เต็มจอ ↗</span>
             </a>
@@ -274,19 +290,53 @@ export default function BacktestPerformanceHub({
 
       {activeMode === 'backtest' ? (
         <>
-          <div className={styles.auditNotice} role="note">
-            <CheckCircle2 size={18} style={{ color: '#38bdf8', flexShrink: 0, marginTop: '2px' }} />
-            <div>
-              <strong>กติกาการทดสอบย้อนหลังแบบเคร่งครัด (Strict Historical Backtest · ไม่ใช่ผลเทรดจริงในอนาคต)</strong>
-              คำนวณสดจากแท่งเทียนปิดรายวัน (1D) จริงของชุดหุ้นในตลาด {marketMeta.label} โดยไม่มีการแอบดูแท่งอนาคต (No Lookahead Bias)
-              และไม่นำสถิติ Backtest ไปปะปนกับผลเดินหน้าจริงใน Forward Ledger
-              <div className={styles.ruleChips}>
-                <span className={styles.ruleChip}>✓ ผู้นำขาขึ้น Stage 2 (EMA20 &gt; 50 &gt; 100) + Market Breadth ≥ 40%</span>
-                <span className={styles.ruleChip}>✓ ตัดสินใจหลังแท่งปิดวัน i → เข้าที่ราคาเปิดวันถัดไป (Next-Open · กันกระโดด ±2.5%)</span>
-                <span className={styles.ruleChip}>✓ คุมจุดคัทแคบ ≤ 3.8% · แท่งกำกวมนับ SL ก่อน (Stop-First)</span>
-                <span className={styles.ruleChip}>✓ ปล่อยกำไรวิ่งตาม Trailing 10D Low หลังถึง TP1 (1.8R) ถึง TP2 (4.8R) · หักต้นทุน {marketMeta.costLabel}</span>
-              </div>
+          <div className={styles.strategyBar}>
+            <div className={styles.strategyGroup} role="group" aria-label="เลือกสไตล์กลยุทธ์ ก ข ค">
+              <span className={styles.strategyGroupLabel}>กลยุทธ์:</span>
+              {STRATEGY_MODES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={strategyId === s.id}
+                  className={`${styles.strategyChip} ${strategyId === s.id ? styles.strategyChipActive : ''}`}
+                  onClick={() => setStrategyId(s.id)}
+                >
+                  {s.label}
+                </button>
+              ))}
             </div>
+            <div className={styles.strategyGroup} role="group" aria-label="ปรับเป้าหมายทำกำไร">
+              <span className={styles.strategyGroupLabel}>เป้า R:R:</span>
+              {RR_MODES.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  aria-pressed={rrMode === r.id}
+                  className={`${styles.strategyChip} ${rrMode === r.id ? styles.strategyChipActive : ''}`}
+                  onClick={() => setRrMode(r.id)}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.auditBar} role="note">
+            <div className={styles.auditBarMain}>
+              <CheckCircle2 size={16} style={{ color: '#38bdf8', flexShrink: 0 }} />
+              <span>
+                <strong>ผลทดสอบย้อนหลังกฎ 2R</strong> จากราคาตลาดจริง (หักค่าธรรมเนียมแล้ว · ไม่ใช่ผลเทรดจริงในอนาคต)
+              </span>
+            </div>
+            <details className={styles.methodDetails}>
+              <summary>วิธีประเมินผล</summary>
+              <div className={styles.methodPopover}>
+                <span>• คำนวณตามลำดับแท่งปิดรายวันจริง ไม่ดึงข้อมูลอนาคตมาปน</span>
+                <span>• จำลองเข้าวันถัดไป + ประเมินจุดคัทขาดทุนก่อนเป้าเสมอ</span>
+                <span>• หักต้นทุนซื้อขายจริง ({marketMeta.costLabel}) และแยกจากบัญชีเดินหน้า</span>
+                {trackRecord?.strategyNote && <span>• {trackRecord.strategyNote}</span>}
+              </div>
+            </details>
           </div>
 
           {loading && (
@@ -425,6 +475,7 @@ export default function BacktestPerformanceHub({
                         <th>ราคาออก / วันออก</th>
                         <th>รูปแบบการออก</th>
                         <th>ผลสุทธิ (หลังต้นทุน)</th>
+                        <th>แนววิเคราะห์</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -462,12 +513,56 @@ export default function BacktestPerformanceHub({
                             <b>{fmtSigned(row.returnPct, '%', 2)}</b>
                             <span className={styles.muted}>{fmtSigned(row.netR, 'R', 2)}</span>
                           </td>
+                          <td className={styles.analysisCell}>
+                            <span>{row.analysisNote || `${row.setup || 'STAGE 2'} · คุมความเสี่ยง SL ตามโครงสร้างราคา`}</span>
+                            {row.outcomeNote && <small className={styles.analysisOutcome}>{row.outcomeNote}</small>}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                   {!pageItems.length && (
                     <div className={styles.stateBox} style={{ marginTop: '12px' }}>
+                      <strong>ไม่พบรายการไม้ตามตัวกรองนี้</strong>
+                    </div>
+                  )}
+                </div>
+
+                <div className={styles.mobileTradeCards}>
+                  {pageItems.map((row, idx) => (
+                    <article key={`mb-${row.symbol}-${row.enteredAt}-${idx}`} className={styles.mobileTradeCard}>
+                      <div className={styles.mobileTradeHead}>
+                        <button
+                          type="button"
+                          className={styles.symbolBtn}
+                          onClick={() => handleSymbolClick(row.symbol, row.market || market)}
+                        >
+                          <InstrumentLogo asset={{ market: row.market || market, symbol: row.symbol }} />
+                          <span>{row.symbol} ↗</span>
+                        </button>
+                        <span className={styles.setupBadge}>{row.setup}</span>
+                        <span className={`${styles.outcomePill} ${row.status === 'WIN' ? styles.outcomeWin : styles.outcomeLoss}`} style={{ marginLeft: 'auto' }}>
+                          {fmtSigned(row.netR, 'R', 2)} ({fmtSigned(row.returnPct, '%', 1)})
+                        </span>
+                      </div>
+                      <div className={styles.mobileTradeGrid}>
+                        <div><small>Entry → Exit</small><b>{marketMeta.currency}{fmt(row.entry)} → {marketMeta.currency}{fmt(row.exit)}</b></div>
+                        <div><small>SL / TP1 / TP2</small><b>{fmt(row.sl)} / {fmt(row.tp1)} / {fmt(row.tp2)}</b></div>
+                      </div>
+                      {(row.analysisNote || row.outcomeNote) && (
+                        <div className={styles.mobileAnalysis}>
+                          {row.analysisNote && <span>📌 {row.analysisNote}</span>}
+                          {row.outcomeNote && <small>{row.outcomeNote}</small>}
+                        </div>
+                      )}
+                      <div className={styles.mobileTradeFoot}>
+                        <span>{fmtDay(row.enteredAt)} → {fmtDay(row.exitedAt)}</span>
+                        <span>{STAGE_LABELS[row.stage] || row.stage}</span>
+                      </div>
+                    </article>
+                  ))}
+                  {!pageItems.length && (
+                    <div className={styles.stateBox}>
                       <strong>ไม่พบรายการไม้ตามตัวกรองนี้</strong>
                     </div>
                   )}

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
+import { buildReturnHref, marketLabelForOrigin, resolveReturnOrigin } from './return-context.mjs';
 
 export const PRO_TOOLS_CONFIG = [
   {
@@ -70,17 +72,25 @@ export const PRO_TOOLS_CONFIG = [
 ];
 
 export default function ProToolsNav({ current = 'risk' }) {
+  const [returnHref, setReturnHref] = useState('/thai');
+
+  useEffect(() => {
+    setReturnHref(resolveReturnOrigin({ fallback: '/thai' }));
+  }, [current]);
+
+  const returnLabel = marketLabelForOrigin(returnHref);
+
   return (
     <div className="ng-pro-suite-nav">
       <div className="ng-pro-suite-inner">
         <div className="ng-pro-suite-left">
           <Link
-            href="/thai"
+            href={returnHref}
             className="ng-suite-back-pill"
-            title="กลับสู่กระดานเทรดหลัก (Trading Terminal)"
+            title={`กลับสู่${returnLabel}`}
           >
             <ArrowLeft size={14} />
-            <span>← กลับกระดานเทรด</span>
+            <span>กลับ{returnLabel}</span>
           </Link>
           <div className="ng-suite-title-group">
             <span className="ng-suite-badge">
@@ -96,10 +106,13 @@ export default function ProToolsNav({ current = 'risk' }) {
           {PRO_TOOLS_CONFIG.map((tool) => {
             const Icon = tool.icon;
             const isActive = current === tool.id;
+            const toolHref = ['thai', 'dr', 'us', 'tfex'].includes(tool.id)
+              ? tool.href
+              : buildReturnHref(tool.href, returnHref);
             return (
               <Link
                 key={tool.id}
-                href={tool.href}
+                href={toolHref}
                 className={`ng-pro-pill ${isActive ? 'is-active' : ''}`}
                 style={{ '--pill-accent': tool.color }}
                 aria-current={isActive ? 'page' : undefined}

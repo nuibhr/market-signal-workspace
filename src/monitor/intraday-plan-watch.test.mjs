@@ -65,3 +65,94 @@ test('evaluateIntradayPlanTrigger emits แผนหุ้น speech for breakou
   assert.ok(buyZone.speechText.startsWith('แผนหุ้น '));
   assert.ok(buyZone.speechText.includes('เข้าโซนรับ'));
 });
+
+test('evaluateIntradayPlanTrigger supports US Webull live alerts for surge, target, and stop in USD', () => {
+  const bars = makeBars(35, 140);
+  const analysis = { trend: 'up', ema20: 141.4, ema50: 138.0, support: 140.5, resistance: 143.0 };
+  const surgeBars = Array.from({ length: 35 }, (_, i) => ({
+    time: `2026-10-${String((i % 28) + 1).padStart(2, '0')}`,
+    open: 143,
+    high: 152,
+    low: 138,
+    close: 144,
+    volume: 1_500_000,
+  }));
+  const surgeAnalysis = { trend: 'up', ema20: 144.0, ema50: 140.0, support: 144.0, resistance: 152.0 };
+
+  const surge = evaluateIntradayPlanTrigger({
+    market: 'us',
+    symbol: 'NVDA',
+    livePrice: 149.3,
+    changePct: 3.4,
+    bars: surgeBars,
+    analysis: surgeAnalysis,
+    isWatched: true,
+    day: '2026-11-26',
+  });
+  assert.ok(surge);
+  assert.equal(surge.trigger, 'SURGE_UP');
+  assert.ok(surge.speechText.startsWith('แผนหุ้น '));
+  assert.ok(surge.speechText.includes('ดอลลาร์'));
+
+  const customTarget = evaluateIntradayPlanTrigger({
+    market: 'us',
+    symbol: 'AAPL',
+    livePrice: 360.0,
+    changePct: 1.5,
+    bars,
+    analysis,
+    customPlan: { entry: 330, stopLoss: 315, tp1: 360, tp2: 375 },
+    day: '2026-11-26',
+  });
+  assert.ok(customTarget);
+  assert.equal(customTarget.trigger, 'TARGET_2R');
+  assert.ok(customTarget.speechText.includes('แตะเป้าทำกำไร'));
+
+  const customStop = evaluateIntradayPlanTrigger({
+    market: 'us',
+    symbol: 'MSFT',
+    livePrice: 410.0,
+    changePct: -2.1,
+    bars,
+    analysis,
+    customPlan: { entry: 430, stopLoss: 412, tp1: 466, tp2: 484 },
+    day: '2026-11-26',
+  });
+  assert.ok(customStop);
+  assert.equal(customStop.trigger, 'STOP_WATCH');
+  assert.ok(customStop.speechText.includes('ดอลลาร์'));
+  assert.ok(customStop.speechText.includes('หลุดแนวรับ'));
+});
+
+test('scanIntradayPlans monitors Thai, DR, and US (Webull live) concurrently with force=true', async () => {
+  const { scanIntradayPlans } = await import('./intraday-plan-watch.mjs');
+  const bars = makeBars(35, 140);
+  const res = await scanIntradayPlans({
+    now: Date.UTC(2026, 10, 26, 15, 0, 0),
+    force: true,
+    extraSymbols: ['PTT', 'NVDA80', 'NVDA'],
+    snapshotLoader: async () => ({ bars }),
+    quoteFetcher: async (bkSymbols) =>
+      bkSymbols
+        .filter((s) => s === 'PTT.BK' || s === 'NVDA80.BK')
+        .map((s) => ({
+          symbol: s,
+          regularMarketPrice: 149.3,
+          regularMarketChangePercent: 3.4,
+        })),
+    usQuoteFetcher: async () =>
+      new Map([
+        ['NVDA', { price: 149.3, changePercent: 3.4, provider: 'webull' }],
+      ]),
+  });
+
+  assert.equal(res.status, 'available');
+  assert.ok(res.watchedCount >= 3);
+  const markets = new Set(res.events.map((e) => e.market));
+  assert.ok(markets.has('thai'), 'should alert Thai stock');
+  assert.ok(markets.has('dr'), 'should alert DR stock');
+  assert.ok(markets.has('us'), 'should alert US stock');
+  const usEv = res.events.find((e) => e.market === 'us' && e.symbol === 'NVDA');
+  assert.ok(usEv);
+  assert.equal(usEv.source, 'Webull OpenAPI Live + Daily Plan');
+});
