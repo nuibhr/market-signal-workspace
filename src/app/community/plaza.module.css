@@ -1,0 +1,56 @@
+.plaza {
+  border: 1px solid #bc9670;
+  border-radius: 20px;
+  overflow: hidden;
+  color: #422e21;
+  background: #f7e6c7;
+}
+.plaza header {
+  padding: clamp(20px, 4vw, 38px);
+  background: linear-gradient(155deg, #65372d, #874935 66%, #aa6843);
+  color: #fff7e8;
+}
+.plaza h2 { margin: 0; font-size: clamp(1.65rem, 4vw, 2.5rem); }
+.plaza p { margin: .4rem 0 0; }
+.market {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 18px;
+  padding: clamp(16px, 3vw, 32px);
+  background: repeating-linear-gradient(135deg, transparent 0 28px, #ba93541a 29px 30px);
+}
+.stall {
+  --awning: #ab5945;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  padding: 0 14px 16px;
+  border: 1px solid #ad8861;
+  border-radius: 10px;
+  background: #fff8e9;
+  box-shadow: 0 3px 0 #b59269;
+  color: #423023;
+  cursor: pointer;
+  text-align: start;
+  font: inherit;
+  overflow: hidden;
+}
+.stall:nth-child(even) { --awning: #3e786a; }
+.stall::before {
+  content: '';
+  height: 13px;
+  margin: 0 -14px 8px;
+  width: calc(100% + 28px);
+  background: repeating-linear-gradient(90deg, var(--awning) 0 14px, #fff0cf 14px 28px);
+  border-bottom: 1px solid #b89972;
+}
+.stall:hover { background: #ffefce; }
+.stall:focus-visible { outline: 3px solid #204e5f; outline-offset: 3px; }
+.stall span { font-size: .9rem; }
+.stall .emblem { font-size: 1.7rem; }
+.stall strong { font-size: 1.1rem; }
+.stall small { color: #714021; }
+@media (max-width: 850px) {
+  .memberHub :global(.community-conversation) { grid-row: 1; }
+}
