@@ -329,6 +329,8 @@ export async function replyRoRoom(actor, roomId, body) {
       now,
       roomId
     );
+  } else if (room.owner_id !== ctx.member.id && room.status === 'waiting') {
+    await storage.run("UPDATE community_plaza_rooms SET status = 'answered', updated_at = ? WHERE id = ?", now, roomId);
   } else {
     await storage.run('UPDATE community_plaza_rooms SET updated_at = ? WHERE id = ?', now, roomId);
   }
@@ -351,4 +353,21 @@ export async function closeRoRoom(actor, roomId) {
   const now = new Date().toISOString();
   await storage.run("UPDATE community_plaza_rooms SET status='closed', updated_at=? WHERE id=?", now, roomId);
   return { ok: true };
+}
+
+export async function moveRoRoom(actor, roomId, x, y) {
+  if (!VALID_ID(roomId)) fail('ROOM_NOT_FOUND', 404);
+  const ctx = await resolveActor(actor);
+  if (!ctx) fail('LOGIN_REQUIRED', 401);
+  const nx = clampCoord(x, 8, 92, 50);
+  const ny = clampCoord(y, 18, 90, 68);
+  await storage.run(
+    "UPDATE community_plaza_rooms SET x=?, y=?, updated_at=? WHERE id=? AND owner_id=? AND status IN ('waiting','claimed','answered')",
+    nx,
+    ny,
+    new Date().toISOString(),
+    roomId,
+    ctx.member.id
+  );
+  return { ok: true, x: nx, y: ny };
 }

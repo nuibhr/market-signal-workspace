@@ -12,8 +12,7 @@ const ROOM_LABELS = {
   dr: 'DR โลก',
   tfex: 'TFEX',
   us: 'US & ETF',
-  forex: 'Forex',
-  lounge: 'ห้องนักออม',
+  lounge: 'ศาลาหนุ่มนักออม',
 };
 
 const IDEA_STATUS_LABELS = {
@@ -211,7 +210,6 @@ export default function IdeasBoard({ viewer, guestIdeas = [], onNotice, initialS
                 <option value="dr">DR โลก (DR80 / DR23)</option>
                 <option value="tfex">TFEX (S50 / GO / SVF)</option>
                 <option value="us">หุ้นสหรัฐฯ &amp; ETF</option>
-                <option value="forex">Forex &amp; Gold</option>
                 <option value="lounge">ศาลาหนุ่มนักออม</option>
               </select>
             </label>

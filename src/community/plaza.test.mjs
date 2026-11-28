@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  characters,
+  computePrestigeRank,
   defaultAppearance,
   isCostumeUnlocked,
   isPetUnlocked,
+  isTitleUnlocked,
+  jobs,
   petSpritePath,
   readAppearance,
   spritePath,
@@ -12,7 +16,7 @@ import {
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
 import { listWalkers, prunePresence, upsertWalker } from './presence.mjs';
 import { resolveGmIdentity } from './gm.mjs';
-import { closeRoRoom, createRoRoom, getRoRoomDetail, knockRoRoom, listRoRooms, replyRoRoom } from './ro-rooms.mjs';
+import { closeRoRoom, createRoRoom, getRoRoomDetail, knockRoRoom, listRoRooms, moveRoRoom, replyRoRoom } from './ro-rooms.mjs';
 import { sqliteDatabase } from '../storage/sqlite.mjs';
 
 test('appearance validation supports 4 Magnific characters, 4 costumes, pets, and rejects control chars', () => {
@@ -153,10 +157,39 @@ test('GM role resolution recognizes Admin, Broker Staff, and Active Affiliate Pa
     assert.equal(answered.detail.room.status, 'answered');
     assert.ok(answered.detail.messages.some(m => m.senderRole === 'gm' && m.senderBadge === 'GM พาร์ทเนอร์'));
 
+    // Owner can walk around with the room attached to their head
+    const moved = await moveRoRoom({ id: memberId }, created.roomId, 68.5, 52.3);
+    assert.equal(moved.x, 68.5);
+    assert.equal(moved.y, 52.3);
+
     await closeRoRoom({ id: memberId }, created.roomId);
   } finally {
     db.prepare('DELETE FROM community_plaza_rooms WHERE owner_id=?').run(memberId);
     db.prepare('DELETE FROM affiliate_partners WHERE member_id=?').run(affiliateId);
     db.prepare('DELETE FROM members WHERE id IN (?,?,?)').run(memberId, affiliateId, strangerId);
   }
+});
+
+test('6 characters, 8 jobs, Prestige Ranks (Diamond/Crown), Coin-owned unlocks, and hard-to-earn titles work strictly', () => {
+  assert.equal(characters.length, 6);
+  assert.equal(jobs.length, 8);
+  assert.equal(spritePath({ character: 'lady', costume: 'commander', pose: 'standing' }), '/community/costumes/lady-commander-standing.webp');
+  assert.equal(spritePath({ character: 'alchemist', costume: 'scholar', pose: 'standing' }), '/community/costumes/alchemist-scholar-standing.webp');
+
+  assert.equal(computePrestigeRank({ days: 0, level: 1 }).emblem, '🌱');
+  assert.equal(computePrestigeRank({ days: 3, level: 2 }).emblem, '🥉');
+  assert.equal(computePrestigeRank({ tpHits: 1, level: 2 }).emblem, '🥇');
+  assert.equal(computePrestigeRank({ tpHits: 3, level: 4 }).emblem, '💎');
+  assert.equal(computePrestigeRank({ isGm: true }).emblem, '👑');
+  assert.equal(computePrestigeRank({ eventBadges: ['crown'] }).emblem, '👑');
+
+  // Hard titles cannot be equipped without real achievements
+  assert.equal(isTitleUnlocked('นักเดินทางมือใหม่', {}), true);
+  assert.equal(isTitleUnlocked('นักแม่นเป้า 2R', { tpHits: 0 }), false);
+  assert.equal(isTitleUnlocked('นักแม่นเป้า 2R', { tpHits: 1 }), true);
+  assert.equal(isTitleUnlocked('ตำนานมงกุฎทอง', { days: 30, isVip: true, isGm: false }), false);
+  assert.equal(isTitleUnlocked('ตำนานมงกุฎทอง', { isGm: true }), true);
+
+  // Coin-purchased items unlock even for Lv.1 non-VIP
+  assert.equal(isCostumeUnlocked('commander', { level: 1, isVip: false, ownedItems: ['costume:commander'] }), true);
 });

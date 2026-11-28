@@ -5,12 +5,15 @@ import Link from 'next/link';
 import {
   characters,
   costumes,
+  earnedTitles,
   isCostumeUnlocked,
   isPetUnlocked,
+  isTitleUnlocked,
+  jobName,
+  jobs,
   petSpritePath,
   pets,
   spritePath,
-  titles,
 } from '../../community/appearance.mjs';
 import styles from './plaza.module.css';
 
@@ -23,19 +26,30 @@ export default function WardrobeModal({
   onSaved,
   onGuestDraftApply,
 }) {
-  const [draft, setDraft] = useState({ ...initialAppearance });
+  const [draft, setDraft] = useState({ job: 'explorer', ...initialAppearance });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const ownedItems = viewer.ownedItems || [];
+  const metrics = viewer.metrics || { days: viewer.days || 0, ideasCount: 0, tpHits: 0, reactionsCount: 0 };
   const charMeta = characters.find(c => c.id === draft.character) || characters[0];
-  const costumeUnlocked = isCostumeUnlocked(draft.costume, { level: viewer.level, isVip: viewer.isVip });
+  const costumeUnlocked = isCostumeUnlocked(draft.costume, { level: viewer.level, isVip: viewer.isVip, ownedItems });
   const petUnlocked = isPetUnlocked(draft.pet, {
     level: viewer.level,
     isVip: viewer.isVip,
     authenticated: viewer.authenticated,
+    ownedItems,
   });
+  const titleUnlocked = isTitleUnlocked(draft.title, {
+    ...metrics,
+    isVip: viewer.isVip,
+    isGm: viewer.isGm,
+    ownedItems,
+  });
+
   const selectedCostume = costumes.find(c => c.id === draft.costume) || costumes[0];
   const selectedPet = pets.find(p => p.id === draft.pet) || pets[0];
+  const selectedTitleMeta = earnedTitles.find(t => t.name === draft.title) || earnedTitles[0];
   const needsVip = (!costumeUnlocked && selectedCostume.vipOnly) || (!petUnlocked && selectedPet.vipOnly);
   const needsLevel = (!costumeUnlocked && !selectedCostume.vipOnly) || (!petUnlocked && !selectedPet.vipOnly);
 
@@ -53,7 +67,7 @@ export default function WardrobeModal({
       saveDraftForLogin();
       return;
     }
-    if (needsVip || needsLevel) return;
+    if (needsVip || needsLevel || !titleUnlocked) return;
     setSaving(true);
     setError('');
     try {
@@ -67,11 +81,13 @@ export default function WardrobeModal({
         const msg =
           payload.error === 'VIP_ITEM_LOCKED'
             ? 'ชุดหรือสัตว์เลี้ยงนี้เฉพาะสมาชิก PRO VIP หรือผู้เปิดพอร์ตฟรี 3 โบรก'
-            : payload.error === 'LEVEL_ITEM_LOCKED'
-              ? 'เลเวลยังไม่ถึงเกณฑ์ปลดล็อก — เช็กอิน/สแกนสะสมเพิ่มอีกนิดนะครับ'
-              : payload.error === 'DEMO_READ_ONLY'
-                ? 'โหมด Demo ไม่สามารถบันทึกได้ กรุณาเข้าสู่ระบบด้วย LINE'
-                : 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง';
+            : payload.error === 'TITLE_LOCKED'
+              ? 'ฉายานี้ยังไม่ได้ปลดล็อก — ทำภารกิจหรือแชร์แผนเทรดให้ครบเงื่อนไขก่อนครับ'
+              : payload.error === 'LEVEL_ITEM_LOCKED'
+                ? 'เลเวลยังไม่ถึงเกณฑ์ปลดล็อก — เช็กอิน/สแกนสะสมเพิ่มอีกนิดนะครับ'
+                : payload.error === 'DEMO_READ_ONLY'
+                  ? 'โหมด Demo ไม่สามารถบันทึกได้ กรุณาเข้าสู่ระบบด้วย LINE'
+                  : 'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง';
         setError(msg);
         return;
       }
@@ -87,15 +103,13 @@ export default function WardrobeModal({
   }
 
   return (
-    <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label="ตู้เสื้อผ้าและสัตว์เลี้ยง">
+    <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label="ตู้เสื้อผ้า อาชีพ และฉายา">
       <div className={styles.modalCard}>
         <div className={styles.modalHeader}>
           <div>
-            <h3>🎨 ตู้เสื้อผ้า &amp; สัตว์เลี้ยงประจำตัว</h3>
+            <h3>🎨 ตู้เสื้อผ้า · อาชีพนักเทรด · ร้านเหรียญ (เร็วๆ นี้)</h3>
             <p className={styles.sectionSub}>
-              {viewer.authenticated
-                ? `Lv.${viewer.level} · สะสมแล้ว ${viewer.days} วัน · ลองสวมทุกชุดและสัตว์เลี้ยงก่อนบันทึกได้ทันที`
-                : 'ลองแต่งตัวละครฟรีได้เต็มที่! พอกดบันทึกจะเชื่อมต่อ LINE รับสิทธิ์ทดลองเต็มรูปแบบ 7 วัน'}
+              {viewer.rank?.emblem || '🌱'} {viewer.rank?.label || 'นักฝึกหัด'} · Lv.{viewer.level} · 🪙 เหรียญนักออม: <b>{viewer.coins || 0}</b> เหรียญ (เตรียมรองรับระบบเติมเหรียญซื้อชุดพิเศษ)
             </p>
           </div>
           <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="ปิดตู้เสื้อผ้า">
@@ -111,27 +125,29 @@ export default function WardrobeModal({
             )}
             <div className={styles.spriteGroup} style={{ marginTop: 8 }}>
               <div className={styles.groundShadow} />
-              {(draft.costume === 'commander' || viewer.isVip) && <div className={styles.vipAura} />}
+              {(draft.costume === 'commander' || viewer.isVip || viewer.isGm) && <div className={styles.vipAura} />}
               <img
                 src={spritePath(draft)}
                 alt={selectedCostume.name}
-                style={{ width: 158, height: 'auto', position: 'relative', zIndex: 2 }}
+                style={{ height: 162, width: 'auto', position: 'relative', zIndex: 2, objectFit: 'contain' }}
               />
               {petSpritePath(draft.pet) && (
                 <img
                   src={petSpritePath(draft.pet)}
                   alt={selectedPet.name}
                   className={styles.petImg}
-                  style={{ width: 66, marginLeft: -18 }}
+                  style={{ height: 64, width: 'auto', marginLeft: -18 }}
                 />
               )}
             </div>
-            <div className={`${styles.nameplate} ${draft.costume === 'commander' || viewer.isVip ? styles.nameplateVip : styles.nameplateSelf}`}>
+            <div className={`${styles.nameplate} ${viewer.isGm ? styles.nameplateGm : draft.costume === 'commander' || viewer.isVip ? styles.nameplateVip : styles.nameplateSelf}`}>
+              <span>{viewer.rank?.emblem || '🌱'}</span>
               <span className={styles.lvTag}>Lv.{viewer.level}</span>
               <span>{draft.alias.trim() || 'นักเดินทาง'}</span>
             </div>
-            <small style={{ color: '#fde68a', fontSize: 12 }}>{draft.title}</small>
-            <small style={{ color: '#94a3b8', fontSize: 11.5 }}>
+            <small style={{ color: '#6ee7b7', fontSize: 12, fontWeight: 700 }}>{jobName(draft.job)}</small>
+            <small style={{ color: '#fde68a', fontSize: 11.5 }}>« {draft.title} »</small>
+            <small style={{ color: '#94a3b8', fontSize: 11 }}>
               {selectedCostume.name}
               {draft.pet !== 'none' ? ` + ${selectedPet.name}` : ''}
             </small>
@@ -166,20 +182,38 @@ export default function WardrobeModal({
                 />
               </label>
               <label className={styles.field}>
-                ฉายานักเทรด
+                สายอาชีพนักเทรด (8 อาชีพ)
                 <select
-                  value={draft.title}
-                  onChange={e => setDraft(d => ({ ...d, title: e.target.value }))}
+                  value={draft.job || 'explorer'}
+                  onChange={e => setDraft(d => ({ ...d, job: e.target.value }))}
                 >
-                  {titles.map(t => (
-                    <option key={t} value={t}>{t}</option>
+                  {jobs.map(j => (
+                    <option key={j.id} value={j.id}>{j.name}</option>
                   ))}
                 </select>
               </label>
             </div>
 
             <label className={styles.field}>
-              ป้ายคำพูดลอยบนหัวในลาน (สูงสุด 60 ตัวอักษร · เว้นว่างได้)
+              ฉายาเกียรติยศ (ต้องปลดล็อกตามผลงานจริง · {titleUnlocked ? '✓ ปลดล็อกแล้ว' : `🔒 ${selectedTitleMeta.requirement}`})
+              <select
+                value={draft.title}
+                onChange={e => setDraft(d => ({ ...d, title: e.target.value }))}
+              >
+                {earnedTitles.map(t => {
+                  const ok = isTitleUnlocked(t.name, { ...metrics, isVip: viewer.isVip, isGm: viewer.isGm, ownedItems });
+                  return (
+                    <option key={t.id} value={t.name}>
+                      {ok ? '✓ ' : '🔒 '}
+                      {t.name} ({t.requirement})
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+
+            <label className={styles.field}>
+              ป้ายคำพูดลอยบนหัว (ถ้าไม่ได้เปิดห้องถาม · สูงสุด 60 ตัวอักษร)
               <input
                 maxLength={60}
                 placeholder="เช่น วันนี้เล็งหุ้นไทย Stage 2 ตัวไหนกันครับ?"
@@ -190,7 +224,7 @@ export default function WardrobeModal({
 
             <div>
               <div style={{ fontSize: 12.5, color: '#cbd5e1', marginBottom: 7, fontWeight: 600 }}>
-                1. เลือกตัวละคร (4 สไตล์ · ออกแบบด้วย Magnific)
+                1. เลือกตัวละคร (6 สไตล์ · ขนาดสมดุลเท่ากันทุกตัว)
               </div>
               <div className={styles.optionGrid}>
                 {characters.map(c => (
@@ -209,12 +243,10 @@ export default function WardrobeModal({
                     <img
                       src={spritePath({ character: c.id, costume: draft.costume, pose: 'standing' })}
                       alt=""
-                      width={56}
-                      height={66}
-                      style={{ objectFit: 'contain' }}
+                      style={{ height: 64, width: 'auto', objectFit: 'contain' }}
                     />
-                    <strong style={{ fontSize: 12.5 }}>{c.name}</strong>
-                    <small style={{ fontSize: 10.5, color: '#94a3b8' }}>{c.role}</small>
+                    <strong style={{ fontSize: 12 }}>{c.name}</strong>
+                    <small style={{ fontSize: 10, color: '#94a3b8' }}>{c.role}</small>
                   </button>
                 ))}
               </div>
@@ -242,11 +274,11 @@ export default function WardrobeModal({
 
             <div>
               <div style={{ fontSize: 12.5, color: '#cbd5e1', marginBottom: 7, fontWeight: 600 }}>
-                2. เลือกชุด (4 ระดับ · ยิ่งสแกน/VIP ยิ่งเท่)
+                2. ชุด &amp; ร้านเหรียญ (4 ระดับ · ปลดล็อกด้วยเลเวล / VIP / เหรียญในอนาคต)
               </div>
               <div className={styles.optionGrid}>
                 {costumes.map(c => {
-                  const unlocked = isCostumeUnlocked(c.id, { level: viewer.level, isVip: viewer.isVip });
+                  const unlocked = isCostumeUnlocked(c.id, { level: viewer.level, isVip: viewer.isVip, ownedItems });
                   return (
                     <button
                       key={c.id}
@@ -261,14 +293,12 @@ export default function WardrobeModal({
                       }
                     >
                       <span className={styles.optionBadge}>
-                        {unlocked ? '✓ พร้อมใช้' : c.vipOnly ? '👑 VIP' : `🔒 Lv.${c.minLevel}`}
+                        {unlocked ? '✓ พร้อมใช้' : c.vipOnly ? '👑 VIP' : `🪙 ${c.coinPrice}`}
                       </span>
                       <img
                         src={spritePath({ character: draft.character, costume: c.id, pose: 'standing' })}
                         alt=""
-                        width={58}
-                        height={68}
-                        style={{ objectFit: 'contain' }}
+                        style={{ height: 64, width: 'auto', objectFit: 'contain' }}
                       />
                       <strong style={{ fontSize: 12 }}>{c.name}</strong>
                       <small style={{ fontSize: 10, color: '#94a3b8' }}>{c.badge}</small>
@@ -288,6 +318,7 @@ export default function WardrobeModal({
                     level: viewer.level,
                     isVip: viewer.isVip,
                     authenticated: viewer.authenticated,
+                    ownedItems,
                   });
                   const img = petSpritePath(p.id);
                   return (
@@ -298,10 +329,10 @@ export default function WardrobeModal({
                       onClick={() => setDraft(d => ({ ...d, pet: p.id }))}
                     >
                       <span className={styles.optionBadge}>
-                        {unlocked ? '✓ พร้อมใช้' : p.vipOnly ? '👑 VIP' : `🔒 Lv.${p.minLevel}`}
+                        {unlocked ? '✓ พร้อมใช้' : p.vipOnly ? '👑 VIP' : `🪙 ${p.coinPrice}`}
                       </span>
                       {img ? (
-                        <img src={img} alt="" width={48} height={48} style={{ objectFit: 'contain' }} />
+                        <img src={img} alt="" style={{ height: 48, width: 'auto', objectFit: 'contain' }} />
                       ) : (
                         <div style={{ height: 48, display: 'grid', placeItems: 'center', fontSize: 22 }}>—</div>
                       )}
@@ -322,26 +353,30 @@ export default function WardrobeModal({
                   💚 เข้าสู่ระบบ LINE เพื่อบันทึกตัวละคร + รับสิทธิ์ทดลองฟรี 7 วัน
                 </button>
                 <small style={{ color: '#94a3b8', textAlign: 'center' }}>
-                  ระบบจะจำชุดและนามแฝงที่คุณแต่งไว้ให้อัตโนมัติ ไม่ต้องกรอกบัตรเครดิต
+                  ระบบจะจำชุด อาชีพ และนามแฝงที่คุณแต่งไว้ให้อัตโนมัติ ไม่ต้องกรอกบัตรเครดิต
                 </small>
+              </div>
+            ) : !titleUnlocked ? (
+              <div className={styles.errorBanner}>
+                🔒 ฉายา “{draft.title}” ยังไม่ปลดล็อก — เงื่อนไข: {selectedTitleMeta.requirement} (เลือกฉายาที่มีเครื่องหมาย ✓ ก่อนบันทึก)
               </div>
             ) : needsVip ? (
               <div style={{ display: 'grid', gap: 10, padding: 14, borderRadius: 14, background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.4)' }}>
                 <strong style={{ color: '#fde68a', fontSize: 13.5 }}>
-                  👑 ชุดแม่ทัพทองคำ &amp; กระทิงทอง Stage 2 ปลดล็อกฟรีทันทีเมื่อเป็น VIP!
+                  👑 ชุดแม่ทัพทองคำ &amp; กระทิงทอง Stage 2 ปลดล็อกฟรีทันทีเมื่อเป็น VIP (หรือรอเปิดร้านเติมเหรียญ 🪙 เร็วๆ นี้!)
                 </strong>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   <Link href="/open-account" className={styles.btnPrimary}>
-                    🎁 เปิดพอร์ตฟรี 3 โบรก (Pi / Trinity / ASL) รับ VIP ฟรี
+                    🎁 เปิดพอร์ตฟรี 3 โบรก รับ VIP ฟรี
                   </Link>
                   <Link href="/account#membership-plans" className={styles.btnGhost}>
-                    อัปเกรด PRO VIP 399/เดือน →
+                    ดูแพ็กเกจ PRO VIP →
                   </Link>
                 </div>
               </div>
             ) : needsLevel ? (
               <div className={styles.errorBanner}>
-                ไอเทมนี้ปลดล็อกที่เลเวลสูงขึ้น (ตอนนี้คุณ Lv.{viewer.level}) — กดเช็กอิน/สแกนสะสมวัน หรือเปิดพอร์ต VIP เพื่อปลดล็อกทั้งหมดทันที
+                ไอเทมนี้ปลดล็อกที่เลเวลสูงขึ้น (ตอนนี้คุณ Lv.{viewer.level}) หรือเปิดพอร์ต VIP เพื่อปลดล็อกทันที — ระบบเติมเหรียญซื้อชุดกำลังเตรียมเปิดเร็วๆ นี้
               </div>
             ) : (
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', paddingTop: 4 }}>

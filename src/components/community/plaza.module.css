@@ -626,19 +626,19 @@
   border: 1px solid rgba(245, 194, 107, 0.28);
 }
 
-/* Clickable Stall Beacons placed over the painted awnings */
+/* Clickable Stall Beacons placed over the painted awnings — ALWAYS above walking sprites */
 .stallPin {
   position: absolute;
   transform: translate(-50%, -50%);
-  z-index: 12;
+  z-index: 120;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 6px 11px;
+  padding: 7px 12px;
   border-radius: 12px;
   border: 1.5px solid var(--accent, #f5c26b);
-  background: rgba(10, 15, 28, 0.86);
+  background: rgba(10, 15, 28, 0.9);
   backdrop-filter: blur(8px);
   color: #f8fafc;
   cursor: pointer;
@@ -647,9 +647,9 @@
 }
 
 .stallPin:hover {
-  transform: translate(-50%, -56%) scale(1.06);
+  transform: translate(-50%, -56%) scale(1.07);
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.7), 0 0 18px color-mix(in srgb, var(--accent, #f5c26b) 45%, transparent);
-  z-index: 25;
+  z-index: 135;
 }
 
 .stallPin strong {
@@ -803,26 +803,32 @@
   50% { opacity: 1; transform: translateX(-50%) scale(1.07); }
 }
 
+/* Uniform, balanced RPG sprite heights across every single character & pet */
 .spriteImg {
-  width: clamp(78px, 8.2vw, 108px);
-  height: auto;
+  height: 112px;
+  width: auto;
+  max-width: 112px;
   object-fit: contain;
+  object-position: bottom center;
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
   position: relative;
   z-index: 2;
 }
 
 .spriteImgSelf {
-  width: clamp(92px, 9.5vw, 126px);
+  height: 116px;
+  max-width: 116px;
 }
 
 .spriteImgGm {
-  width: clamp(88px, 9vw, 118px);
+  height: 118px;
+  max-width: 118px;
 }
 
 .petImg {
-  width: clamp(38px, 4.2vw, 54px);
-  height: auto;
+  height: 46px;
+  width: auto;
+  max-width: 52px;
   margin-left: -14px;
   margin-bottom: 2px;
   z-index: 3;

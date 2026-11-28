@@ -5,9 +5,11 @@ import { isAdmin } from '../membership/store.mjs';
 import { RequestError } from '../security/request-guard.mjs';
 import { COMMUNITY_ROOM_SEEDS } from './rooms.mjs';
 import {
+  computePrestigeRank,
   defaultAppearance,
   isCostumeUnlocked,
   isPetUnlocked,
+  isTitleUnlocked,
   normalizeAppearance,
   petSpritePath,
   readAppearance,
@@ -23,14 +25,41 @@ const fail = (code, status = 400) => {
   throw new RequestError(code, status);
 };
 
-// Coordinates on the vast 2200x1650 Grand Trader Plaza world map
+// Coordinates on the vast 2200x1650 Grand Trader Plaza world map (Forex removed; News & Events added!)
 export const STALL_LAYOUT = [
-  { id: 'thai', label: 'ซุ้มหุ้นไทย', short: 'SET / mai', accent: '#34d399', x: 11, y: 24, href: '/thai' },
-  { id: 'lounge', label: 'ศาลาหนุ่มนักออม', short: 'คุยชิล / ถามโค้ช', accent: '#c084fc', x: 33, y: 12, href: '/account' },
-  { id: 'dr', label: 'ซุ้ม DR โลก', short: 'DR80 / DR23', accent: '#f5c26b', x: 66, y: 12, href: '/dr' },
-  { id: 'tfex', label: 'ลาน TFEX', short: 'S50 / GO / SVF', accent: '#fb923c', x: 88, y: 24, href: '/tfex' },
-  { id: 'us', label: 'ซุ้ม Wall Street', short: 'US & ETF', accent: '#38bdf8', x: 13, y: 76, href: '/us' },
-  { id: 'forex', label: 'ซุ้ม Forex & Gold', short: 'FX / ทองคำ', accent: '#2dd4bf', x: 87, y: 76, href: '/markets' },
+  { id: 'thai', kind: 'room', label: 'ซุ้มหุ้นไทย', short: 'SET / mai', accent: '#34d399', x: 11, y: 24, href: '/thai' },
+  { id: 'lounge', kind: 'room', label: 'ศาลาหนุ่มนักออม', short: 'คุยชิล / ถามโค้ช', accent: '#c084fc', x: 33, y: 12, href: '/account' },
+  { id: 'dr', kind: 'room', label: 'ซุ้ม DR โลก', short: 'DR80 / DR23', accent: '#f5c26b', x: 66, y: 12, href: '/dr' },
+  { id: 'tfex', kind: 'room', label: 'ลาน TFEX', short: 'S50 / GO / SVF', accent: '#fb923c', x: 88, y: 24, href: '/tfex' },
+  { id: 'us', kind: 'room', label: 'ซุ้ม Wall Street', short: 'US & ETF', accent: '#38bdf8', x: 13, y: 76, href: '/us' },
+  { id: 'news_event', kind: 'news_event', label: 'ป้าย Event & ข่าวเสียง', short: 'ข่าวสด + กิจกรรม', accent: '#f472b6', x: 87, y: 76, href: '/calendar' },
+];
+
+const DEFAULT_EVENTS = [
+  {
+    id: 'ev-2r-weekly',
+    title: '🏆 ศึกวางแผนเทรด 2R ประจำสัปดาห์',
+    summary: 'แชร์แผนเทรดพร้อมจุด Entry / SL / TP ลงกระดานลาน หากราคาวิ่งถึงเป้า TP รับตราระดับทอง/เพชรและปลดล็อกฉายา "นักแม่นเป้า 2R"',
+    category: 'challenge',
+    badgeReward: '💎 ตราเพชร / ฉายา นักแม่นเป้า 2R',
+    coinReward: 100,
+  },
+  {
+    id: 'ev-vip-broker',
+    title: '👑 กิจกรรมเปิดพอร์ต 3 โบรกเกอร์พันธมิตร VIP ฟรี',
+    summary: 'เปิดพอร์ตหรือแจ้งเลขพอร์ตกับ บล.พาย (003), ทรีนีตี้ (022) หรือ เอเอสแอล (050) รับชุดแม่ทัพทองคำ + กระทิงทอง Stage 2 + ห้อง Telegram VIP ฟรี',
+    category: 'partner',
+    badgeReward: '👑 ชุดแม่ทัพทองคำ + กระทิงทอง',
+    coinReward: 250,
+  },
+  {
+    id: 'ev-7day-streak',
+    title: '🔥 ภารกิจสแกนต่อเนื่อง 7 วันไม่ขาดสาย',
+    summary: 'เช็กอินเข้าลาน โหวตทิศทางตลาด หรือคุยในซุ้มให้ครบ 7 วัน ปลดล็อกฉายาหายาก "นักสแกนไม่ขาดสาย" + นกฮูก AI สแกนเนอร์',
+    category: 'streak',
+    badgeReward: '🦉 นกฮูก AI + ฉายาหายาก',
+    coinReward: 80,
+  },
 ];
 
 const RESIDENT_SLOTS = [
@@ -50,27 +79,30 @@ const GUIDE_RESIDENTS = [
     isGuide: true,
     alias: 'ขุนแผนสแกนหุ้น',
     badge: 'ไกด์หุ้นไทย',
-    level: 5,
+    level: 8,
     isVip: true,
-    appearance: { character: 'veteran', costume: 'commander', pose: 'standing', pet: 'bull', title: 'แม่ทัพพอร์ต VIP', alias: 'ขุนแผนสแกนหุ้น', bubble: 'เช็กหุ้น Stage 2 วันนี้กันยังครับ?' },
+    rank: { tier: 'diamond', emblem: '💎', label: 'ระดับเพชร', color: '#38bdf8' },
+    appearance: { character: 'veteran', job: 'portfolio_commander', costume: 'commander', pose: 'standing', pet: 'bull', title: 'เจ้าแห่งกระทิง Stage 2', alias: 'ขุนแผนสแกนหุ้น', bubble: 'เช็กหุ้น Stage 2 วันนี้กันยังครับ?' },
   },
   {
     id: 'guide-dr',
     isGuide: true,
     alias: 'มะลิถือ DR',
     badge: 'ไกด์ DR โลก',
-    level: 4,
+    level: 5,
     isVip: false,
-    appearance: { character: 'braid', costume: 'knight', pose: 'standing', pet: 'owl', title: 'นักสแกน DR โลก', alias: 'มะลิถือ DR', bubble: 'เทียบ Fair Value DR80 ก่อนเข้า!' },
+    rank: { tier: 'gold', emblem: '🥇', label: 'ระดับทอง', color: '#f5c26b' },
+    appearance: { character: 'lady', job: 'dr_ranger', costume: 'knight', pose: 'standing', pet: 'owl', title: 'นักแม่นเป้า 2R', alias: 'มะลิถือ DR', bubble: 'เทียบ Fair Value DR80 ก่อนเข้า!' },
   },
   {
     id: 'guide-tfex',
     isGuide: true,
-    alias: 'ต้นกล้า TFEX',
+    alias: 'ต้นกล้าควอนต์',
     badge: 'ไกด์ TFEX',
-    level: 3,
+    level: 4,
     isVip: false,
-    appearance: { character: 'glasses', costume: 'scholar', pose: 'standing', pet: 'cat', title: 'เทรดเดอร์ TFEX', alias: 'ต้นกล้า TFEX', bubble: 'ตั้ง SL คุมความเสี่ยงทุกไม้ก่อนเสมอ' },
+    rank: { tier: 'silver', emblem: '🥈', label: 'ระดับเงิน', color: '#cbd5e1' },
+    appearance: { character: 'alchemist', job: 'quant_alchemist', costume: 'scholar', pose: 'standing', pet: 'cat', title: 'เซียนวิเคราะห์ประจำลาน', alias: 'ต้นกล้าควอนต์', bubble: 'ตั้ง SL คุมความเสี่ยงทุกไม้ก่อนเสมอ' },
   },
   {
     id: 'guide-saver',
@@ -79,7 +111,8 @@ const GUIDE_RESIDENTS = [
     badge: 'ไกด์นักออม',
     level: 2,
     isVip: false,
-    appearance: { character: 'short', costume: 'traveler', pose: 'seated', pet: 'none', title: 'สายปันผลใจเย็น', alias: 'ลมเหนือสายออม', bubble: 'มือใหม่เดินมาคุยที่ศาลาได้เลยนะ' },
+    rank: { tier: 'bronze', emblem: '🥉', label: 'ระดับทองแดง', color: '#fb923c' },
+    appearance: { character: 'glasses', job: 'dividend_sage', costume: 'traveler', pose: 'standing', pet: 'none', title: 'นักเดินทางมือใหม่', alias: 'ลมเหนือสายออม', bubble: 'มือใหม่เดินมาคุยที่ศาลาได้เลยนะ' },
   },
 ];
 
@@ -271,6 +304,10 @@ export async function getPlazaSnapshot(actor = null) {
     dailyPoll,
     spokeTodayRow,
     roRooms,
+    viewerMetricsRow,
+    walletRow,
+    ownedRows,
+    eventRows,
   ] = await Promise.all([
     storage.all('SELECT id, name, description, locked FROM community_rooms'),
     storage.all(
@@ -335,6 +372,24 @@ export async function getPlazaSnapshot(actor = null) {
         ).catch(() => null)
       : Promise.resolve(null),
     listRoRooms(actor).catch(() => []),
+    ctx
+      ? storage.first(
+          `SELECT
+             (SELECT COUNT(*) FROM community_trade_ideas WHERE author_id=? AND hidden=0) AS ideasCount,
+             (SELECT COUNT(*) FROM community_trade_ideas WHERE author_id=? AND hidden=0 AND status='hit_tp') AS tpHits,
+             (SELECT COUNT(*) FROM community_idea_reactions r JOIN community_trade_ideas i ON i.id=r.idea_id WHERE i.author_id=? AND i.hidden=0) AS reactionsCount`,
+          ctx.member.id,
+          ctx.member.id,
+          ctx.member.id
+        ).catch(() => null)
+      : Promise.resolve(null),
+    ctx
+      ? storage.first('SELECT balance, lifetime_earned FROM community_coin_wallets WHERE member_id=?', ctx.member.id).catch(() => null)
+      : Promise.resolve(null),
+    ctx
+      ? storage.all('SELECT item_type, item_id FROM community_owned_items WHERE member_id=?', ctx.member.id).catch(() => [])
+      : Promise.resolve([]),
+    storage.all('SELECT id, title, summary, category, badge_reward, coin_reward FROM community_events WHERE active=1 ORDER BY created_at DESC LIMIT 5').catch(() => []),
   ]);
 
   const unreadByRoom = new Map();
@@ -382,6 +437,19 @@ export async function getPlazaSnapshot(actor = null) {
 
   const viewerLevel = levelFromDays(viewerProfile?.days || 0);
   const viewerAppearance = readAppearance(viewerProfile?.appearance);
+  const ownedItems = (ownedRows || []).map(r => `${r.item_type}:${r.item_id}`);
+  const eventBadges = (ownedRows || []).filter(r => r.item_type === 'badge').map(r => r.item_id);
+  const viewerMetrics = {
+    days: viewerLevel.days,
+    level: viewerLevel.level,
+    ideasCount: Number(viewerMetricsRow?.ideasCount || 0),
+    tpHits: Number(viewerMetricsRow?.tpHits || 0),
+    reactionsCount: Number(viewerMetricsRow?.reactionsCount || 0),
+  };
+  const viewerRank = ctx
+    ? computePrestigeRank({ ...viewerMetrics, isVip: ctx.isVip, isGm: Boolean(ctx.gm?.isGm), eventBadges })
+    : computePrestigeRank({});
+
   const viewer = ctx
     ? {
         authenticated: true,
@@ -399,6 +467,10 @@ export async function getPlazaSnapshot(actor = null) {
         gmKind: ctx.gm?.kind || null,
         gmBadge: ctx.gm?.badge || null,
         gmLabel: ctx.gm?.label || null,
+        rank: viewerRank,
+        coins: Number(walletRow?.balance || 0),
+        ownedItems,
+        metrics: viewerMetrics,
         appearance: {
           ...viewerAppearance,
           alias: viewerAppearance.alias || ctx.member.display_name.slice(0, 24),
@@ -423,6 +495,10 @@ export async function getPlazaSnapshot(actor = null) {
         gmKind: null,
         gmBadge: null,
         gmLabel: null,
+        rank: viewerRank,
+        coins: 0,
+        ownedItems: [],
+        metrics: { days: 0, level: 1, ideasCount: 0, tpHits: 0, reactionsCount: 0 },
         appearance: { ...defaultAppearance },
         hasSavedAvatar: false,
         days: 0,
@@ -446,6 +522,7 @@ export async function getPlazaSnapshot(actor = null) {
         badge: isVip ? 'PRO VIP' : 'สมาชิก',
         level: lvl.level,
         isVip,
+        rank: computePrestigeRank({ days: lvl.days, level: lvl.level, isVip }),
         appearance,
         sprite: spritePath(appearance),
         petSprite: petSpritePath(appearance.pet),
@@ -514,6 +591,17 @@ export async function getPlazaSnapshot(actor = null) {
     { id: 'social', label: 'ทักทายในซุ้มหรือแชร์แผนเทรด 1 ครั้ง', done: Boolean(spokeTodayRow?.chatted || spokeTodayRow?.posted) },
   ];
 
+  const events = eventRows?.length
+    ? eventRows.map(e => ({
+        id: e.id,
+        title: e.title,
+        summary: e.summary,
+        category: e.category,
+        badgeReward: e.badge_reward || '',
+        coinReward: Number(e.coin_reward || 0),
+      }))
+    : DEFAULT_EVENTS;
+
   return {
     timeOfDay,
     viewer,
@@ -525,6 +613,7 @@ export async function getPlazaSnapshot(actor = null) {
     dailyPoll,
     dailyQuests,
     roRooms,
+    events,
     ideasPreview,
     hotSymbols: hotSymbols.map(s => ({ symbol: s.symbol, market: s.market, count: Number(s.count || 0) })),
     stats: {
@@ -545,15 +634,40 @@ export async function savePlazaAppearance(actor, input) {
   if (ctx.member.demo) fail('DEMO_READ_ONLY', 403);
   if (!validAppearance(input)) fail('INVALID_APPEARANCE', 400);
 
-  const dayRow = await storage.first('SELECT COUNT(*) AS days FROM community_scan_days WHERE member_id=?', ctx.member.id);
+  const [dayRow, metricsRow, ownedRows] = await Promise.all([
+    storage.first('SELECT COUNT(*) AS days FROM community_scan_days WHERE member_id=?', ctx.member.id),
+    storage.first(
+      `SELECT
+         (SELECT COUNT(*) FROM community_trade_ideas WHERE author_id=? AND hidden=0) AS ideasCount,
+         (SELECT COUNT(*) FROM community_trade_ideas WHERE author_id=? AND hidden=0 AND status='hit_tp') AS tpHits,
+         (SELECT COUNT(*) FROM community_idea_reactions r JOIN community_trade_ideas i ON i.id=r.idea_id WHERE i.author_id=? AND i.hidden=0) AS reactionsCount`,
+      ctx.member.id,
+      ctx.member.id,
+      ctx.member.id
+    ).catch(() => null),
+    storage.all('SELECT item_type, item_id FROM community_owned_items WHERE member_id=?', ctx.member.id).catch(() => []),
+  ]);
   const lvl = levelFromDays(dayRow?.days || 0);
+  const ownedItems = (ownedRows || []).map(r => `${r.item_type}:${r.item_id}`);
   const normalized = normalizeAppearance(input);
 
-  if (!isCostumeUnlocked(normalized.costume, { level: lvl.level, isVip: ctx.isVip })) {
+  if (!isCostumeUnlocked(normalized.costume, { level: lvl.level, isVip: ctx.isVip, ownedItems })) {
     fail(normalized.costume === 'commander' ? 'VIP_ITEM_LOCKED' : 'LEVEL_ITEM_LOCKED', 403);
   }
-  if (!isPetUnlocked(normalized.pet, { level: lvl.level, isVip: ctx.isVip, authenticated: true })) {
+  if (!isPetUnlocked(normalized.pet, { level: lvl.level, isVip: ctx.isVip, authenticated: true, ownedItems })) {
     fail(normalized.pet === 'bull' ? 'VIP_ITEM_LOCKED' : 'LEVEL_ITEM_LOCKED', 403);
+  }
+  const titleUnlocked = isTitleUnlocked(normalized.title, {
+    days: lvl.days,
+    ideasCount: Number(metricsRow?.ideasCount || 0),
+    tpHits: Number(metricsRow?.tpHits || 0),
+    reactionsCount: Number(metricsRow?.reactionsCount || 0),
+    isVip: ctx.isVip,
+    isGm: Boolean(ctx.gm?.isGm),
+    ownedItems,
+  });
+  if (!titleUnlocked) {
+    fail('TITLE_LOCKED', 403);
   }
 
   await storage.run(

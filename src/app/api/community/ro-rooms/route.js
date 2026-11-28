@@ -1,5 +1,5 @@
 import { currentMember, privateHeaders, sameOrigin } from '../../../../membership/server.mjs';
-import { closeRoRoom, createRoRoom, getRoRoomDetail, knockRoRoom, listRoRooms, replyRoRoom } from '../../../../community/ro-rooms.mjs';
+import { closeRoRoom, createRoRoom, getRoRoomDetail, knockRoRoom, listRoRooms, moveRoRoom, replyRoRoom } from '../../../../community/ro-rooms.mjs';
 import { rateLimit, readJsonBody, requestErrorResponse } from '../../../../security/request-guard.mjs';
 
 export const runtime = 'nodejs';
@@ -49,6 +49,9 @@ export async function POST(request) {
     }
     if (action === 'close') {
       return Response.json(await closeRoRoom(member, body?.roomId), { headers: privateHeaders });
+    }
+    if (action === 'move') {
+      return Response.json(await moveRoRoom(member, body?.roomId, body?.x, body?.y), { headers: privateHeaders });
     }
     return Response.json({ error: 'INVALID_ACTION' }, { status: 400, headers: privateHeaders });
   } catch (error) {

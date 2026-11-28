@@ -5,12 +5,13 @@ import Link from 'next/link';
 import Image from 'next/image';
 import MarketNavigation from '../layout/market-navigation.jsx';
 import SmartBackLink from '../layout/smart-back-link.jsx';
-import { characters, costumes, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
+import { characters, costumes, jobName, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
 import WardrobeModal, { PLAZA_DRAFT_KEY } from './wardrobe-modal.jsx';
 import ShareCardModal from './share-card-modal.jsx';
 import RoomDrawer from './room-drawer.jsx';
 import IdeasBoard from './ideas-board.jsx';
 import RoRoomModal from './ro-room-modal.jsx';
+import NewsEventBoard from './news-event-board.jsx';
 import styles from './plaza.module.css';
 
 const WORLD_W = 2000;
@@ -35,6 +36,7 @@ const CROWD_BUBBLES = [
   'วันนี้สแกนเจอหุ้นสวยหลายตัวเลย!', 'รอดูแนวรับ SET เช้านี้ครับ', 'DR80 ราคาน่าสนใจนะ',
   'ตั้ง SL ทุกไม้ สบายใจสุด', 'เพิ่งเก็บปันผลเข้าพอร์ต ✨', 'ใครเล็ง TFEX บ่ายนี้บ้าง?',
 ];
+const CROWD_EMBLEMS = ['🌱', '🥉', '🥈', '🥇', '💎', '👑'];
 
 function generateCrowdSimulation(count = 94) {
   const list = [];
@@ -42,7 +44,6 @@ function generateCrowdSimulation(count = 94) {
   const costIds = costumes.map(c => c.id);
   const petIds = ['none', 'none', 'cat', 'owl', 'bull'];
   for (let i = 0; i < count; i++) {
-    // Spread deterministically in rings around the 2000x1500 courtyard (avoiding center fountain 44..56, 42..58)
     const angle = (i * 2.39996) % (Math.PI * 2);
     const radiusX = 16 + ((i * 7) % 28);
     const radiusY = 14 + ((i * 11) % 27);
@@ -58,7 +59,8 @@ function generateCrowdSimulation(count = 94) {
       badge: costume === 'commander' ? 'PRO VIP' : 'สมาชิกจำลอง',
       level: 1 + (i % 9),
       isVip: costume === 'commander',
-      appearance: { character, costume, pose: 'standing', pet, title: 'นักเดินทางตลาดหุ้น' },
+      rank: { emblem: CROWD_EMBLEMS[i % CROWD_EMBLEMS.length] },
+      appearance: { character, job: 'explorer', costume, pose: 'standing', pet, title: 'นักเดินทางมือใหม่' },
       sprite: spritePath({ character, costume, pose: 'standing' }),
       petSprite: petSpritePath(pet),
       bubble: i % 4 === 0 ? CROWD_BUBBLES[i % CROWD_BUBBLES.length] : '',
@@ -68,6 +70,17 @@ function generateCrowdSimulation(count = 94) {
     });
   }
   return list;
+}
+
+function roRoomVisual(room) {
+  const answered = room.status === 'answered' || room.replyCount > 0;
+  if (room.status === 'claimed') {
+    return { cls: styles.roSignBoardClaimed, label: '🔵 GM กำลังคุย', tone: '#38bdf8' };
+  }
+  if (answered) {
+    return { cls: styles.roSignBoardAnswered, label: '🟢 มีคนตอบแล้ว', tone: '#34d399' };
+  }
+  return { cls: styles.roSignBoardWaiting, label: '🟠 รอคน/GM ตอบ', tone: '#fbbf24' };
 }
 
 export default function TraderPlaza({ initialSnapshot }) {
@@ -92,7 +105,7 @@ export default function TraderPlaza({ initialSnapshot }) {
   const [inspectResident, setInspectResident] = useState(null);
   const [activeStall, setActiveStall] = useState(null);
   const [supportOpen, setSupportOpen] = useState(false);
-  const [roModal, setRoModal] = useState(null); // { mode: 'create' | 'view', roomId?, detail? }
+  const [roModal, setRoModal] = useState(null);
   const [roRooms, setRoRooms] = useState(initialSnapshot.roRooms || []);
   const [checkingIn, setCheckingIn] = useState(false);
   const [voting, setVoting] = useState(false);
@@ -109,7 +122,19 @@ export default function TraderPlaza({ initialSnapshot }) {
   const viewer = snapshot.viewer;
   const simCrowd = useMemo(() => (crowdTest ? generateCrowdSimulation(94) : []), [crowdTest]);
 
-  // Center camera smoothly on (xPct, yPct)
+  // Attach YOUR own open RO room directly above YOUR OWN walking character's head!
+  const myOpenRoom = useMemo(
+    () => roRooms.find(r => r.own && r.status !== 'closed') || null,
+    [roRooms]
+  );
+  const myOpenRoomRef = useRef(myOpenRoom);
+  myOpenRoomRef.current = myOpenRoom;
+
+  const otherRoRooms = useMemo(
+    () => roRooms.filter(r => !r.own && r.status !== 'closed'),
+    [roRooms]
+  );
+
   const centerCameraOn = useCallback((xPct, yPct, smooth = true) => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -126,7 +151,6 @@ export default function TraderPlaza({ initialSnapshot }) {
     centerCameraOn(50, 62, false);
   }, [centerCameraOn]);
 
-  // Persistent ephemeral visitor ID for guests in memory presence
   useEffect(() => {
     try {
       let vid = sessionStorage.getItem('nugaom_visitor_id');
@@ -140,7 +164,6 @@ export default function TraderPlaza({ initialSnapshot }) {
     }
   }, []);
 
-  // Restore guest draft after LINE Login
   useEffect(() => {
     try {
       const raw = localStorage.getItem(PLAZA_DRAFT_KEY);
@@ -155,7 +178,6 @@ export default function TraderPlaza({ initialSnapshot }) {
     } catch {}
   }, [viewer.authenticated, viewer.hasSavedAvatar]);
 
-  // Sync presence lightly to Node in-memory store (zero DB write per step!)
   const syncPresence = useCallback(async (nextPos, nextFacing, nextEmote = '', customBubble = null) => {
     if (typeof window === 'undefined') return;
     const vid = visitorIdRef.current;
@@ -182,7 +204,6 @@ export default function TraderPlaza({ initialSnapshot }) {
     } catch {}
   }, [viewer.authenticated, viewer.displayName, appearance]);
 
-  // Poll other walkers + RO rooms every 4s only while tab is visible
   useEffect(() => {
     const selfId = viewer.authenticated ? `m:${viewer.memberId}` : (visitorIdRef.current ? `g:${visitorIdRef.current}` : '');
     const tick = async () => {
@@ -211,8 +232,8 @@ export default function TraderPlaza({ initialSnapshot }) {
   }, [viewer.authenticated, viewer.memberId]);
 
   const walkTo = useCallback((nx, ny, { pan = true } = {}) => {
-    const x = Math.max(5, Math.min(95, Number(nx.toFixed(1))));
-    const y = Math.max(16, Math.min(92, Number(ny.toFixed(1))));
+    const x = Math.max(6, Math.min(94, Number(nx.toFixed(1))));
+    const y = Math.max(18, Math.min(91, Number(ny.toFixed(1))));
     const nextFacing = x < posRef.current.x ? 'left' : x > posRef.current.x ? 'right' : facing;
     setFacing(nextFacing);
     setPos({ x, y });
@@ -222,13 +243,21 @@ export default function TraderPlaza({ initialSnapshot }) {
     walkTimerRef.current = setTimeout(() => setWalking(false), 880);
     if (pan) centerCameraOn(x, y, true);
     syncPresence({ x, y }, nextFacing);
+
+    // If you have an open RO room floating on your head, move it with you!
+    if (myOpenRoomRef.current?.id) {
+      fetch('/api/community/ro-rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'move', roomId: myOpenRoomRef.current.id, x, y }),
+      }).catch(() => {});
+    }
   }, [facing, centerCameraOn, syncPresence]);
 
-  // WASD / Arrow Keys walking
   useEffect(() => {
     const onKey = e => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-      if (wardrobeOpen || shareOpen || gmModalOpen || inspectResident) return;
+      if (wardrobeOpen || shareOpen || gmModalOpen || inspectResident || roModal) return;
       const step = 4.2;
       let dx = 0;
       let dy = 0;
@@ -242,7 +271,7 @@ export default function TraderPlaza({ initialSnapshot }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [walkTo, wardrobeOpen, shareOpen, gmModalOpen, inspectResident]);
+  }, [walkTo, wardrobeOpen, shareOpen, gmModalOpen, inspectResident, roModal]);
 
   const triggerEmote = emoteId => {
     setActiveEmote(emoteId);
@@ -258,6 +287,25 @@ export default function TraderPlaza({ initialSnapshot }) {
     setNotice(`ยกหุ้น #${item.symbol} ขึ้นป้ายคำพูดบนหัวของคุณแล้ว!`);
   };
 
+  const shoutNewsInPlaza = article => {
+    const text = `📰 ${article.title}`.slice(0, 60);
+    setAppearance(prev => ({ ...prev, bubble: text }));
+    syncPresence(posRef.current, facing, 'wave', text);
+    setNotice('ยกหัวข้อข่าวสดขึ้นป้ายคำพูดบนหัวของคุณแล้ว!');
+  };
+
+  const handleStallClick = stall => {
+    if (stall.kind === 'news_event' || stall.id === 'news_event') {
+      document.getElementById('plaza-news-events')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    setSupportOpen(false);
+    setActiveStall(stall);
+    setTimeout(() => {
+      document.getElementById('plaza-room-drawer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
+  };
+
   const refreshRoRooms = useCallback(async () => {
     try {
       const res = await fetch('/api/community/ro-rooms', { cache: 'no-store' });
@@ -269,8 +317,9 @@ export default function TraderPlaza({ initialSnapshot }) {
   }, []);
 
   const handleGmQuickKnock = async room => {
-    // Walk GM character right beside the member's RO room!
-    walkTo(Math.min(92, room.x + 4.5), room.y, { pan: true });
+    if (!room.own) {
+      walkTo(Math.min(92, room.x + 4.5), room.y, { pan: true });
+    }
     if (viewer.isGm && room.status === 'waiting') {
       try {
         const res = await fetch('/api/community/ro-rooms', {
@@ -352,7 +401,6 @@ export default function TraderPlaza({ initialSnapshot }) {
     }
   }
 
-  // Merge live real walkers + baseline residents + optional 100-player simulation
   const displayedResidents = useMemo(() => {
     const byId = new Map();
     for (const r of snapshot.residents || []) byId.set(r.id, r);
@@ -360,6 +408,7 @@ export default function TraderPlaza({ initialSnapshot }) {
       byId.set(w.id, {
         ...w,
         badge: w.isGuest ? 'ผู้เยี่ยมชม' : w.isVip ? 'PRO VIP' : 'ออนไลน์',
+        rank: { emblem: w.isVip ? '💎' : '🌱' },
         appearance: { costume: w.costume, title: w.title },
       });
     }
@@ -368,17 +417,19 @@ export default function TraderPlaza({ initialSnapshot }) {
   }, [snapshot.residents, liveWalkers, simCrowd]);
 
   const compactCrowd = displayedResidents.length > 24;
-  const totalVisibleInPlaza = displayedResidents.length + 2; // + you + GM Nui
+  const totalVisibleInPlaza = displayedResidents.length + 2;
   const totalUnread = (snapshot.stalls || []).reduce((sum, s) => sum + (s.unread || 0), 0);
   const mySprite = spritePath(appearance);
   const myPetSprite = petSpritePath(appearance.pet);
   const myAlias = appearance.alias?.trim() || viewer.displayName || 'นักเดินทาง (คุณ)';
+  const myRankEmblem = viewer.rank?.emblem || '🌱';
   const xpPct = Math.round(((viewer.progress || 0) / 3) * 100);
 
   const poll = snapshot.dailyPoll || { bull: 0, bear: 0, sideway: 0, total: 0, myVote: null };
   const bullPct = poll.total ? Math.round((poll.bull / poll.total) * 100) : 50;
   const bearPct = poll.total ? Math.round((poll.bear / poll.total) * 100) : 25;
   const sidePct = poll.total ? Math.max(0, 100 - bullPct - bearPct) : 25;
+  const myRoomVis = myOpenRoom ? roRoomVisual(myOpenRoom) : null;
 
   return (
     <div className={styles.page}>
@@ -392,12 +443,19 @@ export default function TraderPlaza({ initialSnapshot }) {
         </Link>
         <div className={styles.topActions}>
           <SmartBackLink fallback="/thai" currentPathname="/community" className={styles.btnGhost} />
+          {viewer.authenticated && (
+            <button type="button" className={styles.btnGhost} onClick={() => setWardrobeOpen(true)} title="เหรียญนักออม (เตรียมรองรับร้านชุด)">
+              🪙 {viewer.coins || 0} เหรียญ
+            </button>
+          )}
           {viewer.isTeam && (
             <Link href="/team" className={styles.btnGhost}>🛠️ กล่องงานทีม</Link>
           )}
           <Link href="/open-account" className={styles.btnVip}>🎁 เปิดพอร์ต VIP ฟรี</Link>
           {viewer.authenticated ? (
-            <Link href="/account" className={styles.btnGhost}>บัญชี ({viewer.planName}) →</Link>
+            <Link href="/account" className={styles.btnGhost}>
+              {myRankEmblem} บัญชี ({viewer.planName}) →
+            </Link>
           ) : (
             <a href="/api/auth/line/start?returnTo=%2Fcommunity" className={styles.btnLine}>💚 เข้า LINE (ฟรี 7 วัน)</a>
           )}
@@ -410,9 +468,9 @@ export default function TraderPlaza({ initialSnapshot }) {
         {!viewer.authenticated && (
           <section className={styles.guestHero}>
             <div>
-              <h1>🏮 ลานนักเทรด Nugaom — คลิกเดินสำรวจลาน &amp; แต่งตัวละครได้ฟรีทันที!</h1>
+              <h1>🏮 ลานนักเทรด Nugaom — เดินเล่น ตั้งห้องถาม GM &amp; ฟังข่าวสดมีเสียงได้ฟรี!</h1>
               <p>
-                คลิกตรงไหนก็ได้บนพื้นลาน (หรือกดปุ่มลูกศร / W A S D) เพื่อเดินไปตามซุ้มหุ้นไทย DR TFEX หุ้นสหรัฐฯ แต่งตัวละครพร้อมสัตว์เลี้ยงฟรี แล้วเข้า LINE เพื่อรับสิทธิ์ทดลองเต็มรูปแบบ 7 วัน
+                คลิกเดินไปมาบนลานได้อิสระ แต่งตัวละคร 6 สไตล์ + 8 อาชีพนักเทรด + สัตว์เลี้ยง ฟังข่าวตลาดหุ้นพร้อมเสียง AI และเข้า LINE เพื่อรับสิทธิ์ทดลองเต็มรูปแบบ 7 วัน
               </p>
             </div>
             <div className={styles.guestHeroActions}>
@@ -433,7 +491,7 @@ export default function TraderPlaza({ initialSnapshot }) {
           </div>
         )}
 
-        {/* GIANT WALKABLE 2.5D WORLD PLAZA (Supports 100 Players) */}
+        {/* GIANT WALKABLE 2.5D WORLD PLAZA */}
         <section className={styles.plazaFrame} aria-label="ลานนักเทรดขนาดใหญ่รองรับ 100 คน">
           <div className={styles.plazaHud}>
             <div className={styles.plazaTitleGroup}>
@@ -449,15 +507,21 @@ export default function TraderPlaza({ initialSnapshot }) {
               <button
                 type="button"
                 className={styles.btnPrimary}
-                onClick={() => setRoModal({ mode: 'create' })}
+                onClick={() => myOpenRoom ? setRoModal({ mode: 'view', roomId: myOpenRoom.id }) : setRoModal({ mode: 'create' })}
               >
-                💬 ตั้งห้องถาม GM
+                {myOpenRoom ? '💬 เปิดห้องบนหัวฉัน' : '💬 ตั้งห้องบนหัว (RO)'}
+              </button>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                onClick={() => document.getElementById('plaza-news-events')?.scrollIntoView({ behavior: 'smooth' })}
+              >
+                📻 ข่าวเสียง &amp; Event
               </button>
               <button
                 type="button"
                 className={crowdTest ? styles.btnPrimary : styles.btnGhost}
                 onClick={() => setCrowdTest(v => !v)}
-                title="ทดสอบจำลองคนในลาน 100 คนพร้อมกัน"
               >
                 {crowdTest ? '👥 ลาน 100 คน' : '👥 ทดสอบ 100 คน'}
               </button>
@@ -471,17 +535,16 @@ export default function TraderPlaza({ initialSnapshot }) {
                 {timeOfDay === 'night' ? '☀️ กลางวัน' : '🌙 กลางคืน'}
               </button>
               <button type="button" className={styles.btnGhost} onClick={() => setWardrobeOpen(true)}>
-                🎨 แต่งตัวละคร
+                🎨 แต่งตัว
               </button>
             </div>
           </div>
 
           <div className={styles.mapShell}>
             <div className={styles.walkHint}>
-              👣 แตะพื้นเพื่อเดิน · กด W A S D / ลูกศร · ลากหรือคลิก Mini-Map เพื่อย้ายมุมกล้อง
+              👣 แตะพื้นเพื่อเดิน (ห้องบนหัวเดินตามตัวเรา!) · กด W A S D / ลูกศร · แตะซุ้มใดก็ได้เพื่อเปิดคุยทันที
             </div>
 
-            {/* Quick Emotes Overlay */}
             <div className={styles.emoteOverlay} role="toolbar" aria-label="อีโมตด่วน">
               {EMOTES.map(em => (
                 <button key={em.id} type="button" className={styles.emoteBtn} onClick={() => triggerEmote(em.id)}>
@@ -490,7 +553,6 @@ export default function TraderPlaza({ initialSnapshot }) {
               ))}
             </div>
 
-            {/* Interactive Mini-Map Radar */}
             <div
               className={styles.miniMap}
               title="คลิกบน Mini-Map เพื่อเดินไปจุดนั้นทันที"
@@ -514,13 +576,12 @@ export default function TraderPlaza({ initialSnapshot }) {
               <span className={styles.miniMapLabel}>MINI-MAP · {totalVisibleInPlaza} คน</span>
             </div>
 
-            {/* Scrollable / Pannable 2000x1500 World */}
             <div ref={viewportRef} className={styles.viewportWrap}>
               <div
                 className={styles.worldCanvas}
                 style={{ width: WORLD_W * zoom, height: WORLD_H * zoom }}
                 onClick={e => {
-                  if (e.target.closest('button')) return;
+                  if (e.target.closest('button') || e.target.closest('[data-interactive="1"]')) return;
                   const rect = e.currentTarget.getBoundingClientRect();
                   const nx = ((e.clientX - rect.left) / rect.width) * 100;
                   const ny = ((e.clientY - rect.top) / rect.height) * 100;
@@ -542,17 +603,14 @@ export default function TraderPlaza({ initialSnapshot }) {
                   />
                 )}
 
-                {/* 6 Market Stalls */}
+                {/* 6 100%-Clickable Pavilions (Forex removed; News & Event Board added!) */}
                 {snapshot.stalls.map(stall => (
                   <button
                     key={stall.id}
                     type="button"
                     className={styles.stallPin}
                     style={{ left: `${stall.x}%`, top: `${stall.y}%`, '--accent': stall.accent }}
-                    onClick={() => {
-                      setSupportOpen(false);
-                      setActiveStall(stall);
-                    }}
+                    onClick={() => handleStallClick(stall)}
                   >
                     {stall.unread > 0 && <span className={styles.stallUnread}>{stall.unread}</span>}
                     <strong>{stall.label}</strong>
@@ -560,7 +618,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   </button>
                 ))}
 
-                {/* 2 Extra Interactive Landmark Pavilions at bottom */}
+                {/* 2 Bottom Landmark Pavilions — both 100% clickable */}
                 <button
                   type="button"
                   className={styles.stallPin}
@@ -584,11 +642,11 @@ export default function TraderPlaza({ initialSnapshot }) {
                 <button
                   type="button"
                   className={`${styles.actorPin} ${styles.actorPinGm}`}
-                  style={{ left: '50%', top: '59%' }}
+                  style={{ left: '50%', top: '59%', zIndex: 60 }}
                   onClick={() => setGmModalOpen(true)}
                 >
                   <span className={`${styles.speechBubble} ${styles.speechBubbleGm}`}>
-                    ยินดีต้อนรับครับ! เดินชมลาน หรือแตะคุยกับ GM ✨
+                    ยินดีต้อนรับครับ! ตั้งห้องบนหัวแล้วเดินเล่นได้เลย ✨
                   </span>
                   <span className={styles.spriteGroup}>
                     <span className={styles.groundShadow} />
@@ -596,12 +654,13 @@ export default function TraderPlaza({ initialSnapshot }) {
                     <img src="/community/costumes/npc-gm-nui.webp" alt="GM หนุ่ย" className={`${styles.spriteImg} ${styles.spriteImgGm}`} />
                   </span>
                   <span className={`${styles.nameplate} ${styles.nameplateGm}`}>
+                    <span>👑</span>
                     <span className={styles.lvTag}>GM</span>
                     <span>GM หนุ่ย · เจ้าของลาน</span>
                   </span>
                 </button>
 
-                {/* Live Active Walkers + Residents (Up to 100 with auto LOD!) */}
+                {/* Live Active Walkers + Residents */}
                 {displayedResidents.map(person => (
                   <button
                     key={person.id}
@@ -625,37 +684,27 @@ export default function TraderPlaza({ initialSnapshot }) {
                       {person.petSprite && <img src={person.petSprite} alt="" className={styles.petImg} />}
                     </span>
                     <span className={`${styles.nameplate} ${person.isVip ? styles.nameplateVip : ''}`}>
+                      <span>{person.rank?.emblem || '🌱'}</span>
                       <span className={styles.lvTag}>Lv.{person.level}</span>
                       <span>{person.alias}</span>
                     </span>
                   </button>
                 ))}
 
-                {/* RO-Style Floating Question Chatroom Signboards */}
-                {roRooms.map(room => {
-                  const statusClass =
-                    room.status === 'waiting'
-                      ? styles.roSignBoardWaiting
-                      : room.status === 'claimed'
-                        ? styles.roSignBoardClaimed
-                        : styles.roSignBoardAnswered;
-                  const statusLabel =
-                    room.status === 'waiting'
-                      ? '🟠 รอ GM'
-                      : room.status === 'claimed'
-                        ? '🔵 GM กำลังคุย'
-                        : '🟢 GM ตอบแล้ว';
+                {/* OTHER Players' Open RO Chatrooms (changes color automatically when answered!) */}
+                {otherRoRooms.map(room => {
+                  const vis = roRoomVisual(room);
                   return (
                     <button
                       key={`ro-${room.id}`}
                       type="button"
                       className={styles.roSignPin}
-                      style={{ left: `${room.x}%`, top: `${room.y}%` }}
+                      style={{ left: `${room.x}%`, top: `${room.y}%`, zIndex: Math.round(room.y) + 8 }}
                       onClick={() => handleGmQuickKnock(room)}
                     >
-                      <span className={`${styles.roSignBoard} ${statusClass}`}>
+                      <span className={`${styles.roSignBoard} ${vis.cls}`}>
                         <span className={styles.roSignTop}>
-                          <span style={{ color: '#fde68a' }}>{statusLabel}</span>
+                          <span style={{ color: vis.tone }}>{vis.label}</span>
                           <span style={{ color: '#94a3b8' }}>#{room.tagLabel} · {room.replyCount} ตอบ</span>
                         </span>
                         <span className={styles.roSignTitle}>
@@ -665,7 +714,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                       </span>
                       <span className={styles.spriteGroup}>
                         <span className={styles.groundShadow} />
-                        <img src={room.ownerSprite} alt={room.ownerName} className={styles.spriteImg} style={{ width: 78 }} />
+                        <img src={room.ownerSprite} alt={room.ownerName} className={styles.spriteImg} />
                         {room.ownerPetSprite && <img src={room.ownerPetSprite} alt="" className={styles.petImg} />}
                       </span>
                       <span className={styles.nameplate}>
@@ -676,38 +725,70 @@ export default function TraderPlaza({ initialSnapshot }) {
                   );
                 })}
 
-                {/* YOUR WALKABLE CHARACTER */}
-                <button
-                  type="button"
+                {/* YOUR WALKABLE CHARACTER — WITH AUTOMATIC FLOATING RO ROOM ON YOUR HEAD! */}
+                <div
+                  data-interactive="1"
                   className={`${styles.actorPin} ${styles.actorPinSelf} ${styles.walkingActor}`}
-                  style={{ left: `${pos.x}%`, top: `${pos.y}%`, zIndex: Math.round(pos.y) + 5 }}
-                  onClick={() => setWardrobeOpen(true)}
+                  style={{ left: `${pos.x}%`, top: `${pos.y}%`, zIndex: Math.round(pos.y) + 12 }}
                 >
                   {activeEmote && EMOTE_TEXT[activeEmote] && (
                     <span className={styles.emotePop}>{EMOTE_TEXT[activeEmote]}</span>
                   )}
-                  <span className={styles.speechBubble}>
-                    {appearance.bubble?.trim()
-                      ? appearance.bubble.trim()
-                      : viewer.authenticated
-                        ? 'แตะพื้นเพื่อเดิน · แตะตัวฉันเพื่อเปลี่ยนชุด ✨'
-                        : 'แตะพื้นเพื่อเดิน · แตะฉันแต่งตัวละครฟรี! ✨'}
-                  </span>
-                  <span className={`${styles.spriteGroup} ${walking ? styles.walkingSprite : ''}`}>
-                    <span className={styles.groundShadow} />
-                    {(viewer.isVip || appearance.costume === 'commander') && <span className={styles.vipAura} />}
-                    <img
-                      src={mySprite}
-                      alt={myAlias}
-                      className={`${styles.spriteImg} ${styles.spriteImgSelf} ${facing === 'left' ? styles.flipLeft : ''}`}
-                    />
-                    {myPetSprite && <img src={myPetSprite} alt="" className={styles.petImg} />}
-                  </span>
-                  <span className={`${styles.nameplate} ${viewer.isGm ? styles.nameplateGm : viewer.isVip || appearance.costume === 'commander' ? styles.nameplateVip : styles.nameplateSelf}`}>
-                    <span className={styles.lvTag}>{viewer.isGm ? 'GM' : `Lv.${viewer.level}`}</span>
-                    <span>{viewer.isGm ? `${viewer.gmLabel || myAlias}` : myAlias}</span>
-                  </span>
-                </button>
+
+                  {myOpenRoom && myRoomVis ? (
+                    <button
+                      type="button"
+                      className={`${styles.roSignBoard} ${myRoomVis.cls}`}
+                      style={{ cursor: 'pointer', marginBottom: 4 }}
+                      onClick={e => {
+                        e.stopPropagation();
+                        setRoModal({ mode: 'view', roomId: myOpenRoom.id });
+                      }}
+                    >
+                      <span className={styles.roSignTop}>
+                        <span style={{ color: myRoomVis.tone }}>{myRoomVis.label}</span>
+                        <span style={{ color: '#94a3b8' }}>#{myOpenRoom.tagLabel} · {myOpenRoom.replyCount} ตอบ</span>
+                      </span>
+                      <span className={styles.roSignTitle}>
+                        {myOpenRoom.isPrivate ? '🔒 ' : '💬 '}
+                        {myOpenRoom.title}
+                      </span>
+                    </button>
+                  ) : (
+                    <span className={styles.speechBubble}>
+                      {appearance.bubble?.trim()
+                        ? appearance.bubble.trim()
+                        : viewer.authenticated
+                          ? 'แตะพื้นเดิน · กด "ตั้งห้องบนหัว" ได้เลย ✨'
+                          : 'แตะพื้นเพื่อเดิน · แตะฉันแต่งตัวละครฟรี! ✨'}
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.stopPropagation();
+                      setWardrobeOpen(true);
+                    }}
+                    style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center' }}
+                  >
+                    <span className={`${styles.spriteGroup} ${walking ? styles.walkingSprite : ''}`}>
+                      <span className={styles.groundShadow} />
+                      {(viewer.isVip || viewer.isGm || appearance.costume === 'commander') && <span className={styles.vipAura} />}
+                      <img
+                        src={mySprite}
+                        alt={myAlias}
+                        className={`${styles.spriteImg} ${styles.spriteImgSelf} ${facing === 'left' ? styles.flipLeft : ''}`}
+                      />
+                      {myPetSprite && <img src={myPetSprite} alt="" className={styles.petImg} />}
+                    </span>
+                    <span className={`${styles.nameplate} ${viewer.isGm ? styles.nameplateGm : viewer.isVip || appearance.costume === 'commander' ? styles.nameplateVip : styles.nameplateSelf}`}>
+                      <span>{myRankEmblem}</span>
+                      <span className={styles.lvTag}>{viewer.isGm ? 'GM' : `Lv.${viewer.level}`}</span>
+                      <span>{viewer.isGm ? `${viewer.gmLabel || myAlias}` : myAlias}</span>
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -715,15 +796,17 @@ export default function TraderPlaza({ initialSnapshot }) {
           {/* Progress & Action Dock */}
           <div className={styles.dock}>
             <div className={styles.progressBlock}>
-              <span className={styles.lvBadgeBig}>Lv.{viewer.level}</span>
+              <span className={styles.lvBadgeBig}>
+                {myRankEmblem} Lv.{viewer.level}
+              </span>
               <div className={styles.xpTrackWrap}>
                 <div className={styles.xpBar}>
                   <div className={styles.xpFill} style={{ width: `${xpPct}%` }} />
                 </div>
                 <span className={styles.xpText}>
                   {viewer.authenticated
-                    ? `สะสม ${viewer.days} วัน · อีก ${viewer.remaining} วันขึ้น Lv.${viewer.level + 1} (ปลดล็อกชุด & สัตว์เลี้ยง)`
-                    : 'เข้า LINE เช็กอิน/สแกนหุ้นสะสมครบ 3 วันอัป Lv. ปลดล็อกชุด & สัตว์เลี้ยงฟรี'}
+                    ? `${viewer.rank?.label || 'นักฝึกหัด'} · ${jobName(appearance.job)} · สะสม ${viewer.days} วัน · 🪙 ${viewer.coins || 0} เหรียญ`
+                    : 'เข้า LINE เช็กอิน/สแกนหุ้นสะสม EXP เพื่อเลื่อนระดับ 🥉→🥈→🥇→💎→👑'}
                 </span>
               </div>
             </div>
@@ -736,13 +819,13 @@ export default function TraderPlaza({ initialSnapshot }) {
                   disabled={checkingIn || viewer.checkedInToday}
                   onClick={handleCheckin}
                 >
-                  {viewer.checkedInToday ? '✓ เช็กอินวันนี้แล้ว' : checkingIn ? 'กำลังเช็กอิน…' : '⚡ เช็กอินรับ EXP วันนี้'}
+                  {viewer.checkedInToday ? '✓ เช็กอินวันนี้แล้ว' : checkingIn ? 'กำลังเช็กอิน…' : '⚡ เช็กอินรับ EXP'}
                 </button>
               ) : (
                 <a href="/api/auth/line/start?returnTo=%2Fcommunity" className={styles.btnLine}>💚 เข้า LINE รับฟรี 7 วัน</a>
               )}
-              <button type="button" className={styles.btnGhost} onClick={() => setWardrobeOpen(true)}>🎨 ตู้เสื้อผ้า</button>
-              <button type="button" className={styles.btnGhost} onClick={() => setShareOpen(true)}>🪪 แชร์การ์ดนักเทรด</button>
+              <button type="button" className={styles.btnGhost} onClick={() => setWardrobeOpen(true)}>🎨 ตู้เสื้อผ้า &amp; อาชีพ</button>
+              <button type="button" className={styles.btnGhost} onClick={() => setShareOpen(true)}>🪪 แชร์การ์ด</button>
               {!viewer.isVip && (
                 <Link href="/open-account" className={styles.btnVip}>👑 รับชุดแม่ทัพทอง VIP ฟรี</Link>
               )}
@@ -750,52 +833,53 @@ export default function TraderPlaza({ initialSnapshot }) {
           </div>
         </section>
 
-        {/* GM Knock-to-Answer Queue Panel (Visible to Admin, Staff, Broker Staff & Active Affiliate Partners!) */}
+        {/* GM Knock-to-Answer Queue Panel */}
         {(viewer.isGm || roRooms.length > 0) && (
           <section className={styles.gmQueueStrip} aria-label="คิวห้องถามสไตล์ RO">
             <div className={styles.sectionHeader}>
               <div>
                 <h3 style={{ margin: 0, color: '#fef3c7', fontSize: 17 }}>
                   {viewer.isGm
-                    ? `🧙 คิวห้องรอ GM เคาะตอบ (${viewer.gmBadge}) · รอรับเรื่อง ${roRooms.filter(r => r.status === 'waiting').length} ห้อง`
-                    : `💬 ห้องถาม-ตอบ GM บนลานตอนนี้ (${roRooms.length} ห้อง)`}
+                    ? `👑 คิวห้องรอ GM เคาะตอบ (${viewer.gmBadge}) · รอรับเรื่อง ${roRooms.filter(r => r.status === 'waiting').length} ห้อง`
+                    : `💬 ห้องถาม-ตอบบนหัวสมาชิกในลาน (${roRooms.length} ห้อง)`}
                 </h3>
                 <p className={styles.sectionSub}>
                   {viewer.isGm
-                    ? 'คลิก "🚪 เคาะห้องเข้าไปตอบ" เพื่อเดินตัวละคร GM ไปหาเจ้าของห้องและเปิดแชทตอบทันที'
-                    : 'กดปุ่ม "ตั้งห้องถาม GM" ด้านบนเพื่อวางป้ายคำถามบนหัว หรือคลิกเข้าไปอ่านคำตอบจากทีม GM ได้เลย'}
+                    ? 'คลิก "🚪 เคาะห้องเข้าไปตอบ" เพื่อเดินตัวละคร GM ไปหาเจ้าของห้องและตอบคำถามทันที'
+                    : 'ตั้งห้องแล้วป้ายจะลอยติดบนหัวคุณ เดินไปมาได้อิสระ และเปลี่ยนเป็นสีเขียวทันทีเมื่อมีคนมาตอบ'}
                 </p>
               </div>
               <button type="button" className={styles.btnPrimary} onClick={() => setRoModal({ mode: 'create' })}>
-                💬 ตั้งห้องถามใหม่
+                💬 ตั้งห้องบนหัวใหม่
               </button>
             </div>
             {roRooms.length > 0 ? (
               <div className={styles.gmQueueGrid}>
-                {roRooms.slice(0, 6).map(room => (
-                  <div key={`q-${room.id}`} className={styles.gmQueueCard}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
-                      <span className={styles.optionBadge}>
-                        {room.status === 'waiting' ? '🟠 รอ GM' : room.status === 'claimed' ? '🔵 กำลังคุย' : '🟢 GM ตอบแล้ว'}
-                      </span>
-                      <span style={{ color: '#94a3b8' }}>#{room.tagLabel} · {room.replyCount} ตอบ</span>
+                {roRooms.slice(0, 6).map(room => {
+                  const vis = roRoomVisual(room);
+                  return (
+                    <div key={`q-${room.id}`} className={styles.gmQueueCard} style={{ borderColor: vis.tone }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
+                        <span className={styles.optionBadge} style={{ color: vis.tone }}>{vis.label}</span>
+                        <span style={{ color: '#94a3b8' }}>#{room.tagLabel} · {room.replyCount} ตอบ</span>
+                      </div>
+                      <strong style={{ fontSize: 14, color: '#f8fafc', lineHeight: 1.35 }}>
+                        {room.isPrivate ? '🔒 ' : ''}{room.title}
+                      </strong>
+                      <small style={{ color: '#94a3b8', fontSize: 12 }}>
+                        โดย {room.ownerName} (Lv.{room.ownerLevel})
+                        {room.claimedByLabel ? ` · ${room.claimedByLabel}` : ''}
+                      </small>
+                      <button
+                        type="button"
+                        className={viewer.isGm && room.status === 'waiting' ? styles.btnPrimary : styles.btnGhost}
+                        onClick={() => handleGmQuickKnock(room)}
+                      >
+                        {viewer.isGm && room.status === 'waiting' ? '🚪 เคาะห้องเข้าไปตอบ →' : '💬 เข้าห้องร่วมคุย →'}
+                      </button>
                     </div>
-                    <strong style={{ fontSize: 14, color: '#f8fafc', lineHeight: 1.35 }}>
-                      {room.isPrivate ? '🔒 ' : ''}{room.title}
-                    </strong>
-                    <small style={{ color: '#94a3b8', fontSize: 12 }}>
-                      โดย {room.ownerName} (Lv.{room.ownerLevel})
-                      {room.claimedByLabel ? ` · ${room.claimedByLabel}` : ''}
-                    </small>
-                    <button
-                      type="button"
-                      className={viewer.isGm && room.status === 'waiting' ? styles.btnPrimary : styles.btnGhost}
-                      onClick={() => handleGmQuickKnock(room)}
-                    >
-                      {viewer.isGm && room.status === 'waiting' ? '🚪 เคาะห้องเข้าไปตอบ →' : '💬 เปิดห้องดูคำตอบ →'}
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className={styles.sectionSub} style={{ margin: 0 }}>
@@ -806,25 +890,29 @@ export default function TraderPlaza({ initialSnapshot }) {
         )}
 
         {/* Active Room Chat Drawer or Support Drawer */}
-        {(activeStall || supportOpen) && (
-          <RoomDrawer
-            mode={supportOpen ? 'support' : 'room'}
-            stall={activeStall}
-            viewer={viewer}
-            onClose={() => { setActiveStall(null); setSupportOpen(false); }}
-            onActivity={refreshPlaza}
-          />
-        )}
+        <div id="plaza-room-drawer">
+          {(activeStall || supportOpen) && (
+            <RoomDrawer
+              mode={supportOpen ? 'support' : 'room'}
+              stall={activeStall}
+              viewer={viewer}
+              onClose={() => { setActiveStall(null); setSupportOpen(false); }}
+              onActivity={refreshPlaza}
+            />
+          )}
+        </div>
 
-        {/* REAL-WORKING FEATURES: Live Scanner Billboard + Daily Market Poll & Quests */}
+        {/* LIVE AUDIO NEWS + EVENT BILLBOARD + PRESTIGE RANK GUIDE */}
+        <NewsEventBoard events={snapshot.events || []} onShoutNews={shoutNewsInPlaza} />
+
+        {/* LIVE SCANNER BILLBOARD + BULL/BEAR POLL + DAILY QUESTS */}
         <section id="plaza-scanner-board" className={styles.widgetsGrid}>
-          {/* Left: Live Scanner Billboard connected directly to Nugaom Scanner/Consensus DB */}
           <div className={styles.sectionCard}>
             <div className={styles.sectionHeader}>
               <div>
                 <h3>📡 กระดานสัญญาณสแกน &amp; เป้านักวิเคราะห์ (เชื่อมระบบจริง)</h3>
                 <p className={styles.sectionSub}>
-                  ดึงข้อมูลจริงจาก AutoPick / Signal Desk / Research Consensus · กด &ldquo;ขึ้นป้ายบนหัว&rdquo; เพื่อชวนเพื่อนในลานคุยหุ้นตัวนั้นทันที
+                  ดึงข้อมูลจริงจาก AutoPick / Signal Desk / Research Consensus · กด &ldquo;ขึ้นป้าย&rdquo; เพื่อยกหุ้นขึ้นบนหัวทันที
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -863,12 +951,11 @@ export default function TraderPlaza({ initialSnapshot }) {
               </div>
             ) : (
               <div style={{ padding: 14, borderRadius: 14, background: 'rgba(15,23,42,0.7)', color: '#cbd5e1', fontSize: 13.5 }}>
-                ยังไม่มีรอบสแกนล่าสุดในฐานข้อมูลเครื่องนี้ — กดเปิดกระดาน <Link href="/thai" style={{ color: '#34d399' }}>สแกนหุ้นไทย</Link>, <Link href="/dr" style={{ color: '#f5c26b' }}>DR โลก</Link> หรือ <Link href="/research" style={{ color: '#38bdf8' }}>Research Consensus</Link> เพื่อให้สัญญาณจริงขึ้นมาโชว์กลางลานอัตโนมัติ
+                ยังไม่มีรอบสแกนล่าสุด — เปิดกระดาน <Link href="/thai" style={{ color: '#34d399' }}>หุ้นไทย</Link>, <Link href="/dr" style={{ color: '#f5c26b' }}>DR โลก</Link> หรือ <Link href="/research" style={{ color: '#38bdf8' }}>Research Consensus</Link>
               </div>
             )}
           </div>
 
-          {/* Right: Daily Sentiment Poll + Daily Trader Quests */}
           <div style={{ display: 'grid', gap: 16 }}>
             <div className={styles.sectionCard}>
               <div>
@@ -910,7 +997,7 @@ export default function TraderPlaza({ initialSnapshot }) {
             <div className={styles.sectionCard}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 16.5 }}>✅ ภารกิจนักเทรดประจำวัน</h3>
-                <p className={styles.sectionSub}>สะสมวันใช้งานครบ 3 วันอัป Lv. ปลดล็อกชุดและสัตว์เลี้ยง</p>
+                <p className={styles.sectionSub}>สะสมวันใช้งานเพื่อเลื่อนระดับ 🥉→🥈→🥇→💎→👑</p>
               </div>
               <div style={{ display: 'grid', gap: 8 }}>
                 {(snapshot.dailyQuests || []).map(q => (
@@ -926,8 +1013,8 @@ export default function TraderPlaza({ initialSnapshot }) {
           </div>
         </section>
 
-        {/* Quick 6-Stall Access Cards */}
-        <section aria-label="ทางเข้าซุ้มตลาดทั้ง 6 แห่ง">
+        {/* Quick Stall Cards (Zero Forex; every card clickable!) */}
+        <section aria-label="ทางเข้าซุ้มตลาดและป้ายข่าว">
           <div className={styles.stallsGrid}>
             {snapshot.stalls.map(stall => (
               <button
@@ -935,10 +1022,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                 type="button"
                 className={`${styles.stallCard} ${activeStall?.id === stall.id ? styles.stallCardActive : ''}`}
                 style={{ '--accent': stall.accent }}
-                onClick={() => {
-                  setSupportOpen(false);
-                  setActiveStall(stall);
-                }}
+                onClick={() => handleStallClick(stall)}
               >
                 <div className={styles.stallCardTop}>
                   <strong>{stall.label}</strong>
@@ -950,8 +1034,8 @@ export default function TraderPlaza({ initialSnapshot }) {
                 </div>
                 <span className={styles.stallCardDesc}>{stall.description}</span>
                 <div className={styles.stallCardMeta}>
-                  <span>{stall.messageCount} ข้อความในซุ้ม</span>
-                  <span>เข้าซุ้ม →</span>
+                  <span>{stall.kind === 'news_event' ? 'ข่าวสดพร้อมเสียง AI + Event' : `${stall.messageCount} ข้อความในซุ้ม`}</span>
+                  <span>{stall.kind === 'news_event' ? 'ฟังข่าว →' : 'เข้าซุ้ม →'}</span>
                 </div>
               </button>
             ))}
@@ -977,7 +1061,7 @@ export default function TraderPlaza({ initialSnapshot }) {
             onClose={() => setRoModal(null)}
             onChanged={refreshRoRooms}
             onGmWalkToRoom={room => {
-              if (room) walkTo(Math.min(92, room.x + 4.5), room.y, { pan: true });
+              if (room && !room.own) walkTo(Math.min(92, room.x + 4.5), room.y, { pan: true });
             }}
           />
         )}
@@ -997,7 +1081,7 @@ export default function TraderPlaza({ initialSnapshot }) {
               setAppearance(saved);
               setWardrobeOpen(false);
               syncPresence(posRef.current, facing, 'wave', saved.bubble);
-              setNotice('บันทึกชุดและตัวละครของคุณลงลานแล้ว ✨');
+              setNotice('บันทึกชุด อาชีพ และฉายาของคุณลงลานแล้ว ✨');
               refreshPlaza();
             }}
           />
@@ -1018,14 +1102,14 @@ export default function TraderPlaza({ initialSnapshot }) {
           <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label="GM หนุ่ย">
             <div className={styles.modalCard} style={{ maxWidth: 540 }}>
               <div className={styles.modalHeader}>
-                <h3>🧙 GM หนุ่ย · เจ้าของลานนักเทรด</h3>
+                <h3>👑 GM หนุ่ย · เจ้าของลานนักเทรด</h3>
                 <button type="button" className={styles.closeBtn} onClick={() => setGmModalOpen(false)}>×</button>
               </div>
               <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-                <img src="/community/costumes/npc-gm-nui.webp" alt="GM หนุ่ย" width={110} height={130} style={{ objectFit: 'contain' }} />
+                <img src="/community/costumes/npc-gm-nui.webp" alt="GM หนุ่ย" style={{ height: 130, width: 'auto', objectFit: 'contain' }} />
                 <div style={{ flex: 1, minWidth: 220 }}>
                   <p style={{ margin: '0 0 8px', fontSize: 14, lineHeight: 1.65, color: '#e2e8f0' }}>
-                    “สวัสดีครับ! เดินชมลาน คุยเรื่องหุ้นไทย DR TFEX หรือดูสัญญาณสแกนจริงจากกระดานกลางลานได้เลยครับ”
+                    “สวัสดีครับ! ตั้งห้องถามบนหัวแล้วเดินเล่นได้เลย ทีม GM และพาร์ทเนอร์จะวิ่งมาเคาะห้องตอบให้ หรือจะกดฟังข่าวสดมีเสียงไปพร้อมดูกราฟก็ได้ครับ”
                   </p>
                   <small style={{ color: '#fde68a' }}>เลือกบริการด่วนด้านล่างได้เลยครับ ↓</small>
                 </div>
@@ -1070,23 +1154,26 @@ export default function TraderPlaza({ initialSnapshot }) {
           <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label={inspectResident.alias}>
             <div className={styles.modalCard} style={{ maxWidth: 420, textAlign: 'center' }}>
               <div className={styles.modalHeader}>
-                <h3>{inspectResident.alias}</h3>
+                <h3>{inspectResident.rank?.emblem || '🌱'} {inspectResident.alias}</h3>
                 <button type="button" className={styles.closeBtn} onClick={() => setInspectResident(null)}>×</button>
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-end', gap: 6 }}>
-                <img src={inspectResident.sprite} alt={inspectResident.alias} width={140} height={166} style={{ objectFit: 'contain' }} />
+                <img src={inspectResident.sprite} alt={inspectResident.alias} style={{ height: 152, width: 'auto', objectFit: 'contain' }} />
                 {inspectResident.petSprite && (
-                  <img src={inspectResident.petSprite} alt="" width={68} height={68} style={{ objectFit: 'contain', marginLeft: -16 }} />
+                  <img src={inspectResident.petSprite} alt="" style={{ height: 64, width: 'auto', objectFit: 'contain', marginLeft: -16 }} />
                 )}
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span className={styles.lvBadgeBig}>Lv.{inspectResident.level}</span>
+                <span className={styles.lvBadgeBig}>{inspectResident.rank?.emblem || '🌱'} Lv.{inspectResident.level}</span>
                 <span className={styles.optionBadge}>{inspectResident.badge}</span>
               </div>
-              <p style={{ margin: 0, color: '#fde68a', fontSize: 13.5 }}>
-                {inspectResident.appearance?.title || 'นักเดินทางตลาดหุ้น'}
+              <p style={{ margin: 0, color: '#6ee7b7', fontSize: 13, fontWeight: 700 }}>
+                {jobName(inspectResident.appearance?.job)}
               </p>
-              <p style={{ margin: 0, color: '#94a3b8', fontSize: 12.5 }}>
+              <p style={{ margin: 0, color: '#fde68a', fontSize: 13 }}>
+                « {inspectResident.appearance?.title || 'นักเดินทางมือใหม่'} »
+              </p>
+              <p style={{ margin: 0, color: '#94a3b8', fontSize: 12 }}>
                 {costumes.find(c => c.id === inspectResident.appearance?.costume)?.name || 'ชุดนักเดินทาง'}
                 {inspectResident.appearance?.pet && inspectResident.appearance.pet !== 'none'
                   ? ` · คู่ใจ: ${pets.find(p => p.id === inspectResident.appearance.pet)?.name || ''}`
