@@ -160,7 +160,6 @@ html, body { background: #080d1b; color: #f8fafc; color-scheme: dark; }
   .live-market-watch .live-watch-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 960px) {
-  .nugaom-assistant { z-index: 26; right: 8px; bottom: calc(74px + env(safe-area-inset-bottom)); transform: scale(0.84); transform-origin: bottom right; }
   .hub-sidebar { display: none; }
   .main-area { margin-left: 0; width: 100%; }
   .page-content { padding: 14px 13px calc(104px + env(safe-area-inset-bottom)); }

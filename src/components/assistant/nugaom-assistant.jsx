@@ -2,10 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { usePathname } from 'next/navigation';
 import useDraggableMascot from './use-draggable-mascot.jsx';
-import NugaomMascot from './nugaom-mascot.jsx';
-import { Coins, ExternalLink, MessageCircle, RotateCcw, Send, Sparkles, X } from 'lucide-react';
+import { resolveInitialDocked } from './assistant-position.mjs';
+import { ChevronLeft, ChevronRight, Coins, ExternalLink, PanelRightClose, PanelRightOpen, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { createAssistantWriter } from '../../membership/assistant-client.mjs';
+
+const DOCK_STORAGE_KEY = 'nugaom-assistant-docked-v1';
 
 const ERRORS = {
   AI_QUOTA_EXHAUSTED: 'วันนี้ใช้โควตาถาม AI ครบแล้ว รอเวลารีเซ็ตหรือเลือกแพ็กเกจใหม่',
@@ -102,8 +105,10 @@ function renderFormattedMessage(text, isStreaming = false) {
 }
 
 export default function NugaomAssistant({ activeSymbol }) {
+  const pathname = usePathname() || '/';
   const mascot=useDraggableMascot();
   const [open, setOpen] = useState(false);
+  const [docked, setDocked] = useState(() => resolveInitialDocked({ pathname }));
   const [account, setAccount] = useState(null);
   const [rights, setRights] = useState(null);
   const [quota, setQuota] = useState(null);
@@ -210,12 +215,38 @@ export default function NugaomAssistant({ activeSymbol }) {
     { label: '🛡️ สอนวางแผน 2R มือใหม่', q: 'สอนหลักการวางแผนความเสี่ยง 2R และตั้ง Stop Loss แบบเข้าใจง่ายสำหรับมือใหม่หน่อย' },
   ];
 
+  useEffect(() => {
+    let stored = null;
+    try {
+      stored = window.localStorage.getItem(DOCK_STORAGE_KEY);
+    } catch {}
+    setDocked(resolveInitialDocked({ pathname, storedPreference: stored }));
+  }, [pathname]);
+
+  function applyDocked(nextDocked) {
+    setDocked(nextDocked);
+    try {
+      window.localStorage.setItem(DOCK_STORAGE_KEY, nextDocked ? '1' : '0');
+    } catch {}
+  }
+
   const resetTime=quota?.resetAt?new Date(quota.resetAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short'}):'00:00 น. เวลาไทย';
   useEffect(()=>{if(!open||!quota?.resetAt)return;const timer=setTimeout(()=>{fetch('/api/assistant',{cache:'no-store'}).then(r=>r.json()).then(d=>{setQuota(d.aiQuota);setRights(d.rights);setAccount(d.account);}).catch(()=>{});},Math.max(1000,Math.min(2147483647,Date.parse(quota.resetAt)-Date.now()+1000)));return()=>clearTimeout(timer);},[open,quota?.resetAt]);
   const canAsk = Boolean(account && rights?.capabilities?.aiQuestions && configured && (quota?.freeRemaining > 0 || quota?.allowExtraCredits && quota?.credits > 0));
-  return <div className={`nugaom-assistant${open?' is-open':''}${mascot.dragging?' is-dragging':''}`} style={mascot.position?{left:mascot.position.x,top:mascot.position.y,right:'auto',bottom:'auto'}:undefined}>
-    {open && <section style={mascot.chatStyle} className="nugaom-chat" role="dialog" aria-label="ถามน้องนักออม AI" aria-modal="false">
-      <header className="nugaom-chat-head"><span className="nugaom-chat-avatar"><Image src="/nugaom-mascot.png" alt="" width={45} height={45} /></span><span className="nugaom-chat-title"><strong>น้องนักออม AI <Sparkles size={16} /></strong><small>{aiMode === 'xai' ? 'AI วิจัยหุ้น · xAI Grok' : aiMode === 'groq' ? 'AI วิจัยหุ้น · Groq AI' : aiMode === 'local-ollama' ? 'AI โหมดพัฒนา · Ollama' : 'AI วิจัยหุ้น'}</small></span><button type="button" onClick={() => { messageVersion.current++; setMessages([]); conversationIdRef.current = null; setError(''); }} disabled={busy || pending || !account} aria-label="เริ่มหัวข้อใหม่" title="เริ่มหัวข้อใหม่"><RotateCcw size={20} /></button><button type="button" onClick={() => setOpen(false)} aria-label="ปิดผู้ช่วย"><X size={23} /></button></header>
+  const activeChatStyle = docked ? mascot.dockedChatStyle : mascot.chatStyle;
+  const containerStyle = !docked && mascot.position
+    ? { left: mascot.position.x, top: mascot.position.y, right: 'auto', bottom: 'auto' }
+    : undefined;
+
+  return <>
+    {open && <section style={activeChatStyle} className="nugaom-chat" role="dialog" aria-label="ถามน้องนักออม AI" aria-modal="false">
+      <header className="nugaom-chat-head">
+        <span className="nugaom-chat-avatar"><Image src="/nugaom-mascot.png" alt="" width={45} height={45} /></span>
+        <span className="nugaom-chat-title"><strong>น้องนักออม AI <Sparkles size={16} /></strong><small>{aiMode === 'xai' ? 'AI วิจัยหุ้น · xAI Grok' : aiMode === 'groq' ? 'AI วิจัยหุ้น · Groq AI' : aiMode === 'local-ollama' ? 'AI โหมดพัฒนา · Ollama' : 'AI วิจัยหุ้น'}</small></span>
+        <button type="button" onClick={() => applyDocked(!docked)} aria-label={docked ? 'แสดงเป็นปุ่มลอย' : 'พับเก็บชิดขอบขวา'} title={docked ? 'แสดงเป็นปุ่มลอย' : 'พับเก็บชิดขอบขวา'}>{docked ? <PanelRightOpen size={17} /> : <PanelRightClose size={17} />}</button>
+        <button type="button" onClick={() => { messageVersion.current++; setMessages([]); conversationIdRef.current = null; setError(''); }} disabled={busy || pending || !account} aria-label="เริ่มหัวข้อใหม่" title="เริ่มหัวข้อใหม่"><RotateCcw size={18} /></button>
+        <button type="button" onClick={() => setOpen(false)} aria-label="ปิดผู้ช่วย"><X size={21} /></button>
+      </header>
       <div className="nugaom-chat-status"><span>AI วันนี้ <b>{account ? quota?.freeRemaining ?? '—' : '—'}/{quota?.freeLimit ?? 5}</b></span><span><Coins size={14} /> เครดิต <b>{account ? quota?.credits ?? '—' : '—'}</b></span><span>{rights?.planName??'สิทธิ์สมาชิก'} · รีเซ็ต {resetTime}</span>{quota?.allowExtraCredits&&<span>เกินโควตา 1 เครดิต/คำถาม</span>}</div>
       <div className="nugaom-chat-messages" aria-live="polite" ref={messagesRef}>
         <div className="nugaom-chat-welcome">
@@ -248,6 +279,61 @@ export default function NugaomAssistant({ activeSymbol }) {
       </div>
       <form className="nugaom-compose" onSubmit={ask}><label htmlFor="nugaom-question">คำถามเรื่องหุ้น</label><div><textarea id="nugaom-question" value={input} onChange={event => setInput(event.target.value)} placeholder="เช่น PTT ตอนนี้ราคาเท่าไหร่ แนวรับตรงไหน? หรือ วิเคราะห์ NVDA80" maxLength={700} rows={2} disabled={!canAsk || busy || pending} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /><button type="submit" aria-label="ส่งคำถาม" disabled={!canAsk || busy || pending || input.trim().length < 3}><Send size={17} /></button></div><small>คำตอบ AI อ้างอิงราคาเรียลไทม์และข้อมูลตลาดจริง · ไม่ใช่คำสั่งซื้อขาย</small></form>
     </section>}
-    <button className="nugaom-launch" type="button" {...mascot.pointer} onKeyDown={event=>{mascot.keyDown(event);if(event.key==='Escape')setOpen(false);}} onClick={event=>{if(mascot.canClick(event))setOpen(value=>!value);}} title="คลิกเพื่อคุย · ลากเพื่อย้าย · ปุ่มลูกศรเพื่อเลื่อนตำแหน่ง" aria-label={open ? 'ปิดน้องนักออม AI' : 'เปิดน้องนักออม AI'} aria-expanded={open}><NugaomMascot/><span className="nugaom-mascot-label">น้องนักออม</span><b>{open ? <X size={13} /> : <MessageCircle size={13} />}</b></button>
-  </div>;
+    <div className={`nugaom-assistant${open?' is-open':''}${docked?' is-folded':''}${mascot.dragging?' is-dragging':''}`} style={containerStyle}>
+      {docked ? (
+        <div className="nugaom-edge-tab">
+          <button
+            type="button"
+            className="nugaom-edge-unfold"
+            onClick={() => applyDocked(false)}
+            aria-label="ดึงปุ่มน้องนักออม AI ออกมา"
+            title="ดึงปุ่มลอยออกมา"
+          >
+            <ChevronLeft size={13} />
+          </button>
+          <button
+            type="button"
+            className="nugaom-edge-open"
+            onClick={() => setOpen(value => !value)}
+            onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}
+            aria-label={open ? 'ปิดน้องนักออม AI' : 'เปิดน้องนักออม AI'}
+            aria-expanded={open}
+            title="ถามน้องนักออม AI"
+          >
+            <span className="nugaom-edge-avatar">
+              <Image src="/nugaom-mascot.png" alt="" width={24} height={24} />
+            </span>
+            <span className="nugaom-edge-label">{open ? 'ปิด' : 'AI'}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="nugaom-fab-wrap">
+          <button
+            className="nugaom-launch"
+            type="button"
+            {...mascot.pointer}
+            onKeyDown={event => { mascot.keyDown(event); if (event.key === 'Escape') setOpen(false); }}
+            onClick={event => { if (mascot.canClick(event)) setOpen(value => !value); }}
+            title="ถามน้องนักออม AI · ลากเพื่อย้ายตำแหน่ง"
+            aria-label={open ? 'ปิดน้องนักออม AI' : 'เปิดน้องนักออม AI'}
+            aria-expanded={open}
+          >
+            <span className="nugaom-launch-avatar">
+              <Image src="/nugaom-mascot.png" alt="" width={44} height={44} />
+            </span>
+            <b aria-hidden="true">{open ? <X size={11} /> : <Sparkles size={11} />}</b>
+          </button>
+          <button
+            type="button"
+            className="nugaom-fold-btn"
+            onClick={event => { event.stopPropagation(); setOpen(false); applyDocked(true); }}
+            aria-label="พับเก็บน้องนักออม AI ชิดขอบขวา"
+            title="พับเก็บชิดขอบขวา"
+          >
+            <ChevronRight size={12} />
+          </button>
+        </div>
+      )}
+    </div>
+  </>;
 }

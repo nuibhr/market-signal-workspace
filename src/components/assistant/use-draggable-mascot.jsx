@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {clampMascot,restoreMascot,saveMascot,chatPlacement} from './assistant-position.mjs';
+import {clampMascot,restoreMascot,saveMascot,chatPlacement,dockedChatPlacement} from './assistant-position.mjs';
 const KEY='nugaom-assistant-position-v1';
 const viewport=()=>({width:window.innerWidth,height:window.visualViewport?.height??window.innerHeight});
 export default function useDraggableMascot(){
@@ -22,5 +22,5 @@ export default function useDraggableMascot(){
    onLostPointerCapture(){drag.current=null;setDragging(false);},
  };
  function keyDown(e){const steps={ArrowLeft:[-20,0],ArrowRight:[20,0],ArrowUp:[0,-20],ArrowDown:[0,20]};if(e.key==='Home'){e.preventDefault();place(clampMascot(null,viewport()),true);}else if(steps[e.key]&&current.current){e.preventDefault();const [x,y]=steps[e.key];place({x:current.current.x+x,y:current.current.y+y},true);}}
- return {position,dragging,pointer,keyDown,canClick:e=>e.detail===0||!suppressClick.current,chatStyle:position&&size?chatPlacement(position,size):undefined};
+ return {position,dragging,pointer,keyDown,canClick:e=>e.detail===0||!suppressClick.current,chatStyle:position&&size?chatPlacement(position,size):undefined,dockedChatStyle:size?dockedChatPlacement(size):undefined};
 }

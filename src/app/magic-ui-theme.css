@@ -2964,7 +2964,8 @@ html:not([data-theme='light']) .hub-mobile-group button.active {
   .monitor-event-toast {
     left: 12px !important;
     right: 12px !important;
-    bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+    top: calc(64px + env(safe-area-inset-top, 0px)) !important;
+    bottom: auto !important;
     width: auto !important;
     border-radius: 20px !important;
   }
