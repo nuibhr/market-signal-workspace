@@ -22,7 +22,7 @@ export default function NewsEventBoard({ events = [], onShoutNews }) {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/news', { cache: 'no-store' })
+    fetch('/api/news?alerts=1', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
         if (alive) {
