@@ -7,6 +7,9 @@ import { OAUTH_COOKIE, authBase, secureCookie } from '../../../../../membership/
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const RETURN_COOKIE = 'nugaom_auth_return';
+const SAFE_RETURN = new Set(['/community', '/thai', '/dr', '/tfex', '/us', '/open-account', '/account']);
+
 export async function GET(request) {
   if (!isConfigured()) return NextResponse.redirect(new URL('/account?auth=unavailable', authBase(request)));
   const limited = (await rateLimit('line-login', 'global', 60)); if (limited) return limited;
@@ -20,6 +23,12 @@ export async function GET(request) {
   response.cookies.set(OAUTH_COOKIE, value, {
     httpOnly: true, secure: secureCookie(request), sameSite: 'lax', path: '/api/auth/line', maxAge: 600,
   });
+  const reqReturn = new URL(request.url).searchParams.get('returnTo');
+  if (reqReturn && SAFE_RETURN.has(reqReturn)) {
+    response.cookies.set(RETURN_COOKIE, reqReturn, {
+      httpOnly: true, secure: secureCookie(request), sameSite: 'lax', path: '/api/auth/line', maxAge: 600,
+    });
+  }
   response.headers.set('Cache-Control', 'private, no-store');
   return response;
 }

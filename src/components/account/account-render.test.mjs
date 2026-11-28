@@ -45,11 +45,22 @@ test('TFEX customer terminal renders after BYOK removal and contains no broker c
  assert.match(markup,/Interactive Payoff Lab/);
  for(const text of ['BYOK','App Secret','App ID','SETTRADE OPEN API GATEWAY','ต่อโบรค'])assert.ok(!markup.includes(text),text);
 });
-test('CommunityHub renders Trade Ideas, Rooms and Support tabs cleanly',async()=>{
- const result=await build({entryPoints:['src/components/community/community-hub.jsx'],bundle:true,platform:'node',format:'cjs',write:false,packages:'external',jsx:'automatic',logLevel:'silent'});
- const module={exports:{}};new Function('require','module','exports',result.outputFiles[0].text)(createRequire(import.meta.url),module,module.exports);
- const markup=renderToString(React.createElement(module.exports.default,{team:false}));
- assert.match(markup,/กำลังโหลด/);
+test('TraderPlaza renders Guest Preview and Wardrobe CTA cleanly without hard auth wall',async()=>{
+ const result=await build({entryPoints:['src/components/community/trader-plaza.jsx'],bundle:true,platform:'node',format:'cjs',write:false,packages:'external',jsx:'automatic',logLevel:'silent',plugins:[{name:'styles',setup(b){b.onResolve({filter:/\.module\.css$/},a=>({path:a.path,namespace:'styles'}));b.onLoad({filter:/.*/,namespace:'styles'},()=>({contents:'export default {};',loader:'js'}));}}]});
+ const module={exports:{}};new Function('require','module','exports',result.outputFiles[0].text)(name=>{const value=createRequire(import.meta.url)(name);return name==='next/image'?value.default:value;},module,module.exports);
+ const markup=renderToString(React.createElement(module.exports.default,{initialSnapshot:{
+  timeOfDay:'night',
+  viewer:{authenticated:false,memberId:null,displayName:null,tier:'guest',planId:null,planName:'ผู้เยี่ยมชม',isVip:false,canInteract:false,canPost:false,isTeam:false,isAdmin:false,appearance:{character:'short',costume:'traveler',pose:'standing',pet:'cat',title:'นักเดินทางตลาดหุ้น',alias:'',bubble:''},hasSavedAvatar:false,days:0,level:1,progress:0,remaining:3,checkedInToday:false,referralCode:null},
+  stalls:[{id:'thai',label:'ซุ้มหุ้นไทย',short:'SET / mai',accent:'#34d399',x:13,y:40,href:'/thai',name:'หุ้นไทย',description:'แลกเปลี่ยนมุมมองหุ้นไทย',locked:false,unread:0,messageCount:4}],
+  residents:[],
+  ideasPreview:[],
+  hotSymbols:[{symbol:'PTT',market:'thai',count:3}],
+  stats:{totalMembers:10,activeResidents:5,totalIdeas:2,totalComments:4},
+ }}));
+ assert.match(markup,/ลานนักเทรด/);
+ assert.match(markup,/ลองแต่งตัวละครฟรี/);
+ assert.match(markup,/GM หนุ่ย/);
+ assert.match(markup,/ซุ้มหุ้นไทย/);
 });
 test('AdminPayments and AdminConsole render Stripe payment ledger and grouped navigation cleanly',async()=>{
  for(const entry of ['src/components/admin/admin-payments.jsx','src/components/admin/admin-console.jsx']){

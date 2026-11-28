@@ -5,7 +5,7 @@ export function useAdminResource(url,enabled=true){
   const [revision,setRevision]=useState(0),previous=useRef(null);
   const reload=useCallback(()=>setRevision(value=>value+1),[]);
   useEffect(()=>{
-    if(!enabled)return;
+    if(!enabled||!url){setState(current=>({...current,loading:false}));return;}
     const controller=new AbortController(),changed=previous.current!==url;previous.current=url;
     setState(current=>({...current,data:changed?null:current.data,loading:true,error:''}));
     (async()=>{try{const response=await fetch(url,{cache:'no-store',signal:controller.signal});const data=await response.json();

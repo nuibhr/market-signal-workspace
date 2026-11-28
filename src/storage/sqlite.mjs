@@ -6,6 +6,7 @@ import { SIGNAL_DESK_SCHEMA } from '../signals/schema.mjs';
 import { SCANNER_BRIDGE_SCHEMA } from '../scanner/schema.mjs';
 import { DEMO_SCHEMA } from '../membership/demo-policy.mjs';
 import { BASE_SCHEMA, D1_SAFETY_SCHEMA, D1_IMPORT_SAFETY, ADMIN_OPERATIONS_SCHEMA, CLOUD_SCANNER_SCHEMA, CLOUD_SCANNER_PRIORITY_SCHEMA, COACH_PORTFOLIO_SCHEMA, COMMUNITY_SCHEMA, SCAN_PROGRESS_SCHEMA, PARTNER_LEADS_SCHEMA, TELEGRAM_VIP_SCHEMA, BROKER_ACTIVITY_SCHEMA, BROKER_VOLUME_MONITOR_SCHEMA, BROKER_COMMISSION_TARGET_SCHEMA, AFFILIATE_PROGRAM_SCHEMA, TFEX_COMMUNITY_FULLSTACK_SCHEMA, STRIPE_PAYMENT_LEDGER_SCHEMA, ASL_SUBTEAMS_SCHEMA, RESEARCH_CONSENSUS_SCHEMA } from './schema.mjs';
+import { PLAZA_SCHEMA } from '../community/scan-level.mjs';
 
 let database;
 
@@ -114,7 +115,7 @@ function db() {
       for (let v = 2; v <= 24; v++) mark.run(v, importedAt);
     }
   }
-  for (const [version,sql] of [[2,D1_SAFETY_SCHEMA],[3,D1_IMPORT_SAFETY],[4,ADMIN_OPERATIONS_SCHEMA],[5,CLOUD_SCANNER_SCHEMA],[6,CLOUD_SCANNER_PRIORITY_SCHEMA],[7,COACH_PORTFOLIO_SCHEMA],[8,COMMUNITY_SCHEMA],[9,SCAN_PROGRESS_SCHEMA],[10,SIGNAL_DESK_SCHEMA],[11,BILLING_SCHEMA],[12,AI_PLAN_CAPS_SCHEMA],[13,DEMO_SCHEMA],[14,SCANNER_BRIDGE_SCHEMA],[15,PARTNER_LEADS_SCHEMA],[16,TELEGRAM_VIP_SCHEMA],[17,BROKER_ACTIVITY_SCHEMA],[18,BROKER_VOLUME_MONITOR_SCHEMA],[19,BROKER_COMMISSION_TARGET_SCHEMA],[20,AFFILIATE_PROGRAM_SCHEMA],[21,TFEX_COMMUNITY_FULLSTACK_SCHEMA],[22,STRIPE_PAYMENT_LEDGER_SCHEMA],[23,ASL_SUBTEAMS_SCHEMA],[24,RESEARCH_CONSENSUS_SCHEMA]]) {
+  for (const [version,sql] of [[2,D1_SAFETY_SCHEMA],[3,D1_IMPORT_SAFETY],[4,ADMIN_OPERATIONS_SCHEMA],[5,CLOUD_SCANNER_SCHEMA],[6,CLOUD_SCANNER_PRIORITY_SCHEMA],[7,COACH_PORTFOLIO_SCHEMA],[8,COMMUNITY_SCHEMA],[9,SCAN_PROGRESS_SCHEMA],[10,SIGNAL_DESK_SCHEMA],[11,BILLING_SCHEMA],[12,AI_PLAN_CAPS_SCHEMA],[13,DEMO_SCHEMA],[14,SCANNER_BRIDGE_SCHEMA],[15,PARTNER_LEADS_SCHEMA],[16,TELEGRAM_VIP_SCHEMA],[17,BROKER_ACTIVITY_SCHEMA],[18,BROKER_VOLUME_MONITOR_SCHEMA],[19,BROKER_COMMISSION_TARGET_SCHEMA],[20,AFFILIATE_PROGRAM_SCHEMA],[21,TFEX_COMMUNITY_FULLSTACK_SCHEMA],[22,STRIPE_PAYMENT_LEDGER_SCHEMA],[23,ASL_SUBTEAMS_SCHEMA],[24,RESEARCH_CONSENSUS_SCHEMA],[25,PLAZA_SCHEMA]]) {
     if (database.prepare('SELECT version FROM storage_migrations WHERE version=?').get(version)) continue;
     database.exec('BEGIN IMMEDIATE');
     try { database.exec(sql);database.prepare('INSERT INTO storage_migrations VALUES(?,?)').run(version,new Date().toISOString());database.exec('COMMIT'); }
@@ -124,6 +125,11 @@ function db() {
   if (!leadCols.has('lead_type')) database.exec("ALTER TABLE partner_account_leads ADD COLUMN lead_type TEXT NOT NULL DEFAULT 'new_account'");
   if (!leadCols.has('account_no')) database.exec("ALTER TABLE partner_account_leads ADD COLUMN account_no TEXT");
   database.exec("CREATE INDEX IF NOT EXISTS partner_leads_type ON partner_account_leads(lead_type, created_at DESC)");
+  database.exec(`CREATE TABLE IF NOT EXISTS community_daily_polls (day_key TEXT NOT NULL, member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, vote TEXT NOT NULL CHECK(vote IN ('bull','bear','sideway')), created_at TEXT NOT NULL, PRIMARY KEY(day_key, member_id))`);
+  database.exec(`CREATE TABLE IF NOT EXISTS community_plaza_rooms (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, title TEXT NOT NULL, tag TEXT NOT NULL DEFAULT 'general', status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','claimed','answered','closed')), claimed_by TEXT REFERENCES members(id) ON DELETE SET NULL, claimed_by_label TEXT, is_private INTEGER NOT NULL DEFAULT 0, x REAL NOT NULL DEFAULT 50, y REAL NOT NULL DEFAULT 66, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS community_plaza_rooms_status ON community_plaza_rooms(status, updated_at DESC);
+  CREATE TABLE IF NOT EXISTS community_plaza_room_messages (id TEXT PRIMARY KEY, room_id TEXT NOT NULL REFERENCES community_plaza_rooms(id) ON DELETE CASCADE, sender_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, sender_role TEXT NOT NULL CHECK(sender_role IN ('member','gm','system')), sender_badge TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS community_plaza_room_messages_room ON community_plaza_room_messages(room_id, created_at ASC);`);
   for (const file of [path, `${path}-wal`, `${path}-shm`]) { try { chmodSync(file, 0o600); } catch { /* SQLite sidecars may not exist yet. */ } }
   return database;
   } catch(error) {

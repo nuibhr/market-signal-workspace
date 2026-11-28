@@ -5,6 +5,9 @@ import { storage, operation as op } from '../storage/database.mjs';
 import { isAdmin } from '../membership/store.mjs';
 import { membershipFor } from '../membership/rights.mjs';
 import { RequestError } from '../security/request-guard.mjs';
+import { defaultAppearance, readAppearance, spritePath, petSpritePath } from './appearance.mjs';
+import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
+import { resolveGmIdentity } from './gm.mjs';
 const fail=(code,status=400)=>{throw new RequestError(code,status);};
 const validId=value=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 const validMemberId=value=>typeof value==='string'&&/^[-_a-zA-Z0-9]{16,100}$/.test(value);
@@ -21,7 +24,8 @@ export async function communityAccess(actor) {
   if(!member)fail('LOGIN_REQUIRED',401);
   const admin=isAdmin(member);
   const roles=(await storage.all('SELECT role FROM community_staff WHERE member_id=?',member.id)).map(row=>row.role);
-  return {member,admin,roles,rooms:admin||roles.length>0||membershipFor(member).capabilities.communityPosting};
+  const gm=await resolveGmIdentity(member);
+  return {member,admin,roles,gm,rooms:admin||roles.length>0||gm.isGm||membershipFor(member).capabilities.communityPosting};
 }
 function requireRoom(access){if(!access.rooms)fail('MEMBERSHIP_REQUIRED',403);}
 async function roomAccess(access,id){requireRoom(access);const room=await storage.first('SELECT * FROM community_rooms WHERE id=?',id);if(!room)fail('CHANNEL_NOT_FOUND',404);return room;}
@@ -39,7 +43,7 @@ function stripeRoomGate(){
  try{const mode=stripeMode(),plans=configuredPlans().filter(p=>p.features.includes('communityPosting'));if(!plans.length)return '0';
  return `EXISTS(SELECT 1 FROM billing_subscriptions bs WHERE bs.member_id=members.id AND bs.mode='${mode}' AND bs.plan_id IN (${plans.map(p=>`'${p.id}'`).join(',')}) AND bs.status IN ('active','past_due') AND bs.paid_until>strftime('%Y-%m-%dT%H:%M:%fZ','now'))`;}catch{return '0';}
 }
-const roomGate=()=>`(?=1 OR EXISTS(SELECT 1 FROM community_staff WHERE member_id=?) OR EXISTS(SELECT 1 FROM members WHERE id=? AND (subscription_ends_at>? OR ${stripeRoomGate()})))`;
+const roomGate=()=>`(?=1 OR EXISTS(SELECT 1 FROM community_staff WHERE member_id=?) OR EXISTS(SELECT 1 FROM affiliate_partners WHERE member_id=? AND status='active') OR EXISTS(SELECT 1 FROM members WHERE id=? AND (subscription_ends_at>? OR trial_ends_at>? OR ${stripeRoomGate()})))`;
 
 export async function communityOverview(actor,{team=false,page=1}={}) {
   const a=await communityAccess(actor);
@@ -68,13 +72,15 @@ export async function channelMessages(actor,{kind,id,page=1}) {
   const total=(await storage.first(`SELECT COUNT(*) AS n FROM community_messages WHERE ${column}=?`,id)).n;
   const current=Math.min(pageNumber(page),Math.ceil(total/7)||1);
   const rows=await storage.all(`SELECT x.id,x.seq,x.body,x.hidden,x.created_at,x.sender_kind,x.sender_id,m.display_name,
+    (SELECT a.appearance FROM community_avatars a WHERE a.member_id=x.sender_id) AS sender_appearance,
+    (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id=x.sender_id) AS sender_days,
     (SELECT COUNT(*) FROM community_message_reactions r WHERE r.message_id=x.id) AS likes,
     EXISTS(SELECT 1 FROM community_message_reactions r WHERE r.message_id=x.id AND r.member_id=?) AS liked
     FROM community_messages x JOIN members m ON m.id=x.sender_id WHERE x.${column}=? ORDER BY x.seq DESC LIMIT 7 OFFSET ?`,a.member.id,id,(current-1)*7);
   // Recheck rights before returning a private inbox if a transfer/revocation raced the read.
   if(kind==='thread')await threadAccess(await communityAccess(actor),id);
   else requireRoom(await communityAccess(actor));
-  return {channel:kind==='room'?{id:channel.id,name:channel.name,locked:!!channel.locked}:safeThread(channel),messages:rows.map(r=>({id:r.id,seq:r.seq,body:r.hidden?null:r.body,hidden:!!r.hidden,createdAt:r.created_at,author:r.hidden?'ข้อความถูกซ่อน':r.display_name,fromTeam:r.sender_kind==='team',own:r.sender_id===a.member.id,likes:Number(r.likes||0),liked:Boolean(r.liked)})),total,page:current,pageSize:7,canManage:kind==='thread'&&teamAccess(a,channel.team),admin:a.admin};
+  return {channel:kind==='room'?{id:channel.id,name:channel.name,locked:!!channel.locked}:safeThread(channel),messages:rows.map(r=>{const av=readAppearance(r.sender_appearance);const lvl=levelFromDays(r.sender_days);return {id:r.id,seq:r.seq,body:r.hidden?null:r.body,hidden:!!r.hidden,createdAt:r.created_at,author:r.hidden?'ข้อความถูกซ่อน':(av.alias||r.display_name),authorSprite:r.hidden?null:spritePath(av),authorPetSprite:r.hidden?null:petSpritePath(av.pet),authorLevel:lvl.level,authorCostume:av.costume,fromTeam:r.sender_kind==='team',own:r.sender_id===a.member.id,likes:Number(r.likes||0),liked:Boolean(r.liked)};}),total,page:current,pageSize:7,canManage:kind==='thread'&&teamAccess(a,channel.team),admin:a.admin};
 }
 async function replay(a,id,payloadHash){const previous=await storage.first('SELECT actor_id,payload_hash,result_json FROM community_operations WHERE id=?',id);if(!previous)return null;if(previous.actor_id!==a.member.id||previous.payload_hash!==payloadHash)fail('OPERATION_CONFLICT',409);return {...JSON.parse(previous.result_json),replayed:true};}
 function operationRecord(a,body,digest,result,gate,params,normalized) {
@@ -167,7 +173,7 @@ export async function mutateCommunity(actor,body) {
     if(body.kind==='thread') {
       queries.push(op(`INSERT INTO community_messages(id,thread_id,sender_id,sender_kind,body,created_at) SELECT ?,t.id,?,CASE WHEN t.member_id=? THEN 'member' ELSE 'team' END,?,? FROM support_threads t WHERE t.id=? AND t.status<>'closed' AND ${recipientGate()} AND ${absent} ON CONFLICT(id) DO NOTHING`,body.operationId,actorId,actorId,normalized.body,now,channel.id,actorId,Number(a.admin),actorId,body.operationId));
     } else {
-      queries.push(op(`INSERT INTO community_messages(id,room_id,sender_id,sender_kind,body,created_at) SELECT ?,r.id,?,?,?,? FROM community_rooms r WHERE r.id=? AND (r.locked=0 OR ?=1) AND ${roomGate()} AND ${absent} ON CONFLICT(id) DO NOTHING`,body.operationId,actorId,a.admin||a.roles.length?'team':'member',normalized.body,now,channel.id,Number(a.admin),Number(a.admin),actorId,actorId,now,body.operationId));
+      queries.push(op(`INSERT INTO community_messages(id,room_id,sender_id,sender_kind,body,created_at) SELECT ?,r.id,?,?,?,? FROM community_rooms r WHERE r.id=? AND (r.locked=0 OR ?=1) AND ${roomGate()} AND ${absent} ON CONFLICT(id) DO NOTHING`,body.operationId,actorId,a.admin||a.roles.length||a.gm?.isGm?'team':'member',normalized.body,now,channel.id,Number(a.admin),Number(a.admin||a.gm?.isGm),actorId,actorId,actorId,now,now,body.operationId));
     }
     queries.push(record('EXISTS(SELECT 1 FROM community_messages WHERE id=? AND sender_id=?)',[body.operationId,actorId]));
   } else {
@@ -186,7 +192,11 @@ export async function mutateCommunity(actor,body) {
     } else queries.push(record());
   }
   await storage.batch(queries);
-  const saved=await replay(a,body.operationId,digest);if(!saved)fail('COMMUNITY_CHANGED',409);return saved;
+  const saved=await replay(a,body.operationId,digest);if(!saved)fail('COMMUNITY_CHANGED',409);
+  if(body.action==='send'&&body.kind==='room'){
+    try{await storage.run('INSERT OR IGNORE INTO community_scan_days(member_id,scan_day) VALUES(?,?)',actorId,bangkokDayKey());}catch{}
+  }
+  return saved;
 }
 export async function communityAdmin(actor,{page=1}={}) {
   const a=await communityAccess(actor);if(!a.admin)fail('FORBIDDEN',403);

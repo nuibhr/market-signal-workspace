@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { storage, operation as op } from '../storage/database.mjs';
 import { RequestError } from '../security/request-guard.mjs';
 import { communityAccess } from './store.mjs';
+import { readAppearance, spritePath, petSpritePath } from './appearance.mjs';
+import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
 
 const fail = (code, status = 400) => {
   throw new RequestError(code, status);
@@ -139,6 +141,8 @@ export async function listTradeIdeas(actor, filters = {}) {
 
   const rows = await storage.all(
     `SELECT i.*, m.display_name AS author_name, m.picture_url AS author_picture, m.subscription_ends_at,
+       (SELECT a.appearance FROM community_avatars a WHERE a.member_id = i.author_id) AS author_appearance,
+       (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = i.author_id) AS author_days,
        (SELECT COUNT(*) FROM community_idea_comments c WHERE c.idea_id = i.id AND c.hidden = 0) AS comment_count,
        EXISTS(SELECT 1 FROM community_idea_bookmarks b WHERE b.idea_id = i.id AND b.member_id = ?) AS bookmarked
      FROM community_trade_ideas i
@@ -180,32 +184,40 @@ export async function listTradeIdeas(actor, filters = {}) {
     }
   }
 
-  const ideas = rows.map(row => ({
-    id: row.id,
-    roomId: row.room_id,
-    market: row.market,
-    symbol: row.symbol,
-    direction: row.direction,
-    timeframe: row.timeframe,
-    entryPrice: row.entry_price,
-    stopLoss: row.stop_loss,
-    targetPrice: row.target_price,
-    rrRatio: computeRiskReward(row.direction, row.entry_price, row.stop_loss, row.target_price),
-    title: row.title,
-    thesis: row.thesis,
-    status: row.status,
-    pinned: Boolean(row.pinned),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    own: row.author_id === access.member.id,
-    authorName: row.author_name,
-    authorPicture: row.author_picture || null,
-    authorBadge: badgeForAuthor(row, staffMap),
-    commentCount: Number(row.comment_count || 0),
-    bookmarked: Boolean(row.bookmarked),
-    reactions: reactionCounts.get(row.id) || { like: 0, bullish: 0, bearish: 0, helpful: 0 },
-    ownReactions: ownReactions.get(row.id) || [],
-  }));
+  const ideas = rows.map(row => {
+    const av = readAppearance(row.author_appearance);
+    const lvl = levelFromDays(row.author_days);
+    return {
+      id: row.id,
+      roomId: row.room_id,
+      market: row.market,
+      symbol: row.symbol,
+      direction: row.direction,
+      timeframe: row.timeframe,
+      entryPrice: row.entry_price,
+      stopLoss: row.stop_loss,
+      targetPrice: row.target_price,
+      rrRatio: computeRiskReward(row.direction, row.entry_price, row.stop_loss, row.target_price),
+      title: row.title,
+      thesis: row.thesis,
+      status: row.status,
+      pinned: Boolean(row.pinned),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      own: row.author_id === access.member.id,
+      authorName: av.alias || row.author_name,
+      authorPicture: row.author_picture || null,
+      authorSprite: spritePath(av),
+      authorPetSprite: petSpritePath(av.pet),
+      authorLevel: lvl.level,
+      authorCostume: av.costume,
+      authorBadge: badgeForAuthor(row, staffMap),
+      commentCount: Number(row.comment_count || 0),
+      bookmarked: Boolean(row.bookmarked),
+      reactions: reactionCounts.get(row.id) || { like: 0, bullish: 0, bearish: 0, helpful: 0 },
+      ownReactions: ownReactions.get(row.id) || [],
+    };
+  });
 
   const [hotSymbols, topContributors, totalStats] = await Promise.all([
     storage.all(

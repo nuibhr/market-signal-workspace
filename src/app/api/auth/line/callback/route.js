@@ -13,9 +13,15 @@ function equal(a, b) {
   const right = Buffer.from(String(b || ''));
   return left.length === right.length && timingSafeEqual(left, right);
 }
+const RETURN_COOKIE = 'nugaom_auth_return';
+const SAFE_RETURN = new Set(['/community', '/thai', '/dr', '/tfex', '/us', '/open-account', '/account']);
+
 function accountRedirect(request, status) {
-  const response = NextResponse.redirect(new URL(`/account?auth=${status}`, authBase(request)));
+  const requestedReturn = status === 'ok' ? request.cookies.get(RETURN_COOKIE)?.value : null;
+  const target = requestedReturn && SAFE_RETURN.has(requestedReturn) ? requestedReturn : '/account';
+  const response = NextResponse.redirect(new URL(`${target}?auth=${status}`, authBase(request)));
   response.cookies.set(OAUTH_COOKIE, '', { path: '/api/auth/line', maxAge: 0 });
+  response.cookies.set(RETURN_COOKIE, '', { path: '/api/auth/line', maxAge: 0 });
   response.headers.set('Cache-Control', 'private, no-store');
   return response;
 }

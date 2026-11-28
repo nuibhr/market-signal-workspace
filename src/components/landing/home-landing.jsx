@@ -504,6 +504,106 @@ export default function HomeLanding() {
           })}
         </div>
 
+        {/* Live Trader Plaza Acquisition Showcase */}
+        <div
+          style={{
+            marginTop: 28,
+            borderRadius: 24,
+            overflow: 'hidden',
+            border: '1px solid rgba(245, 194, 107, 0.38)',
+            background:
+              'linear-gradient(125deg, rgba(10,16,30,0.92) 0%, rgba(16,24,42,0.82) 55%, rgba(10,16,30,0.92) 100%), url(/community/scenes/plaza-night.webp) center/cover no-repeat',
+            padding: 'clamp(22px, 3.5vw, 36px)',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+            gap: 24,
+            alignItems: 'center',
+            boxShadow: '0 22px 54px rgba(0,0,0,0.45)',
+          }}
+        >
+          <div style={{ display: 'grid', gap: 12 }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                width: 'fit-content',
+                padding: '5px 12px',
+                borderRadius: 999,
+                background: 'rgba(245, 194, 107, 0.16)',
+                border: '1px solid rgba(245, 194, 107, 0.42)',
+                color: '#fde68a',
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              🏮 NEW · NUGAOM TRADER PLAZA
+            </span>
+            <h3 style={{ margin: 0, fontSize: 'clamp(22px, 3vw, 32px)', color: '#fff7e6', lineHeight: 1.25 }}>
+              ลานนักเทรด Nugaom<br />
+              <span style={{ color: '#34d399' }}>เดินเล่นในเมืองนักเทรด แต่งตัวละคร &amp; เช็กสัญญาณหุ้นสด</span>
+            </h3>
+            <p style={{ margin: 0, color: '#cbd5e1', fontSize: 14.5, lineHeight: 1.7 }}>
+              เดินชมลานนักเทรด 2.5D ได้ฟรีทันทีไม่ต้องสมัครก่อน! ลองแต่งตัวละคร 4 สไตล์ + กระทิงทอง Stage 2 ดูแผนเทรดจากเพื่อนในลาน และรับชุดแม่ทัพทองคำ VIP ฟรีเมื่อเปิดพอร์ต 3 โบรกพันธมิตร
+            </p>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', paddingTop: 4 }}>
+              <Link
+                href="/community"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '12px 20px',
+                  borderRadius: 13,
+                  background: 'linear-gradient(135deg, #f5c26b, #d97706)',
+                  color: '#140d04',
+                  fontWeight: 800,
+                  fontSize: 14.5,
+                  textDecoration: 'none',
+                }}
+              >
+                ✨ ลองแต่งตัวละครเข้าลานฟรี <ArrowUpRight size={17} />
+              </Link>
+              <Link
+                href="/open-account"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '12px 18px',
+                  borderRadius: 13,
+                  border: '1px solid rgba(245, 194, 107, 0.45)',
+                  background: 'rgba(15, 23, 42, 0.78)',
+                  color: '#fde68a',
+                  fontWeight: 700,
+                  fontSize: 14,
+                  textDecoration: 'none',
+                }}
+              >
+                👑 รับชุดแม่ทัพทอง VIP ฟรี
+              </Link>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-end',
+              justifyContent: 'center',
+              gap: 4,
+              padding: '16px 10px 6px',
+              borderRadius: 20,
+              background: 'radial-gradient(circle at 50% 65%, rgba(245, 194, 107, 0.2), rgba(7,12,20,0.55) 75%)',
+              border: '1px solid rgba(245, 194, 107, 0.25)',
+            }}
+          >
+            <img src="/community/costumes/braid-knight-standing.webp" alt="สาวผมเปียชุดอัศวิน" style={{ width: '24%', maxWidth: 112, height: 'auto' }} />
+            <img src="/community/costumes/npc-gm-nui.webp" alt="GM หนุ่ย" style={{ width: '28%', maxWidth: 132, height: 'auto' }} />
+            <img src="/community/costumes/veteran-commander-standing.webp" alt="เซียนกราฟชุดแม่ทัพทอง" style={{ width: '25%', maxWidth: 118, height: 'auto' }} />
+            <img src="/community/pets/pet-bull.webp" alt="กระทิงทอง Stage 2" style={{ width: '18%', maxWidth: 84, height: 'auto', marginLeft: -10 }} />
+          </div>
+        </div>
+
         {/* Partner Broker & VIP Concierge Strip */}
         <div className="ng-concierge-strip">
           <div className="ng-concierge-info">
@@ -611,6 +711,7 @@ export default function HomeLanding() {
 
           <div className="ng-footer-col">
             <h4>สิทธิพิเศษ &amp; พาร์ตเนอร์</h4>
+            <Link href="/community">🏮 ลานนักเทรด Nugaom</Link>
             <Link href="/open-account">เปิดพอร์ต 3 โบรกเกอร์ (Pi, Trinity, ASL)</Link>
             <Link href="/risk">Risk &amp; Position Calculator</Link>
             <Link href="/calendar">ปฏิทินเศรษฐกิจ &amp; ข่าวตลาดหุ้น</Link>
