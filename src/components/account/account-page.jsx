@@ -528,7 +528,7 @@ export default function AccountPage({initialData=null}) {
                   <div className="account-renewal-option account-renewal-partner">
                     <span className="account-kicker">PARTNER VIP FREE</span>
                     <h3>รับสิทธิ์ PRO VIP ฟรีผ่านพอร์ตพาร์ทเนอร์</h3>
-                    <p>เปิดพอร์ตกับ บล.พาย (003), บล.ทรีนีตี้ (022) หรือ บล.เอเอสแอล (050) เมื่อมีค่าคอม ≥ 4,000 บาท/เดือน เจ้าหน้าที่ บล. ติ๊กยืนยันและแอดมินอนุมัติโค้ดต่อสิทธิ์ PRO VIP + Telegram VIP ฟรีทุกเดือน</p>
+                    <p>เปิดพอร์ตกับ บล.เอเอสแอล (050), บล.ทรีนีตี้ (022) หรือ บล.พาย (003) เมื่อมีค่าคอม ≥ 4,000 บาท/เดือน เจ้าหน้าที่ บล. ติ๊กยืนยันและแอดมินอนุมัติโค้ดต่อสิทธิ์ PRO VIP + Telegram VIP ฟรีทุกเดือน</p>
                     <a className="account-secondary" href="/open-account">เปิดพอร์ต VIP ฟรี (3 โบรก) <ArrowRight size={15} /></a>
                   </div>
                 )}

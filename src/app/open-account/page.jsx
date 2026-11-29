@@ -8,7 +8,7 @@ import styles from './open-account.module.css';
 
 export const metadata = {
   title: 'เปิดพอร์ต 3 โบรกเกอร์พันธมิตร รับสิทธิ์ VIP & Telegram ฟรีตลอดชีพ | Nugaom AI Pick',
-  description: 'เปิดบัญชีซื้อขายหุ้นไทย DR และ TFEX กับ บล.พาย (003), บล.ทรีนีตี้ (022) หรือ บล.เอเอสแอล (050) รับสิทธิ์เข้ากลุ่ม Telegram VIP สัญญาณเรียลไทม์ และระบบ Settrade Open API ฟรีตลอดชีพ',
+  description: 'เปิดบัญชีซื้อขายหุ้นไทย DR และ TFEX กับ บล.เอเอสแอล (050), บล.ทรีนีตี้ (022) หรือ บล.พาย (003) รับสิทธิ์เข้ากลุ่ม Telegram VIP สัญญาณเรียลไทม์ และระบบ Settrade Open API ฟรีตลอดชีพ',
 };
 
 export default function OpenAccountPage() {
@@ -50,7 +50,7 @@ export default function OpenAccountPage() {
             เปิดพอร์ตพันธมิตร VIP · รับสิทธิ์สแกน AI &amp; Telegram ฟรีตลอดชีพ
           </h1>
           <p className={styles.heroSubtitle}>
-            เปิดพอร์ตใหม่หรือแจ้งเลขพอร์ต <strong>บล.พาย (003)</strong>, <strong>บล.ทรีนีตี้ (022)</strong> หรือ <strong>บล.เอเอสแอล (050)</strong> ปลดล็อกเครื่องมือครบทุกตลาด
+            เปิดพอร์ตใหม่หรือแจ้งเลขพอร์ต <strong>บล.เอเอสแอล (050)</strong>, <strong>บล.ทรีนีตี้ (022)</strong> หรือ <strong>บล.พาย (003)</strong> ปลดล็อกเครื่องมือครบทุกตลาด
           </p>
 
           <div className={styles.benefitChips}>
@@ -71,7 +71,7 @@ export default function OpenAccountPage() {
           <h2 className={styles.faqHeading}>คำถามที่พบบ่อย (FAQ)</h2>
           <div className={styles.faqGrid}>
             <details className={styles.faqItem}>
-              <summary className={styles.faqQuestion}>❓ มีพอร์ตกับ บล.พาย, บล.ทรีนีตี้ หรือ บล.เอเอสแอล อยู่แล้ว ต้องทำอย่างไร?</summary>
+              <summary className={styles.faqQuestion}>❓ มีพอร์ตกับ บล.เอเอสแอล, บล.ทรีนีตี้ หรือ บล.พาย อยู่แล้ว ต้องทำอย่างไร?</summary>
               <p className={styles.faqAnswer}>
                 ท่านสามารถเลือกแท็บ <strong>&quot;มีพอร์ตเดิมแล้ว แจ้งเลขพอร์ตยืนยันสิทธิ์ VIP&quot;</strong> ในแบบฟอร์มด้านบน แล้วกรอกเลขที่บัญชีซื้อขายได้ทันที เจ้าหน้าที่จะทำการผูกสิทธิ์ VIP ให้ท่านใช้งานระบบได้ทันทีโดยไม่ต้องเปิดพอร์ตใหม่
               </p>

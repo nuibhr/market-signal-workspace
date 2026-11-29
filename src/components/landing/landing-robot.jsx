@@ -200,11 +200,16 @@ export default function LandingRobot() {
           ในพื้นที่บัญชาการระดับโลกของคุณ
         </p>
         <div className="ng-robot-actions">
-          <Link href="/thai" className="ng-robot-primary">เปิดกระดานหุ้นไทย <ArrowUpRight size={20} /></Link>
-          <Link href="/account" className="ng-robot-secondary-btn">เริ่มต้นด้วย LINE <span>↗</span></Link>
-          <a href="#official-channels" className="ng-robot-secondary">ช่องทางติดต่อ &amp; โซเชียล <span>↓</span></a>
+          <Link href="/community" className="ng-robot-primary">เข้าลานคอมมูนักเทรด <ArrowUpRight size={20} /></Link>
+          <Link href="/thai" className="ng-robot-secondary-btn">เปิดกระดานหุ้นไทย <span>↗</span></Link>
+          <Link href="/account" className="ng-robot-secondary">เริ่มต้นด้วย LINE <span>→</span></Link>
         </div>
         <div className="ng-robot-market-links" aria-label="ตลาดหลักและพื้นที่สมาชิก">
+          <Link href="/community" className="is-featured" style={{ borderColor: 'rgba(236, 72, 153, 0.45)', color: '#fbcfe8' }}>
+            <span className="pill-dot" style={{ background: '#ec4899' }} />
+            🏮 ลานคอมมู
+            <em>LIVE</em>
+          </Link>
           <Link href="/thai" className="is-featured market-pill-thai">
             <span className="pill-dot" />
             🇹🇭 หุ้นไทย
@@ -215,12 +220,17 @@ export default function LandingRobot() {
             🌐 DR หุ้นโลก
             <em>GLOBAL</em>
           </Link>
+          <Link href="/us" className="is-featured" style={{ borderColor: 'rgba(56, 189, 248, 0.45)', color: '#bae6fd' }}>
+            <span className="pill-dot" style={{ background: '#38bdf8' }} />
+            🇺🇸 หุ้นสหรัฐฯ &amp; ETFs
+            <em>US</em>
+          </Link>
           <Link href="/tfex">📈 TFEX</Link>
-          <Link href="/us">🇺🇸 หุ้นสหรัฐฯ &amp; ETFs</Link>
+          <Link href="/open-account" style={{ borderColor: 'rgba(192, 132, 252, 0.4)', color: '#e9d5ff' }}>👑 เปิดพอร์ต VIP</Link>
         </div>
         <div className="ng-robot-caption">
           <ScanLine size={15} />
-          <span>สแกนตามเงื่อนไขจริง · เชื่อมพอร์ต บล.พาย &amp; ทรีนีตี้ · คุณเป็นผู้ตัดสินใจ</span>
+          <span>สแกนตามเงื่อนไขจริง · พันธมิตร บล.เอเอสแอล (050), ทรีนีตี้ (022) &amp; พาย (003) · คุณเป็นผู้ตัดสินใจ</span>
         </div>
       </div>
 

@@ -201,11 +201,11 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
    </article>
   </div>
 
-  {/* ── Partner Broker VIP Privilege Strip (Pi 003, Trinity 022 & ASL 050) ── */}
+  {/* ── Partner Broker VIP Privilege Strip (ASL 050, Trinity 022 & Pi 003) ── */}
   <div style={{ margin: '18px 0 24px', padding: '18px 22px', borderRadius: '18px', background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.14) 0%, rgba(56, 189, 248, 0.14) 100%)', boxShadow: 'inset 0 1px 1px rgba(114, 223, 179, 0.25)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
    <div>
     <span style={{ fontSize: '11px', fontWeight: 800, color: '#34d399', letterSpacing: '0.8px', display: 'block', marginBottom: '4px' }}>🏛️ PARTNER BROKER VIP PRIVILEGE</span>
-    <strong style={{ color: '#ffffff', fontSize: '15px', display: 'block' }}>เปิดพอร์ตกับ บล.พาย (003), บล.ทรีนีตี้ (022) หรือ บล.เอเอสแอล (050) รับสิทธิ์ PRO VIP ฟรี!</strong>
+    <strong style={{ color: '#ffffff', fontSize: '15px', display: 'block' }}>เปิดพอร์ตกับ บล.เอเอสแอล (050), บล.ทรีนีตี้ (022) หรือ บล.พาย (003) รับสิทธิ์ PRO VIP ฟรี!</strong>
     <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: '#cbd5e1' }}>เพียงมียอดค่าคอม ≥ 4,000 บาท/เดือน เจ้าหน้าที่ บล. ติ๊กยืนยันส่งให้แอดมินตรวจชื่อและอนุมัติโค้ดต่อสิทธิ์ (NUG-...) เฉพาะบัญชี LINE ของคุณ ป้องกันการสวมสิทธิ์</p>
    </div>
    <a href="/open-account" className="account-secondary" style={{ whiteSpace: 'nowrap' }}>ยื่นเปิดพอร์ต / ผูกสิทธิ์ VIP ฟรี ↗</a>

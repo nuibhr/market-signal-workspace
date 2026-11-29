@@ -700,7 +700,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   onClick={() => setGmModalOpen(true)}
                 >
                   <strong>👑 ซุ้มเปิดพอร์ต VIP</strong>
-                  <small>Pi · Trinity · ASL</small>
+                  <small>ASL · Trinity · Pi</small>
                 </button>
 
                 {/* REAL PHYSICAL 2.5D CENTRAL EVENT & QUEST BULLETIN BOARD (visible in both Day & Night!) */}
@@ -1255,7 +1255,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   </a>
                 )}
                 <Link href="/open-account" className={styles.btnPrimary}>
-                  👑 เปิดพอร์ตฟรี 3 โบรก (Pi / Trinity / ASL) รับชุดแม่ทัพทอง + กระทิงทอง + VIP ฟรี
+                  👑 เปิดพอร์ตฟรี 3 โบรก (ASL / Trinity / Pi) รับชุดแม่ทัพทอง + กระทิงทอง + VIP ฟรี
                 </Link>
                 <button
                   type="button"

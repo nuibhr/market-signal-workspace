@@ -4,15 +4,15 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import styles from './equity-portfolio-desk.module.css';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 
-// ─── OFFICIAL BROKERAGE PARTNERS (PI 003, TRINITY 022 & ASL 050) ───
+// ─── OFFICIAL BROKERAGE PARTNERS (ASL 050, TRINITY 022 & PI 003) ───
 const BROKER_OPTIONS = [
   {
-    id: '003',
-    name: 'Pi Securities',
-    thaiName: 'บล.พาย (มหาชน)',
+    id: '050',
+    name: 'ASL Securities',
+    thaiName: 'บล.เอเอสแอล',
     tag: 'OFFICIAL PARTNER',
-    badge: '🥧 บล.พาย',
-    tagline: 'แอป Pi Financial ซื้อขายหุ้นไทย & DR ทั่วโลก มาร์เก็ตติ้งดูแลส่วนตัวระดับ VIP',
+    badge: '⚡ บล.เอเอสแอล',
+    tagline: 'โบรกเกอร์นวัตกรรมใหม่ เทรดไว ค่าคอมคุ้มค่า พร้อม Settrade Streaming & Open API',
   },
   {
     id: '022',
@@ -23,12 +23,12 @@ const BROKER_OPTIONS = [
     tagline: 'โบรกเกอร์ชั้นนำ บทวิเคราะห์แม่นยำ พร้อม Settrade Open API เต็มประสิทธิภาพ',
   },
   {
-    id: '050',
-    name: 'ASL Securities',
-    thaiName: 'บล.เอเอสแอล',
+    id: '003',
+    name: 'Pi Securities',
+    thaiName: 'บล.พาย (มหาชน)',
     tag: 'OFFICIAL PARTNER',
-    badge: '⚡ บล.เอเอสแอล',
-    tagline: 'โบรกเกอร์นวัตกรรมใหม่ เทรดไว ค่าคอมคุ้มค่า พร้อม Settrade Streaming & Open API',
+    badge: '🥧 บล.พาย',
+    tagline: 'แอป Pi Financial ซื้อขายหุ้นไทย & DR ทั่วโลก มาร์เก็ตติ้งดูแลส่วนตัวระดับ VIP',
   },
 ];
 
@@ -463,7 +463,7 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
   const [modalTab, setModalTab] = useState('lead'); // 'lead' | 'api' | 'demo'
 
   // BYOK form states (Zero-Custody: never pre-populate live credentials in client bundle)
-  const [brokerId, setBrokerId] = useState('022');
+  const [brokerId, setBrokerId] = useState('050');
   const [accountNo, setAccountNo] = useState('');
   const [appId, setAppId] = useState('');
   const [appSecret, setAppSecret] = useState('');
@@ -472,7 +472,7 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
   const [showSecret, setShowSecret] = useState(false);
 
   // Partner Lead Form states
-  const [leadBroker, setLeadBroker] = useState('003'); // default Pi
+  const [leadBroker, setLeadBroker] = useState('050'); // default ASL (050)
   const [leadTeam, setLeadTeam] = useState(''); // '' | 'kaija' | 'mira' for ASL 050
   const [leadType, setLeadType] = useState('existing_port'); // 'existing_port' | 'new_account'
 
@@ -745,7 +745,7 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
 
   const [studioMode, setStudioMode] = useState('lead'); // 'lead' | 'api' | 'demo'
 
-  const focusInlineStudio = (bId = '003', type = 'new_account', mode = 'lead') => {
+  const focusInlineStudio = (bId = '050', type = 'new_account', mode = 'lead') => {
     setStudioMode(mode);
     if (mode === 'lead') {
       setLeadBroker(bId);
@@ -762,7 +762,7 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
     }
   };
 
-  const openLeadModal = (bId = '003', type = 'new_account') => {
+  const openLeadModal = (bId = '050', type = 'new_account') => {
     setLeadBroker(bId);
     setLeadType(type);
     setLeadAccountNo('');
@@ -834,10 +834,10 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
               <span className={styles.partnerKicker}>พันธมิตรโบรกเกอร์อย่างเป็นทางการ:</span>
               <button
                 type="button"
-                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '003' ? styles.partnerChipActivePi : ''}`}
-                onClick={() => syncPortfolio(true, '003')}
+                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '050' ? styles.partnerChipActiveAsl : ''}`}
+                onClick={() => syncPortfolio(true, '050')}
               >
-                🥧 บล.พาย Pi (003)
+                ⚡ บล.เอเอสแอล ASL (050)
               </button>
               <button
                 type="button"
@@ -848,10 +848,10 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
               </button>
               <button
                 type="button"
-                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '050' ? styles.partnerChipActiveAsl : ''}`}
-                onClick={() => syncPortfolio(true, '050')}
+                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '003' ? styles.partnerChipActivePi : ''}`}
+                onClick={() => syncPortfolio(true, '003')}
               >
-                ⚡ บล.เอเอสแอล ASL (050)
+                🥧 บล.พาย Pi (003)
               </button>
             </div>
           </div>
@@ -875,14 +875,14 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
             <button
               type="button"
               className={styles.btnExistingPortLead}
-              onClick={() => openLeadModal('003', 'existing_port')}
+              onClick={() => openLeadModal('050', 'existing_port')}
             >
               👤 มีพอร์ตแล้ว? แจ้งเลขพอร์ต VIP
             </button>
             <button
               type="button"
               className={styles.btnVipLead}
-              onClick={() => openLeadModal('003', 'new_account')}
+              onClick={() => openLeadModal('050', 'new_account')}
             >
               👑 เปิดพอร์ตใหม่ VIP
             </button>
@@ -897,14 +897,14 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
               <button
                 type="button"
                 className={styles.errorBtn}
-                onClick={() => syncPortfolio(true, '022')}
+                onClick={() => syncPortfolio(true, '050')}
               >
                 สลับกลับโหมด Sandbox
               </button>
               <button
                 type="button"
                 className={styles.errorBtnVip}
-                onClick={() => openLeadModal('003')}
+                onClick={() => openLeadModal('050')}
               >
                 👑 เปิดพอร์ตใหม่กับพาร์ทเนอร์
               </button>
@@ -921,21 +921,21 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                 เปิดพอร์ตใหม่ หรือ แจ้งเลขพอร์ตเดิม ปลดล็อกสิทธิ์ VIP ใช้งานฟรีทันที
               </h3>
               <p className={styles.partnerHubSub}>
-                ร่วมมือกับ 3 บริษัทหลักทรัพย์ชั้นนำ บล.พาย (003), บล.ทรีนีตี้ (022) และ บล.เอเอสแอล (050) เพื่อมอบสิทธิ์ใช้งาน AI Core Engine, เชื่อมต่อพอร์ตสด Settrade Open API และมีผู้เชี่ยวชาญ IC ดูแลส่วนบุคคล
+                ร่วมมือกับ 3 บริษัทหลักทรัพย์ชั้นนำ บล.เอเอสแอล (050), บล.ทรีนีตี้ (022) และ บล.พาย (003) เพื่อมอบสิทธิ์ใช้งาน AI Core Engine, เชื่อมต่อพอร์ตสด Settrade Open API และมีผู้เชี่ยวชาญ IC ดูแลส่วนบุคคล
               </p>
             </div>
             <div className={styles.partnerHubQuickActions}>
               <button
                 type="button"
                 className={styles.partnerHubQuickBtnExisting}
-                onClick={() => openLeadModal('003', 'existing_port')}
+                onClick={() => openLeadModal('050', 'existing_port')}
               >
                 👤 มีพอร์ตแล้ว? แจ้งเลขพอร์ต VIP
               </button>
               <button
                 type="button"
                 className={styles.partnerHubQuickBtnNew}
-                onClick={() => openLeadModal('003', 'new_account')}
+                onClick={() => openLeadModal('050', 'new_account')}
               >
                 ✨ ยังไม่มีพอร์ต? ขอเปิดบัญชีใหม่
               </button>
@@ -943,42 +943,42 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
           </div>
 
           <div className={styles.partnerShowcaseGrid}>
-            {/* Pi Card */}
-            <div className={`${styles.partnerShowcaseCard} ${styles.cardPiGlow}`}>
+            {/* ASL Card (1st) */}
+            <div className={`${styles.partnerShowcaseCard} ${styles.cardAslGlow}`}>
               <div className={styles.partnerShowcaseTop}>
                 <div className={styles.partnerBrandInfo}>
-                  <span className={styles.brokerTagPi}>003 · PI FINANCIAL</span>
-                  <h4 className={styles.brokerBrandName}>บล.พาย (Pi Securities)</h4>
+                  <span className={styles.brokerTagAsl}>050 · ASL SECURITIES</span>
+                  <h4 className={styles.brokerBrandName}>บล.เอเอสแอล (ASL Securities)</h4>
                 </div>
-                <span className={styles.brokerEmblemPi}>🥧</span>
+                <span className={styles.brokerEmblemAsl}>⚡</span>
               </div>
               <p className={styles.partnerBrandDesc}>
-                แอป Pi Financial ซื้อขายหุ้นไทย &amp; DR ระดับโลก มาร์เก็ตติ้งส่วนตัวดูแลเอกสารรวดเร็ว
+                โบรกเกอร์นวัตกรรมใหม่ เทรดไว ค่าคอมคุ้มค่า รองรับ Streaming &amp; Open API
               </p>
               <ul className={styles.partnerPerksList}>
-                <li><span className={styles.perkCheckPi}>✓</span> สิทธิ์ VIP สแกนหุ้นโมเมนตัมฟรี</li>
-                <li><span className={styles.perkCheckPi}>✓</span> เทรด DR สากลด้วยเงินบาทสะดวกสบาย</li>
-                <li><span className={styles.perkCheckPi}>✓</span> ทีมงาน IC ติดต่ออำนวยความสะดวกตรง</li>
+                <li><span className={styles.perkCheckAsl}>✓</span> อัตราค่าคอมมิชชั่นสุดคุ้มค่า</li>
+                <li><span className={styles.perkCheckAsl}>✓</span> สิทธิ์ใช้งานห้องสัญญาณ VIP ฟรี</li>
+                <li><span className={styles.perkCheckAsl}>✓</span> มาร์เก็ตติ้งส่วนตัวดูแลสิทธิพิเศษ</li>
               </ul>
               <div className={styles.partnerCardActions}>
                 <button
                   type="button"
-                  className={styles.partnerCardBtnExistingPi}
-                  onClick={() => openLeadModal('003', 'existing_port')}
+                  className={styles.partnerCardBtnExistingAsl}
+                  onClick={() => openLeadModal('050', 'existing_port')}
                 >
-                  👤 แจ้งเลขพอร์ตพาย
+                  👤 แจ้งเลขพอร์ตเอเอสแอล
                 </button>
                 <button
                   type="button"
-                  className={styles.partnerCardBtnNewPi}
-                  onClick={() => openLeadModal('003', 'new_account')}
+                  className={styles.partnerCardBtnNewAsl}
+                  onClick={() => openLeadModal('050', 'new_account')}
                 >
                   ✨ เปิดบัญชีใหม่
                 </button>
               </div>
             </div>
 
-            {/* Trinity Card */}
+            {/* Trinity Card (2nd) */}
             <div className={`${styles.partnerShowcaseCard} ${styles.cardTrinityGlow}`}>
               <div className={styles.partnerShowcaseTop}>
                 <div className={styles.partnerBrandInfo}>
@@ -1013,35 +1013,35 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
               </div>
             </div>
 
-            {/* ASL Card */}
-            <div className={`${styles.partnerShowcaseCard} ${styles.cardAslGlow}`}>
+            {/* Pi Card (3rd) */}
+            <div className={`${styles.partnerShowcaseCard} ${styles.cardPiGlow}`}>
               <div className={styles.partnerShowcaseTop}>
                 <div className={styles.partnerBrandInfo}>
-                  <span className={styles.brokerTagAsl}>050 · ASL SECURITIES</span>
-                  <h4 className={styles.brokerBrandName}>บล.เอเอสแอล (ASL Securities)</h4>
+                  <span className={styles.brokerTagPi}>003 · PI FINANCIAL</span>
+                  <h4 className={styles.brokerBrandName}>บล.พาย (Pi Securities)</h4>
                 </div>
-                <span className={styles.brokerEmblemAsl}>⚡</span>
+                <span className={styles.brokerEmblemPi}>🥧</span>
               </div>
               <p className={styles.partnerBrandDesc}>
-                โบรกเกอร์นวัตกรรมใหม่ เทรดไว ค่าคอมคุ้มค่า รองรับ Streaming &amp; Open API
+                แอป Pi Financial ซื้อขายหุ้นไทย &amp; DR ระดับโลก มาร์เก็ตติ้งส่วนตัวดูแลเอกสารรวดเร็ว
               </p>
               <ul className={styles.partnerPerksList}>
-                <li><span className={styles.perkCheckAsl}>✓</span> อัตราค่าคอมมิชชั่นสุดคุ้มค่า</li>
-                <li><span className={styles.perkCheckAsl}>✓</span> สิทธิ์ใช้งานห้องสัญญาณ VIP ฟรี</li>
-                <li><span className={styles.perkCheckAsl}>✓</span> มาร์เก็ตติ้งส่วนตัวดูแลสิทธิพิเศษ</li>
+                <li><span className={styles.perkCheckPi}>✓</span> สิทธิ์ VIP สแกนหุ้นโมเมนตัมฟรี</li>
+                <li><span className={styles.perkCheckPi}>✓</span> เทรด DR สากลด้วยเงินบาทสะดวกสบาย</li>
+                <li><span className={styles.perkCheckPi}>✓</span> ทีมงาน IC ติดต่ออำนวยความสะดวกตรง</li>
               </ul>
               <div className={styles.partnerCardActions}>
                 <button
                   type="button"
-                  className={styles.partnerCardBtnExistingAsl}
-                  onClick={() => openLeadModal('050', 'existing_port')}
+                  className={styles.partnerCardBtnExistingPi}
+                  onClick={() => openLeadModal('003', 'existing_port')}
                 >
-                  👤 แจ้งเลขพอร์ตเอเอสแอล
+                  👤 แจ้งเลขพอร์ตพาย
                 </button>
                 <button
                   type="button"
-                  className={styles.partnerCardBtnNewAsl}
-                  onClick={() => openLeadModal('050', 'new_account')}
+                  className={styles.partnerCardBtnNewPi}
+                  onClick={() => openLeadModal('003', 'new_account')}
                 >
                   ✨ เปิดบัญชีใหม่
                 </button>
@@ -1188,17 +1188,17 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                   <form onSubmit={handleLeadSubmit} className={styles.leadForm}>
                     <div className={styles.brokerPickGrid}>
                       <div
-                        className={`${styles.brokerPickCard} ${styles.cardPi} ${leadBroker === '003' ? styles.brokerPickCardActivePi : ''}`}
-                        onClick={() => setLeadBroker('003')}
+                        className={`${styles.brokerPickCard} ${styles.cardAsl} ${leadBroker === '050' ? styles.brokerPickCardActiveAsl : ''}`}
+                        onClick={() => setLeadBroker('050')}
                       >
                         <div className={styles.brokerPickHeader}>
-                          <span className={styles.brokerLogoBadgePi}>🥧 บล.พาย (003)</span>
-                          <span className={leadBroker === '003' ? styles.chosenIndicatorPi : styles.unchosenIndicator}>
-                            {leadBroker === '003' ? '🟢 ✓ กำลังเลือก' : 'คลิกเลือก'}
+                          <span className={styles.brokerLogoBadgeAsl}>⚡ บล.เอเอสแอล (050)</span>
+                          <span className={leadBroker === '050' ? styles.chosenIndicatorAsl : styles.unchosenIndicator}>
+                            {leadBroker === '050' ? '🟢 ✓ กำลังเลือก' : 'คลิกเลือก'}
                           </span>
                         </div>
-                        <strong className={styles.brokerTitle}>Pi Securities (มหาชน)</strong>
-                        <p className={styles.brokerDesc}>เทรดหุ้นไทย &amp; DR โลก ผ่านแอป Pi Financial มาร์เก็ตติ้งดูแล VIP</p>
+                        <strong className={styles.brokerTitle}>ASL Securities</strong>
+                        <p className={styles.brokerDesc}>เทรดไว ค่าคอมคุ้มค่า พร้อม Settrade Streaming &amp; Open API</p>
                       </div>
 
                       <div
@@ -1216,17 +1216,17 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                       </div>
 
                       <div
-                        className={`${styles.brokerPickCard} ${styles.cardAsl} ${leadBroker === '050' ? styles.brokerPickCardActiveAsl : ''}`}
-                        onClick={() => setLeadBroker('050')}
+                        className={`${styles.brokerPickCard} ${styles.cardPi} ${leadBroker === '003' ? styles.brokerPickCardActivePi : ''}`}
+                        onClick={() => setLeadBroker('003')}
                       >
                         <div className={styles.brokerPickHeader}>
-                          <span className={styles.brokerLogoBadgeAsl}>⚡ บล.เอเอสแอล (050)</span>
-                          <span className={leadBroker === '050' ? styles.chosenIndicatorAsl : styles.unchosenIndicator}>
-                            {leadBroker === '050' ? '🟢 ✓ กำลังเลือก' : 'คลิกเลือก'}
+                          <span className={styles.brokerLogoBadgePi}>🥧 บล.พาย (003)</span>
+                          <span className={leadBroker === '003' ? styles.chosenIndicatorPi : styles.unchosenIndicator}>
+                            {leadBroker === '003' ? '🟢 ✓ กำลังเลือก' : 'คลิกเลือก'}
                           </span>
                         </div>
-                        <strong className={styles.brokerTitle}>ASL Securities</strong>
-                        <p className={styles.brokerDesc}>เทรดไว ค่าคอมคุ้มค่า พร้อม Settrade Streaming &amp; Open API</p>
+                        <strong className={styles.brokerTitle}>Pi Securities (มหาชน)</strong>
+                        <p className={styles.brokerDesc}>เทรดหุ้นไทย &amp; DR โลก ผ่านแอป Pi Financial มาร์เก็ตติ้งดูแล VIP</p>
                       </div>
                     </div>
 
@@ -1397,16 +1397,16 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
               <div className={styles.tabContent}>
                 <div className={styles.brokerPickGrid}>
                   <div
-                    className={`${styles.brokerPickCard} ${styles.cardPi} ${brokerId === '003' ? styles.brokerPickCardActivePi : ''}`}
-                    onClick={() => setBrokerId('003')}
+                    className={`${styles.brokerPickCard} ${styles.cardAsl} ${brokerId === '050' ? styles.brokerPickCardActiveAsl : ''}`}
+                    onClick={() => setBrokerId('050')}
                   >
                     <div className={styles.brokerPickHeader}>
-                      <span className={styles.brokerLogoBadgePi}>🥧 บล.พาย (003)</span>
-                      <span className={brokerId === '003' ? styles.chosenIndicatorPi : styles.unchosenIndicator}>
-                        {brokerId === '003' ? '🟢 ✓ กำลังเลือก' : 'คลิกเลือก'}
+                      <span className={styles.brokerLogoBadgeAsl}>⚡ บล.เอเอสแอล (050)</span>
+                      <span className={brokerId === '050' ? styles.chosenIndicatorAsl : styles.unchosenIndicator}>
+                        {brokerId === '050' ? '🟢 ✓ กำลังเลือก' : 'คลิกเลือก'}
                       </span>
                     </div>
-                    <strong className={styles.brokerTitle}>Pi Securities (003)</strong>
+                    <strong className={styles.brokerTitle}>ASL Securities (050)</strong>
                   </div>
                   <div
                     className={`${styles.brokerPickCard} ${styles.cardTrinity} ${brokerId === '022' ? styles.brokerPickCardActiveTrinity : ''}`}
@@ -1421,16 +1421,16 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                     <strong className={styles.brokerTitle}>Trinity Securities (022)</strong>
                   </div>
                   <div
-                    className={`${styles.brokerPickCard} ${styles.cardAsl} ${brokerId === '050' ? styles.brokerPickCardActiveAsl : ''}`}
-                    onClick={() => setBrokerId('050')}
+                    className={`${styles.brokerPickCard} ${styles.cardPi} ${brokerId === '003' ? styles.brokerPickCardActivePi : ''}`}
+                    onClick={() => setBrokerId('003')}
                   >
                     <div className={styles.brokerPickHeader}>
-                      <span className={styles.brokerLogoBadgeAsl}>⚡ บล.เอเอสแอล (050)</span>
-                      <span className={brokerId === '050' ? styles.chosenIndicatorAsl : styles.unchosenIndicator}>
-                        {brokerId === '050' ? '🟢 ✓ กำลังเลือก' : 'คลิกเลือก'}
+                      <span className={styles.brokerLogoBadgePi}>🥧 บล.พาย (003)</span>
+                      <span className={brokerId === '003' ? styles.chosenIndicatorPi : styles.unchosenIndicator}>
+                        {brokerId === '003' ? '🟢 ✓ กำลังเลือก' : 'คลิกเลือก'}
                       </span>
                     </div>
-                    <strong className={styles.brokerTitle}>ASL Securities (050)</strong>
+                    <strong className={styles.brokerTitle}>Pi Securities (003)</strong>
                   </div>
                 </div>
 
@@ -2109,8 +2109,8 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                       </h3>
                       <p className={styles.modalSubheading}>
                         {leadType === 'existing_port'
-                          ? 'มีพอร์ตกับ บล.พาย (003), บล.ทรีนีตี้ (022) หรือ บล.เอเอสแอล (050) อยู่แล้ว แจ้งเลขพอร์ตเพื่อรับสิทธิ์ห้องสแกน AI และเชื่อมต่อ Open API โดยไม่ต้องย้ายโบรค'
-                          : 'เปิดบัญชีใหม่กับ บล.พาย (003), บล.ทรีนีตี้ (022) หรือ บล.เอเอสแอล (050) เพื่อรับสิทธิ์ VIP ฟรี พร้อมทีมมาร์เก็ตติ้ง IC ดูแลส่วนบุคคล'}
+                          ? 'มีพอร์ตกับ บล.เอเอสแอล (050), บล.ทรีนีตี้ (022) หรือ บล.พาย (003) อยู่แล้ว แจ้งเลขพอร์ตเพื่อรับสิทธิ์ห้องสแกน AI และเชื่อมต่อ Open API โดยไม่ต้องย้ายโบรค'
+                          : 'เปิดบัญชีใหม่กับ บล.เอเอสแอล (050), บล.ทรีนีตี้ (022) หรือ บล.พาย (003) เพื่อรับสิทธิ์ VIP ฟรี พร้อมทีมมาร์เก็ตติ้ง IC ดูแลส่วนบุคคล'}
                       </p>
                     </div>
 
@@ -2153,27 +2153,27 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                       )}
                     </div>
 
-                    {/* Trio Interactive Broker Cards */}
+                    {/* Trio Interactive Broker Cards (ASL > Trinity > Pi) */}
                     <div className={styles.brokerPickGrid}>
                       <div
-                        className={`${styles.brokerPickCard} ${styles.cardPi} ${leadBroker === '003' ? styles.brokerPickCardActivePi : ''}`}
-                        onClick={() => setLeadBroker('003')}
+                        className={`${styles.brokerPickCard} ${styles.cardAsl} ${leadBroker === '050' ? styles.brokerPickCardActiveAsl : ''}`}
+                        onClick={() => setLeadBroker('050')}
                       >
                         <div className={styles.brokerPickHeader}>
-                          <span className={styles.brokerLogoBadgePi}>🥧 บล.พาย (003)</span>
-                          {leadBroker === '003' ? (
-                            <span className={styles.chosenIndicatorPi}>🟢 ✓ กำลังเลือก</span>
+                          <span className={styles.brokerLogoBadgeAsl}>⚡ บล.เอเอสแอล (050)</span>
+                          {leadBroker === '050' ? (
+                            <span className={styles.chosenIndicatorAsl}>🟢 ✓ กำลังเลือก</span>
                           ) : (
                             <span className={styles.unchosenIndicator}>⚪ คลิกเลือก</span>
                           )}
                         </div>
-                        <strong className={styles.brokerTitle}>Pi Securities (มหาชน)</strong>
+                        <strong className={styles.brokerTitle}>ASL Securities</strong>
                         <p className={styles.brokerDesc}>
-                          แอป Pi Financial ซื้อขายหุ้นไทย &amp; DR ทั่วโลก มาร์เก็ตติ้งดูแลส่วนตัวระดับ VIP
+                          โบรกเกอร์นวัตกรรมใหม่ เทรดไว ค่าคอมคุ้มค่า พร้อม Settrade Streaming &amp; Open API
                         </p>
                         <div className={styles.perkList}>
-                          <span>✓ มาร์เก็ตติ้งโทร/ไลน์ดูแลเอกสารเปิดบัญชี</span>
-                          <span>✓ สิทธิ์เข้าห้องสแกนหุ้น Stage 2 อัจฉริยะ</span>
+                          <span>✓ เจ้าหน้าที่การตลาดดูแลสิทธิพิเศษ VIP เฉพาะราย</span>
+                          <span>✓ สิทธิ์เชื่อมต่อระบบความปลอดภัย Zero-Custody Enclave</span>
                         </div>
                       </div>
 
@@ -2200,24 +2200,24 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                       </div>
 
                       <div
-                        className={`${styles.brokerPickCard} ${styles.cardAsl} ${leadBroker === '050' ? styles.brokerPickCardActiveAsl : ''}`}
-                        onClick={() => setLeadBroker('050')}
+                        className={`${styles.brokerPickCard} ${styles.cardPi} ${leadBroker === '003' ? styles.brokerPickCardActivePi : ''}`}
+                        onClick={() => setLeadBroker('003')}
                       >
                         <div className={styles.brokerPickHeader}>
-                          <span className={styles.brokerLogoBadgeAsl}>⚡ บล.เอเอสแอล (050)</span>
-                          {leadBroker === '050' ? (
-                            <span className={styles.chosenIndicatorAsl}>🟢 ✓ กำลังเลือก</span>
+                          <span className={styles.brokerLogoBadgePi}>🥧 บล.พาย (003)</span>
+                          {leadBroker === '003' ? (
+                            <span className={styles.chosenIndicatorPi}>🟢 ✓ กำลังเลือก</span>
                           ) : (
                             <span className={styles.unchosenIndicator}>⚪ คลิกเลือก</span>
                           )}
                         </div>
-                        <strong className={styles.brokerTitle}>ASL Securities</strong>
+                        <strong className={styles.brokerTitle}>Pi Securities (มหาชน)</strong>
                         <p className={styles.brokerDesc}>
-                          โบรกเกอร์นวัตกรรมใหม่ เทรดไว ค่าคอมคุ้มค่า พร้อม Settrade Streaming &amp; Open API
+                          แอป Pi Financial ซื้อขายหุ้นไทย &amp; DR ทั่วโลก มาร์เก็ตติ้งดูแลส่วนตัวระดับ VIP
                         </p>
                         <div className={styles.perkList}>
-                          <span>✓ เจ้าหน้าที่การตลาดดูแลสิทธิพิเศษ VIP เฉพาะราย</span>
-                          <span>✓ สิทธิ์เชื่อมต่อระบบความปลอดภัย Zero-Custody Enclave</span>
+                          <span>✓ มาร์เก็ตติ้งโทร/ไลน์ดูแลเอกสารเปิดบัญชี</span>
+                          <span>✓ สิทธิ์เข้าห้องสแกนหุ้น Stage 2 อัจฉริยะ</span>
                         </div>
                       </div>
                     </div>

@@ -16,10 +16,10 @@ const safeDecodeUriComponent = (value) => {
 };
 
 const BROKER_CONFIG = {
-  '003': {
-    id: '003',
-    name: 'Pi Securities (บล.พาย)',
-    thaiName: 'บล.พาย (มหาชน)',
+  '050': {
+    id: '050',
+    name: 'ASL Securities (บล.เอเอสแอล)',
+    thaiName: 'บล.เอเอสแอล',
     tag: 'OFFICIAL PARTNER',
   },
   '022': {
@@ -28,10 +28,10 @@ const BROKER_CONFIG = {
     thaiName: 'บล.ทรีนีตี้',
     tag: 'OFFICIAL PARTNER',
   },
-  '050': {
-    id: '050',
-    name: 'ASL Securities (บล.เอเอสแอล)',
-    thaiName: 'บล.เอเอสแอล',
+  '003': {
+    id: '003',
+    name: 'Pi Securities (บล.พาย)',
+    thaiName: 'บล.พาย (มหาชน)',
     tag: 'OFFICIAL PARTNER',
   },
 };
@@ -73,7 +73,7 @@ export async function POST(request) {
   // Validate broker
   if (!BROKER_CONFIG[brokerId]) {
     return Response.json(
-      { success: false, error: 'INVALID_BROKER', message: 'กรุณาเลือกโบรกเกอร์พันธมิตรที่ถูกต้อง (Pi 003, Trinity 022 หรือ ASL 050)' },
+      { success: false, error: 'INVALID_BROKER', message: 'กรุณาเลือกโบรกเกอร์พันธมิตรที่ถูกต้อง (ASL 050, Trinity 022 หรือ Pi 003)' },
       { status: 400, headers: NO_STORE }
     );
   }

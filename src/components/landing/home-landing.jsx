@@ -30,13 +30,27 @@ import '../../app/landing.css';
 
 const markets = [
   {
+    id: 'community',
+    href: '/community',
+    number: '01',
+    name: 'ลานนักเทรด & คอมมู Nugaom',
+    en: 'TRADER PLAZA COMMUNITY',
+    badge: 'มาแรง · 2.5D PLAZA',
+    detail: 'เดินเล่นบนลาน แต่งตัวละคร เปลี่ยนคลาสจากโนวิส ตั้งห้องถาม GM และรับเหรียญแลกเครดิต AI ฟรี',
+    tags: 'ลานนักเทรด · ศึก 2R ประจำสัปดาห์ · ข่าวสดมีเสียง',
+    tone: '#ec4899',
+    rgb: '236, 72, 153',
+    glyph: 'PL',
+    featured: true,
+  },
+  {
     id: 'thai',
     href: '/thai',
-    number: '01',
+    number: '02',
     name: 'หุ้นไทย (SET100 & mai)',
     en: 'THAI EQUITY DESK',
     badge: 'ยอดนิยม · SETTRADE',
-    detail: 'สแกนหุ้นขาขึ้น Stage 2 เรดาร์สด และเชื่อมพอร์ต บล.พาย (003) & ทรีนีตี้ (022)',
+    detail: 'สแกนหุ้นขาขึ้น Stage 2 เรดาร์สด และเชื่อมพอร์ต บล.เอเอสแอล (050), ทรีนีตี้ (022) & พาย (003)',
     tags: 'Stage 2 Screener · Settrade API · ปันผล SETHD',
     tone: '#72dfb3',
     rgb: '114, 223, 179',
@@ -46,7 +60,7 @@ const markets = [
   {
     id: 'dr',
     href: '/dr',
-    number: '02',
+    number: '03',
     name: 'DR หุ้นโลกกระดานไทย',
     en: 'GLOBAL DR TRACKER',
     badge: 'GLOBAL · AI 16/16',
@@ -58,23 +72,23 @@ const markets = [
     featured: true,
   },
   {
-    id: 'open-account',
-    href: '/open-account',
-    number: '03',
-    name: 'เปิดพอร์ต 3 โบรกเกอร์ VIP',
-    en: 'PARTNER VIP CONCIERGE',
-    badge: 'ฟรี · 3 โบรกเกอร์',
-    detail: 'เปิดพอร์ตหรือแจ้งเลขพอร์ต บล.พาย (003), ทรีนีตี้ (022) หรือ เอเอสแอล (050) รับสิทธิ์ VIP & Telegram ฟรี',
-    tags: 'Pi (003) · Trinity (022) · ASL (050)',
-    tone: '#c084fc',
-    rgb: '192, 132, 252',
-    glyph: 'VIP',
+    id: 'us',
+    href: '/us',
+    number: '04',
+    name: 'หุ้นสหรัฐฯ & Global ETFs',
+    en: 'WALL STREET DESK',
+    badge: 'S&P 500 & ETFS',
+    detail: 'สแกนหุ้นผู้นำ S&P 500 Stage 2, Sector Rotation และคำนวณความเสี่ยงค่าเงิน USD/THB',
+    tags: 'Stage 2 Leaders · Thematic ETFs · FX Hedge',
+    tone: '#38bdf8',
+    rgb: '56, 189, 248',
+    glyph: 'US',
     featured: true,
   },
   {
     id: 'tfex',
     href: '/tfex',
-    number: '04',
+    number: '05',
     name: 'TFEX Derivatives',
     en: 'FUTURES WORKSPACE',
     badge: 'S50 & GOLD',
@@ -85,30 +99,17 @@ const markets = [
     glyph: 'TF',
   },
   {
-    id: 'us',
-    href: '/us',
-    number: '05',
-    name: 'หุ้นสหรัฐฯ & Global ETFs',
-    en: 'WALL STREET DESK',
-    badge: 'S&P 500 & ETFS',
-    detail: 'สแกนหุ้นผู้นำ S&P 500 Stage 2, Sector Rotation และคำนวณความเสี่ยงค่าเงิน USD/THB',
-    tags: 'Stage 2 Leaders · Thematic ETFs · FX Hedge',
-    tone: '#38bdf8',
-    rgb: '56, 189, 248',
-    glyph: 'US',
-  },
-  {
-    id: 'backtest',
-    href: '/backtest',
+    id: 'open-account',
+    href: '/open-account',
     number: '06',
-    name: 'Backtest กฎ 2R & Research AI',
-    en: 'AUDIT & CONSENSUS LAB',
-    badge: 'PROVEN 2R MATH',
-    detail: 'ทดสอบผลตอบแทนย้อนหลังบนแท่งปิดจริง หักค่าคอมฯ แล้ว และเช็กเป้านักวิเคราะห์ IAA Consensus',
-    tags: 'Next-Open Backtest · Forward Ledger · Research AI',
-    tone: '#2dd4bf',
-    rgb: '45, 212, 191',
-    glyph: '2R',
+    name: 'เปิดพอร์ต 3 โบรกเกอร์ VIP',
+    en: 'PARTNER VIP CONCIERGE',
+    badge: 'ฟรี · 3 โบรกเกอร์',
+    detail: 'เปิดพอร์ตหรือแจ้งเลขพอร์ต บล.เอเอสแอล (050), ทรีนีตี้ (022) หรือ พาย (003) รับสิทธิ์ VIP & Telegram ฟรี',
+    tags: 'ASL (050) · Trinity (022) · Pi (003)',
+    tone: '#c084fc',
+    rgb: '192, 132, 252',
+    glyph: 'VIP',
   },
 ];
 
@@ -185,7 +186,12 @@ export default function HomeLanding() {
         </Link>
 
         <nav className="ng-nav-capsule" aria-label="เมนูหลัก">
-          {/* Trio Champions First: หุ้นไทย, DR, Forex */}
+          {/* Primary Featured Pillars: คอมมู -> หุ้นไทย -> DR -> US */}
+          <Link href="/community" className="ng-nav-link is-featured nav-community" style={{ color: '#f9a8d4' }}>
+            <Users size={16} />
+            <span>ลานคอมมู</span>
+            <em className="ng-nav-badge" style={{ background: 'rgba(236, 72, 153, 0.22)', color: '#fbcfe8' }}><i style={{ background: '#ec4899' }} />LIVE</em>
+          </Link>
           <Link href="/thai" className="ng-nav-link is-featured nav-thai">
             <CandlestickChart size={16} />
             <span>หุ้นไทย</span>
@@ -196,10 +202,10 @@ export default function HomeLanding() {
             <span>DR</span>
             <em className="ng-nav-badge"><i />GLOBAL</em>
           </Link>
-          <Link href="/open-account" className="ng-nav-link is-featured nav-open-account" style={{ color: '#c084fc' }}>
-            <ShieldCheck size={16} />
-            <span>เปิดพอร์ต VIP</span>
-            <em className="ng-nav-badge" style={{ background: 'rgba(192, 132, 252, 0.2)', color: '#d8b4fe' }}><i style={{ background: '#c084fc' }} />ฟรี</em>
+          <Link href="/us" className="ng-nav-link is-featured nav-us" style={{ color: '#7dd3fc' }}>
+            <ChartNoAxesCombined size={16} />
+            <span>US</span>
+            <em className="ng-nav-badge" style={{ background: 'rgba(56, 189, 248, 0.2)', color: '#bae6fd' }}><i style={{ background: '#38bdf8' }} />S&amp;P</em>
           </Link>
 
           <span className="ng-nav-divider" aria-hidden="true" />
@@ -208,10 +214,6 @@ export default function HomeLanding() {
           <Link href="/tfex" className="ng-nav-link">
             <Layers3 size={15} />
             <span>TFEX</span>
-          </Link>
-          <Link href="/us" className="ng-nav-link">
-            <ChartNoAxesCombined size={15} />
-            <span>หุ้นสหรัฐฯ</span>
           </Link>
           <a href="#hydrogen-studio" className="ng-nav-link nav-pro">
             <Sparkles size={15} />
@@ -228,6 +230,15 @@ export default function HomeLanding() {
             <Globe size={15} />
             <span>ติดต่อเรา</span>
           </a>
+
+          <span className="ng-nav-divider" aria-hidden="true" />
+
+          {/* VIP Open Account at the end */}
+          <Link href="/open-account" className="ng-nav-link is-featured nav-open-account" style={{ color: '#c084fc' }}>
+            <ShieldCheck size={16} />
+            <span>เปิดพอร์ต VIP</span>
+            <em className="ng-nav-badge" style={{ background: 'rgba(192, 132, 252, 0.2)', color: '#d8b4fe' }}><i style={{ background: '#c084fc' }} />ฟรี</em>
+          </Link>
         </nav>
 
         <div className="ng-header-actions">
@@ -258,15 +269,15 @@ export default function HomeLanding() {
               LIVE ECOSYSTEM
             </span>
             <p className="ng-spotlight-text">
-              พร้อมใช้งานเต็มรูปแบบ: <b>หุ้นไทย &amp; DR หุ้นโลก</b> · <b>เปิดพอร์ต 3 โบรกเกอร์ (Pi 003 · Trinity 022 · ASL 050) รับสิทธิ์ VIP &amp; สัญญาณ Telegram ฟรี</b>
+              พร้อมใช้งานเต็มรูปแบบ: <b>ลานคอมมู · หุ้นไทย · DR · US</b> · <b>เปิดพอร์ต 3 โบรกเกอร์ (ASL 050 · Trinity 022 · Pi 003) รับสิทธิ์ VIP &amp; สัญญาณ Telegram ฟรี</b>
             </p>
           </div>
           <div className="ng-spotlight-actions">
-            <Link href="/thai" className="ng-spotlight-cta-primary">
-              เปิดกระดานหุ้นไทย <span>→</span>
+            <Link href="/community" className="ng-spotlight-cta-primary">
+              เข้าลานคอมมูนักเทรด <span>→</span>
             </Link>
-            <Link href="/open-account" className="ng-spotlight-cta-secondary">
-              เปิดบัญชีพาร์ตเนอร์ VIP ฟรี ↗
+            <Link href="/thai" className="ng-spotlight-cta-secondary">
+              เปิดกระดานหุ้นไทย ↗
             </Link>
           </div>
         </div>
@@ -612,7 +623,7 @@ export default function HomeLanding() {
         <div className="ng-concierge-strip">
           <div className="ng-concierge-info">
             <span className="ng-concierge-tag">VIP PARTNER CONCIERGE</span>
-            <h4>เปิดพอร์ตหุ้นไทย/DR กับพันธมิตร บล.พาย (003), บล.ทรีนีตี้ (022) &amp; บล.เอเอสแอล (050)</h4>
+            <h4>เปิดพอร์ตหุ้นไทย/DR กับพันธมิตร บล.เอเอสแอล (050), บล.ทรีนีตี้ (022) &amp; บล.พาย (003)</h4>
             <p>
               ลงทะเบียนหรือแจ้งเลขพอร์ตเพื่อให้ทีมผู้ดูแลพอร์ตติดต่อกลับโดยตรง พร้อมรับสิทธิ์ VIP ใช้งานเครื่องมือสแกนและวิเคราะห์พอร์ตครบวงจร
             </p>
@@ -673,7 +684,7 @@ export default function HomeLanding() {
           </details>
           <details>
             <summary>เชื่อมต่อหรือเปิดพอร์ตกับโบรกเกอร์ใดได้บ้าง?</summary>
-            <p>รองรับพอร์ตหุ้นไทยผ่าน Settrade Open API และลงทะเบียนเปิดพอร์ตใหม่หรือแจ้งเลขพอร์ตกับพันธมิตร บล.พาย (003), บล.ทรีนีตี้ (022) และ บล.เอเอสแอล (050) ได้ที่หน้าหุ้นไทย</p>
+            <p>รองรับพอร์ตหุ้นไทยผ่าน Settrade Open API และลงทะเบียนเปิดพอร์ตใหม่หรือแจ้งเลขพอร์ตกับพันธมิตร บล.เอเอสแอล (050), บล.ทรีนีตี้ (022) และ บล.พาย (003) ได้ที่หน้าเปิดพอร์ต VIP</p>
           </details>
           <details>
             <summary>เริ่มต้นทดลองใช้งานฟรี 7 วันเต็มสิทธิ์บนเว็บอย่างไร?</summary>
@@ -716,7 +727,7 @@ export default function HomeLanding() {
           <div className="ng-footer-col">
             <h4>สิทธิพิเศษ &amp; พาร์ตเนอร์</h4>
             <Link href="/community">🏮 ลานนักเทรด Nugaom</Link>
-            <Link href="/open-account">เปิดพอร์ต 3 โบรกเกอร์ (Pi, Trinity, ASL)</Link>
+            <Link href="/open-account">เปิดพอร์ต 3 โบรกเกอร์ (ASL, Trinity, Pi)</Link>
             <Link href="/risk">Risk &amp; Position Calculator</Link>
             <Link href="/calendar">ปฏิทินเศรษฐกิจ &amp; ข่าวตลาดหุ้น</Link>
             <Link href="/backtest">Backtest กฎ 2R &amp; ผลงานระบบ</Link>
