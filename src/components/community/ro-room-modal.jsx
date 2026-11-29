@@ -27,6 +27,7 @@ export default function RoRoomModal({
   roomId = null,
   initialDetail = null,
   viewer,
+  priorityPasses = 0,
   playerPos,
   onClose,
   onChanged,
@@ -36,6 +37,7 @@ export default function RoRoomModal({
   const [tag, setTag] = useState('thai');
   const [firstBody, setFirstBody] = useState('');
   const [isPrivate, setIsPrivate] = useState(false);
+  const [usePriority, setUsePriority] = useState(false);
 
   const [detail, setDetail] = useState(initialDetail);
   const [reply, setReply] = useState('');
@@ -78,6 +80,7 @@ export default function RoRoomModal({
           tag,
           body: firstBody,
           isPrivate,
+          usePriority: usePriority && priorityPasses > 0,
           x: playerPos?.x ?? 50,
           y: playerPos?.y ?? 68,
         }),
@@ -87,9 +90,11 @@ export default function RoRoomModal({
         setError(
           data.error === 'TOO_MANY_OPEN_ROOMS'
             ? 'คุณมีห้องที่เปิดค้างอยู่แล้ว 2 ห้อง กรุณาปิดห้องเดิมก่อนตั้งห้องใหม่'
-            : data.error === 'DEMO_READ_ONLY'
-              ? 'โหมด Demo ไม่สามารถตั้งห้องได้ กรุณาเข้า LINE จริง'
-              : 'เปิดห้องไม่สำเร็จ กรุณาตรวจสอบข้อความ'
+            : data.error === 'NO_PRIORITY_PASS'
+              ? 'บัตรคิวพิเศษ GM หมดแล้ว — แลกเพิ่มได้ที่บอร์ดกิจกรรมกลางลาน (150 🪙)'
+              : data.error === 'DEMO_READ_ONLY'
+                ? 'โหมด Demo ไม่สามารถตั้งห้องได้ กรุณาเข้า LINE จริง'
+                : 'เปิดห้องไม่สำเร็จ กรุณาตรวจสอบข้อความ'
         );
         return;
       }
@@ -229,6 +234,17 @@ export default function RoRoomModal({
                 <input type="checkbox" checked={isPrivate} onChange={e => setIsPrivate(e.target.checked)} />
                 <span>ตั้งเป็นห้องส่วนตัว (เห็นเฉพาะคุณกับทีม GM · เหมาะสำหรับถามเรื่องพอร์ต/บัญชี)</span>
               </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: priorityPasses > 0 ? '#fde68a' : '#64748b', cursor: priorityPasses > 0 ? 'pointer' : 'not-allowed', padding: '8px 10px', borderRadius: 10, background: priorityPasses > 0 ? 'rgba(245,194,107,0.12)' : 'rgba(15,23,42,0.5)', border: '1px solid rgba(245,194,107,0.28)' }}>
+                <input
+                  type="checkbox"
+                  disabled={priorityPasses < 1}
+                  checked={usePriority && priorityPasses > 0}
+                  onChange={e => setUsePriority(e.target.checked)}
+                />
+                <span>
+                  ⚡ ใช้บัตรคิวพิเศษ GM ดันห้องขึ้นบนสุดของคิว (มีอยู่ {priorityPasses} ใบ · แลกได้ที่ร้านเหรียญ 150 🪙)
+                </span>
+              </label>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 <button type="submit" className={styles.btnPrimary} disabled={busy || title.trim().length < 3}>
                   {busy ? 'กำลังตั้งป้าย…' : '🏮 ตั้งป้ายห้องกลางลานทันที'}
@@ -253,6 +269,7 @@ export default function RoRoomModal({
           <div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
               <span className={styles.optionBadge} style={{ color: badge.color }}>{badge.text}</span>
+              {room?.priority && <span className={styles.optionBadge} style={{ background: 'rgba(245,194,107,0.22)', color: '#fde68a', borderColor: '#f59e0b' }}>⚡ คิวพิเศษ GM</span>}
               {room?.tagLabel && <span className={styles.lvTag}>{room.tagLabel}</span>}
               {room?.isPrivate && <span className={styles.optionBadge}>🔒 ส่วนตัว</span>}
             </div>

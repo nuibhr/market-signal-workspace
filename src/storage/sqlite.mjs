@@ -126,10 +126,12 @@ function db() {
   if (!leadCols.has('account_no')) database.exec("ALTER TABLE partner_account_leads ADD COLUMN account_no TEXT");
   database.exec("CREATE INDEX IF NOT EXISTS partner_leads_type ON partner_account_leads(lead_type, created_at DESC)");
   database.exec(`CREATE TABLE IF NOT EXISTS community_daily_polls (day_key TEXT NOT NULL, member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, vote TEXT NOT NULL CHECK(vote IN ('bull','bear','sideway')), created_at TEXT NOT NULL, PRIMARY KEY(day_key, member_id))`);
-  database.exec(`CREATE TABLE IF NOT EXISTS community_plaza_rooms (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, title TEXT NOT NULL, tag TEXT NOT NULL DEFAULT 'general', status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','claimed','answered','closed')), claimed_by TEXT REFERENCES members(id) ON DELETE SET NULL, claimed_by_label TEXT, is_private INTEGER NOT NULL DEFAULT 0, x REAL NOT NULL DEFAULT 50, y REAL NOT NULL DEFAULT 66, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  database.exec(`CREATE TABLE IF NOT EXISTS community_plaza_rooms (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, title TEXT NOT NULL, tag TEXT NOT NULL DEFAULT 'general', status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','claimed','answered','closed')), claimed_by TEXT REFERENCES members(id) ON DELETE SET NULL, claimed_by_label TEXT, is_private INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0, x REAL NOT NULL DEFAULT 50, y REAL NOT NULL DEFAULT 66, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS community_plaza_rooms_status ON community_plaza_rooms(status, updated_at DESC);
   CREATE TABLE IF NOT EXISTS community_plaza_room_messages (id TEXT PRIMARY KEY, room_id TEXT NOT NULL REFERENCES community_plaza_rooms(id) ON DELETE CASCADE, sender_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, sender_role TEXT NOT NULL CHECK(sender_role IN ('member','gm','system')), sender_badge TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS community_plaza_room_messages_room ON community_plaza_room_messages(room_id, created_at ASC);`);
+  const roRoomCols = new Set(database.prepare('PRAGMA table_info(community_plaza_rooms)').all().map(c => c.name));
+  if (!roRoomCols.has('priority')) database.exec('ALTER TABLE community_plaza_rooms ADD COLUMN priority INTEGER NOT NULL DEFAULT 0');
   for (const file of [path, `${path}-wal`, `${path}-shm`]) { try { chmodSync(file, 0o600); } catch { /* SQLite sidecars may not exist yet. */ } }
   return database;
   } catch(error) {

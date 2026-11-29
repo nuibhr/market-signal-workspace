@@ -22,6 +22,7 @@ import { Suspense } from 'react';
 import AssistantProvider from '../components/assistant/assistant-provider.jsx';
 import MonitorProvider from '../components/monitor/monitor-provider.jsx';
 import SharedDataNotice from '../components/layout/shared-data-notice.jsx';
+import AmbientMotionBackdrop from '../components/layout/ambient-motion-backdrop.jsx';
 import ReferralTracker from '../components/account/referral-tracker.jsx';
 import LiffBridge from '../components/account/liff-bridge.jsx';
 
@@ -55,7 +56,7 @@ export default function RootLayout({ children }) {
           rel="stylesheet"
         />
       </head>
-      <body data-theme="dark"><MonitorProvider><AssistantProvider><LiffBridge/><Suspense fallback={null}><ReferralTracker/></Suspense><SharedDataNotice/>{children}</AssistantProvider></MonitorProvider></body>
+      <body data-theme="dark"><AmbientMotionBackdrop /><div style={{ position: 'relative', zIndex: 1 }}><MonitorProvider><AssistantProvider><LiffBridge/><Suspense fallback={null}><ReferralTracker/></Suspense><SharedDataNotice/>{children}</AssistantProvider></MonitorProvider></div></body>
     </html>
   );
 }

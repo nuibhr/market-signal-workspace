@@ -17,6 +17,7 @@ import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
 import { listWalkers, prunePresence, upsertWalker } from './presence.mjs';
 import { resolveGmIdentity } from './gm.mjs';
 import { closeRoRoom, createRoRoom, getRoRoomDetail, knockRoRoom, listRoRooms, moveRoRoom, replyRoRoom } from './ro-rooms.mjs';
+import { claimPlazaReward, creditCoinsOnce, getMemberEconomyState, getWeekly2RLeaderboard, purchasePlazaItem, submitWeekly2RPlan } from './economy.mjs';
 import { sqliteDatabase } from '../storage/sqlite.mjs';
 
 test('appearance validation supports 4 Magnific characters, 4 costumes, pets, and rejects control chars', () => {
@@ -192,4 +193,76 @@ test('6 characters, 8 jobs, Prestige Ranks (Diamond/Crown), Coin-owned unlocks, 
 
   // Coin-purchased items unlock even for Lv.1 non-VIP
   assert.equal(isCostumeUnlocked('commander', { level: 1, isVip: false, ownedItems: ['costume:commander'] }), true);
+});
+
+test('Coin economy, Weekly 2R Battle, real AI credit redemption, and Priority GM pass work end-to-end', async () => {
+  const db = sqliteDatabase();
+  const now = new Date().toISOString();
+  const future = new Date(Date.now() + 7 * 86400_000).toISOString();
+  const mId = 'test_econ_member_001';
+
+  db.prepare(
+    `INSERT OR REPLACE INTO members(id,line_id,display_name,portfolio_status,trial_ends_at,created_at,updated_at)
+     VALUES(?,?,?,'missing',?,?,?)`
+  ).run(mId, 'U0000000000000000000000000000099', 'นักออมสาย2R', future, now, now);
+
+  try {
+    // 1. Daily check-in claim is idempotent
+    const c1 = await claimPlazaReward({ id: mId }, 'daily_checkin');
+    assert.equal(c1.ok, true);
+    assert.equal(c1.earnedCoins, 10);
+    const c2 = await claimPlazaReward({ id: mId }, 'daily_checkin');
+    assert.equal(c2.alreadyClaimed, true);
+    assert.equal(c2.balance, 10);
+
+    // 2. Submit Weekly 2R rejects R:R < 2 and accepts R:R >= 2
+    await assert.rejects(() =>
+      submitWeekly2RPlan({ id: mId }, { market: 'thai', symbol: 'PTT', direction: 'LONG', entryPrice: 35, stopLoss: 30, targetPrice: 40 })
+    );
+    const plan = await submitWeekly2RPlan(
+      { id: mId },
+      { market: 'thai', symbol: 'PTT', direction: 'LONG', entryPrice: 35, stopLoss: 33, targetPrice: 41, thesis: 'Stage 2 breakout' }
+    );
+    assert.equal(plan.ok, true);
+    assert.equal(plan.rr, 3);
+    const lb = await getWeekly2RLeaderboard();
+    assert.ok(lb.some(r => r.id === plan.ideaId && r.symbol === 'PTT' && r.rr === 3));
+
+    // 3. Weekly 2R submit reward becomes ready & claimable (+30 coins)
+    const c3 = await claimPlazaReward({ id: mId }, 'weekly_2r_submit');
+    assert.equal(c3.earnedCoins, 30);
+    assert.equal(c3.balance, 40);
+
+    // 4. Insufficient coins blocked (402)
+    await assert.rejects(() => purchasePlazaItem({ id: mId }, { itemType: 'perk', itemId: 'ai_credits_3' }));
+
+    // 5. Grant test coins -> buy real AI credits (+3 in ai_credit_accounts), weekly cap enforced, buy costume & priority GM pass
+    await creditCoinsOnce(mId, { amount: 400, kind: 'test_grant', refId: 'grant-1' });
+    const boughtAi = await purchasePlazaItem({ id: mId }, { itemType: 'perk', itemId: 'ai_credits_3' });
+    assert.equal(boughtAi.aiBalance, 3);
+    // Weekly cap 1 enforced
+    await assert.rejects(() => purchasePlazaItem({ id: mId }, { itemType: 'perk', itemId: 'ai_credits_3' }));
+
+    const boughtScholar = await purchasePlazaItem({ id: mId }, { itemType: 'costume', itemId: 'scholar' });
+    assert.ok(boughtScholar.ownedItems.includes('costume:scholar'));
+
+    const boughtPass = await purchasePlazaItem({ id: mId }, { itemType: 'perk', itemId: 'priority_gm_pass' });
+    assert.equal(boughtPass.economy.priorityPasses, 1);
+
+    // 6. Creating a priority RO room consumes 1 pass and sets priority=true
+    const priRoom = await createRoRoom({ id: mId }, { title: 'ด่วนครับ PTT แนวรับอยู่ตรงไหน?', tag: 'thai', usePriority: true });
+    assert.equal(priRoom.detail.room.priority, true);
+    const afterState = await getMemberEconomyState(mId);
+    assert.equal(afterState.priorityPasses, 0);
+  } finally {
+    db.prepare('DELETE FROM community_plaza_rooms WHERE owner_id=?').run(mId);
+    db.prepare('DELETE FROM community_trade_ideas WHERE author_id=?').run(mId);
+    db.prepare('DELETE FROM community_coin_ledger WHERE member_id=?').run(mId);
+    db.prepare('DELETE FROM community_coin_wallets WHERE member_id=?').run(mId);
+    db.prepare('DELETE FROM community_owned_items WHERE member_id=?').run(mId);
+    db.prepare('DELETE FROM community_scan_days WHERE member_id=?').run(mId);
+    db.prepare('DELETE FROM ai_credit_events WHERE member_id=?').run(mId);
+    db.prepare('DELETE FROM ai_credit_accounts WHERE member_id=?').run(mId);
+    db.prepare('DELETE FROM members WHERE id=?').run(mId);
+  }
 });

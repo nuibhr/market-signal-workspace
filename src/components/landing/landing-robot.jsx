@@ -190,6 +190,37 @@ export default function LandingRobot() {
 
   return (
     <section className="ng-robot-hero" aria-labelledby="robot-hero-title">
+      {animating && (
+        <video
+          src="/media/motion/hero-fintech-motion.mp4"
+          poster="/media/motion/hero-fintech-poster.webp"
+          autoPlay
+          muted
+          loop
+          playsInline
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            opacity: 0.42,
+            pointerEvents: 'none',
+            zIndex: -2,
+          }}
+        />
+      )}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'linear-gradient(180deg, rgba(7,12,20,0.92) 0%, rgba(7,12,20,0.42) 22%, rgba(7,12,20,0.46) 78%, rgba(7,12,20,0.96) 100%)',
+          pointerEvents: 'none',
+          zIndex: -2,
+        }}
+      />
       <div className="ng-robot-grid" aria-hidden="true" />
       <div className="ng-robot-copy">
         <span className="ng-robot-eyebrow"><span /> NUGAOM AI PICK · INTELLIGENT MARKET RADAR</span>

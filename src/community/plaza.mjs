@@ -20,6 +20,7 @@ import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
 import { listWalkers } from './presence.mjs';
 import { resolveGmIdentity } from './gm.mjs';
 import { listRoRooms } from './ro-rooms.mjs';
+import { getMemberEconomyState, getWeekly2RLeaderboard, SHOP_PERKS } from './economy.mjs';
 
 const fail = (code, status = 400) => {
   throw new RequestError(code, status);
@@ -32,7 +33,7 @@ export const STALL_LAYOUT = [
   { id: 'dr', kind: 'room', label: 'ซุ้ม DR โลก', short: 'DR80 / DR23', accent: '#f5c26b', x: 66, y: 12, href: '/dr' },
   { id: 'tfex', kind: 'room', label: 'ลาน TFEX', short: 'S50 / GO / SVF', accent: '#fb923c', x: 88, y: 24, href: '/tfex' },
   { id: 'us', kind: 'room', label: 'ซุ้ม Wall Street', short: 'US & ETF', accent: '#38bdf8', x: 13, y: 76, href: '/us' },
-  { id: 'news_event', kind: 'news_event', label: 'ป้าย Event & ข่าวเสียง', short: 'ข่าวสด + กิจกรรม', accent: '#f472b6', x: 87, y: 76, href: '/calendar' },
+  { id: 'news_event', kind: 'news_event', label: '📻 ซุ้มข่าวเสียงสด', short: 'ข่าวหุ้น + เสียง AI', accent: '#f472b6', x: 87, y: 76, href: '/calendar' },
 ];
 
 const DEFAULT_EVENTS = [
@@ -308,6 +309,8 @@ export async function getPlazaSnapshot(actor = null) {
     walletRow,
     ownedRows,
     eventRows,
+    economy,
+    weekly2R,
   ] = await Promise.all([
     storage.all('SELECT id, name, description, locked FROM community_rooms'),
     storage.all(
@@ -390,6 +393,8 @@ export async function getPlazaSnapshot(actor = null) {
       ? storage.all('SELECT item_type, item_id FROM community_owned_items WHERE member_id=?', ctx.member.id).catch(() => [])
       : Promise.resolve([]),
     storage.all('SELECT id, title, summary, category, badge_reward, coin_reward FROM community_events WHERE active=1 ORDER BY created_at DESC LIMIT 5').catch(() => []),
+    getMemberEconomyState(ctx?.member?.id || null).catch(() => ({ balance: 0, lifetimeEarned: 0, priorityPasses: 0, claimables: [], readyCount: 0 })),
+    getWeekly2RLeaderboard().catch(() => []),
   ]);
 
   const unreadByRoom = new Map();
@@ -614,6 +619,9 @@ export async function getPlazaSnapshot(actor = null) {
     dailyQuests,
     roRooms,
     events,
+    economy,
+    weekly2R,
+    shopPerks: SHOP_PERKS,
     ideasPreview,
     hotSymbols: hotSymbols.map(s => ({ symbol: s.symbol, market: s.market, count: Number(s.count || 0) })),
     stats: {

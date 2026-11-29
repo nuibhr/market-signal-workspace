@@ -96,6 +96,15 @@ export const defaultAppearance = {
 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/u;
 
+export const prestigeRanks = [
+  { tier: 'rookie', emblem: '🌱', label: 'นักฝึกหัด', color: '#6ee7b7', requirement: 'เริ่มต้นเข้าลาน' },
+  { tier: 'bronze', emblem: '🥉', label: 'ระดับทองแดง', color: '#fb923c', requirement: 'สะสม 3 วัน (Lv.2)' },
+  { tier: 'silver', emblem: '🥈', label: 'ระดับเงิน', color: '#cbd5e1', requirement: 'Lv.3 หรือแชร์แผน ≥ 1' },
+  { tier: 'gold', emblem: '🥇', label: 'ระดับทอง', color: '#f5c26b', requirement: 'ถึง TP ≥ 1 หรือ Lv.5' },
+  { tier: 'diamond', emblem: '💎', label: 'ระดับเพชร', color: '#38bdf8', requirement: 'ถึง TP ≥ 3 หรือ Lv.8 / VIP' },
+  { tier: 'crown', emblem: '👑', label: 'มงกุฎทอง', color: '#fbbf24', requirement: 'ถึง TP ≥ 5 / แชมป์ Event / GM' },
+];
+
 export function computePrestigeRank({
   days = 0,
   level = 1,

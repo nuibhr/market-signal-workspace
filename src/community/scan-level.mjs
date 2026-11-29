@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS community_plaza_rooms (
   claimed_by TEXT REFERENCES members(id) ON DELETE SET NULL,
   claimed_by_label TEXT,
   is_private INTEGER NOT NULL DEFAULT 0,
+  priority INTEGER NOT NULL DEFAULT 0,
   x REAL NOT NULL DEFAULT 50,
   y REAL NOT NULL DEFAULT 66,
   created_at TEXT NOT NULL,

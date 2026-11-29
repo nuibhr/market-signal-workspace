@@ -25,12 +25,16 @@ export default function WardrobeModal({
   onClose,
   onSaved,
   onGuestDraftApply,
+  onCoinUnlocked,
+  onOpenEventBoard,
 }) {
   const [draft, setDraft] = useState({ job: 'explorer', ...initialAppearance });
   const [saving, setSaving] = useState(false);
+  const [buying, setBuying] = useState(false);
   const [error, setError] = useState('');
 
   const ownedItems = viewer.ownedItems || [];
+  const coins = viewer.coins || 0;
   const metrics = viewer.metrics || { days: viewer.days || 0, ideasCount: 0, tpHits: 0, reactionsCount: 0 };
   const charMeta = characters.find(c => c.id === draft.character) || characters[0];
   const costumeUnlocked = isCostumeUnlocked(draft.costume, { level: viewer.level, isVip: viewer.isVip, ownedItems });
@@ -52,6 +56,35 @@ export default function WardrobeModal({
   const selectedTitleMeta = earnedTitles.find(t => t.name === draft.title) || earnedTitles[0];
   const needsVip = (!costumeUnlocked && selectedCostume.vipOnly) || (!petUnlocked && selectedPet.vipOnly);
   const needsLevel = (!costumeUnlocked && !selectedCostume.vipOnly) || (!petUnlocked && !selectedPet.vipOnly);
+
+  const lockedBuyTarget = !costumeUnlocked && selectedCostume.coinPrice > 0
+    ? { itemType: 'costume', itemId: selectedCostume.id, name: selectedCostume.name, price: selectedCostume.coinPrice }
+    : !petUnlocked && selectedPet.coinPrice > 0
+      ? { itemType: 'pet', itemId: selectedPet.id, name: selectedPet.name, price: selectedPet.coinPrice }
+      : null;
+
+  async function handleBuyLockedItem() {
+    if (!lockedBuyTarget || !viewer.authenticated || buying) return;
+    setBuying(true);
+    setError('');
+    try {
+      const res = await fetch('/api/community/economy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'buy', itemType: lockedBuyTarget.itemType, itemId: lockedBuyTarget.itemId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error === 'INSUFFICIENT_COINS' ? `เหรียญไม่พอ (ต้องใช้ ${lockedBuyTarget.price} 🪙 ตอนนี้มี ${coins} 🪙)` : 'แลกซื้อไม่สำเร็จ');
+        return;
+      }
+      onCoinUnlocked?.(data);
+    } catch {
+      setError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+    } finally {
+      setBuying(false);
+    }
+  }
 
   function saveDraftForLogin() {
     try {
@@ -107,9 +140,9 @@ export default function WardrobeModal({
       <div className={styles.modalCard}>
         <div className={styles.modalHeader}>
           <div>
-            <h3>🎨 ตู้เสื้อผ้า · อาชีพนักเทรด · ร้านเหรียญ (เร็วๆ นี้)</h3>
+            <h3>🎨 ตู้เสื้อผ้า · อาชีพนักเทรด · ปลดล็อกด้วยเหรียญ</h3>
             <p className={styles.sectionSub}>
-              {viewer.rank?.emblem || '🌱'} {viewer.rank?.label || 'นักฝึกหัด'} · Lv.{viewer.level} · 🪙 เหรียญนักออม: <b>{viewer.coins || 0}</b> เหรียญ (เตรียมรองรับระบบเติมเหรียญซื้อชุดพิเศษ)
+              {viewer.rank?.emblem || '🌱'} {viewer.rank?.label || 'นักฝึกหัด'} · Lv.{viewer.level} · 🪙 เหรียญนักออม: <strong style={{ color: '#fde68a' }}>{coins} เหรียญ</strong> (ใช้ปลดล็อกชุดและสัตว์เลี้ยงได้ทันที!)
             </p>
           </div>
           <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="ปิดตู้เสื้อผ้า">
@@ -360,23 +393,32 @@ export default function WardrobeModal({
               <div className={styles.errorBanner}>
                 🔒 ฉายา “{draft.title}” ยังไม่ปลดล็อก — เงื่อนไข: {selectedTitleMeta.requirement} (เลือกฉายาที่มีเครื่องหมาย ✓ ก่อนบันทึก)
               </div>
-            ) : needsVip ? (
+            ) : (needsVip || needsLevel) && lockedBuyTarget ? (
               <div style={{ display: 'grid', gap: 10, padding: 14, borderRadius: 14, background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.4)' }}>
                 <strong style={{ color: '#fde68a', fontSize: 13.5 }}>
-                  👑 ชุดแม่ทัพทองคำ &amp; กระทิงทอง Stage 2 ปลดล็อกฟรีทันทีเมื่อเป็น VIP (หรือรอเปิดร้านเติมเหรียญ 🪙 เร็วๆ นี้!)
+                  🪙 ปลดล็อก “{lockedBuyTarget.name}” ถาวรได้ทันทีด้วย {lockedBuyTarget.price} เหรียญ (คุณมี {coins} 🪙)
+                  {needsVip ? ' หรือเปิดพอร์ต VIP ฟรี 3 โบรก!' : ` หรือสะสมถึงเลเวลปลดล็อก (ตอนนี้ Lv.${viewer.level})`}
                 </strong>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <Link href="/open-account" className={styles.btnPrimary}>
-                    🎁 เปิดพอร์ตฟรี 3 โบรก รับ VIP ฟรี
-                  </Link>
-                  <Link href="/account#membership-plans" className={styles.btnGhost}>
-                    ดูแพ็กเกจ PRO VIP →
-                  </Link>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={styles.btnPrimary}
+                    disabled={buying || coins < lockedBuyTarget.price}
+                    onClick={handleBuyLockedItem}
+                  >
+                    {buying ? 'กำลังปลดล็อก…' : coins >= lockedBuyTarget.price ? `🪙 ปลดล็อกเลย (${lockedBuyTarget.price} 🪙)` : `ขาดอีก ${lockedBuyTarget.price - coins} 🪙`}
+                  </button>
+                  {coins < lockedBuyTarget.price && onOpenEventBoard && (
+                    <button type="button" className={styles.btnGhost} onClick={() => { onClose(); onOpenEventBoard('quests'); }}>
+                      🎁 ไปรับเหรียญฟรีที่บอร์ดกิจกรรม
+                    </button>
+                  )}
+                  {needsVip && (
+                    <Link href="/open-account" className={styles.btnVip}>
+                      👑 เปิดพอร์ต 3 โบรก VIP ฟรี
+                    </Link>
+                  )}
                 </div>
-              </div>
-            ) : needsLevel ? (
-              <div className={styles.errorBanner}>
-                ไอเทมนี้ปลดล็อกที่เลเวลสูงขึ้น (ตอนนี้คุณ Lv.{viewer.level}) หรือเปิดพอร์ต VIP เพื่อปลดล็อกทันที — ระบบเติมเหรียญซื้อชุดกำลังเตรียมเปิดเร็วๆ นี้
               </div>
             ) : (
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', paddingTop: 4 }}>

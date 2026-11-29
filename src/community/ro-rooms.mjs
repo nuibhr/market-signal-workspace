@@ -6,6 +6,7 @@ import { RequestError } from '../security/request-guard.mjs';
 import { resolveGmIdentity } from './gm.mjs';
 import { defaultAppearance, petSpritePath, readAppearance, spritePath } from './appearance.mjs';
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
+import { consumePriorityPass } from './economy.mjs';
 
 const fail = (code, status = 400) => {
   throw new RequestError(code, status);
@@ -67,6 +68,7 @@ export async function listRoRooms(actor = null, { includeClosed = false } = {}) 
      WHERE ${statusClause}
      ORDER BY
        CASE r.status WHEN 'waiting' THEN 0 WHEN 'claimed' THEN 1 WHEN 'answered' THEN 2 ELSE 3 END,
+       COALESCE(r.priority, 0) DESC,
        r.updated_at DESC
      LIMIT 30`
   );
@@ -85,6 +87,7 @@ export async function listRoRooms(actor = null, { includeClosed = false } = {}) 
         claimedBy: r.claimed_by || null,
         claimedByLabel: r.claimed_by_label || null,
         isPrivate: Boolean(r.is_private),
+        priority: Boolean(r.priority),
         x: Number(r.x || 50),
         y: Number(r.y || 66),
         ownerId: r.owner_id,
@@ -146,6 +149,7 @@ export async function getRoRoomDetail(actor, roomId) {
       claimedBy: row.claimed_by || null,
       claimedByLabel: row.claimed_by_label || null,
       isPrivate: Boolean(row.is_private),
+      priority: Boolean(row.priority),
       x: Number(row.x || 50),
       y: Number(row.y || 66),
       own: Boolean(memberId && row.owner_id === memberId),
@@ -199,14 +203,19 @@ export async function createRoRoom(actor, input = {}) {
 
   const now = new Date().toISOString();
   const roomId = randomUUID();
+  const wantPriority = Boolean(input.usePriority);
+  if (wantPriority) {
+    await consumePriorityPass(ctx.member.id, roomId);
+  }
   await storage.run(
-    `INSERT INTO community_plaza_rooms(id, owner_id, title, tag, status, is_private, x, y, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?)`,
+    `INSERT INTO community_plaza_rooms(id, owner_id, title, tag, status, is_private, priority, x, y, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)`,
     roomId,
     ctx.member.id,
     title,
     tag,
     isPrivate,
+    wantPriority ? 1 : 0,
     x,
     y,
     now,
