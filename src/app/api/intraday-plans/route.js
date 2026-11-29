@@ -10,14 +10,18 @@ const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0' };
 export async function GET(request) {
   const member = await currentMember(request);
   const rights = membershipFor(member);
-  if (!rights?.authenticated || (!rights.capabilities?.voiceAlerts && !rights.capabilities?.autoPickFeed)) {
+  const allowed = rights.authenticated && (rights.capabilities.voiceAlerts || rights.capabilities.autoPickFeed);
+  const url = new URL(request.url);
+  if (url.searchParams.get('view') === 'access') {
+    return Response.json({ allowed }, { headers: NO_STORE });
+  }
+  if (!allowed) {
     return Response.json(
       { status: 'locked', code: 'MEMBERSHIP_REQUIRED', events: [] },
       { status: 403, headers: NO_STORE }
     );
   }
 
-  const url = new URL(request.url);
   const extraRaw = url.searchParams.get('symbols') || '';
   const extraSymbols = extraRaw
     .split(',')

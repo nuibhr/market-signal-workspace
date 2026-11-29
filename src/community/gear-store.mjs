@@ -34,14 +34,14 @@ export async function redeemGear(actor, { source, itemId, requestId }) {
   const member = actor.id;
   const now = new Date().toISOString();
   const [ , , , receipt, wallet ] = await storage.batch([
-    operation(`WITH candidates(slot, item, priority) AS (VALUES ${order.map(() => '(?,?,?)').join(',')})
+    operation(`WITH candidates(slot, item, priority) AS (VALUES ${order.map((_, priority) => `(?,?,${priority})`).join(',')})
       INSERT INTO community_gear_unlocks(member_id,item_type,item_id,source,request_id,grant_id)
       SELECT ?,slot,item,?,?,? FROM candidates
       WHERE EXISTS(SELECT 1 FROM community_coin_wallets WHERE member_id=? AND balance>=?)
         AND NOT EXISTS(SELECT 1 FROM community_gear_unlocks WHERE member_id=? AND request_id=?)
         AND NOT EXISTS(SELECT 1 FROM community_gear_unlocks WHERE member_id=? AND item_id=candidates.item)
       ORDER BY priority LIMIT 1`,
-    ...order.flatMap((item, i) => [item.slot, item.id, i]), member, source, requestId, grant, member, price, member, requestId, member),
+    ...order.flatMap(item => [item.slot, item.id]), member, source, requestId, grant, member, price, member, requestId, member),
     operation(`UPDATE community_coin_wallets SET balance=balance-?,updated_at=?
       WHERE member_id=? AND EXISTS(SELECT 1 FROM community_gear_unlocks WHERE grant_id=?)`, price, now, member, grant),
     operation(`INSERT INTO community_coin_ledger(id,member_id,amount,balance_after,kind,ref_id,note,created_at)

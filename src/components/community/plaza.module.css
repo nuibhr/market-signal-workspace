@@ -1935,3 +1935,19 @@
 .gearTile small { color: var(--rarity); }
 .gearBox { padding: 12px; border: 1px solid #937746; border-radius: 10px; background: #221f20; color: #f0dfbd; }
 .gearBox p { margin: 5px 0 9px; font-size: 13px; }
+
+.gearGlow[data-tier='rare'] {
+  filter: drop-shadow(0 0 2px var(--rarity));
+}
+.gearGlow[data-tier='epic'] {
+  filter: drop-shadow(0 0 2px var(--rarity)) drop-shadow(0 0 4px var(--rarity));
+}
+.gearGlow[data-tier='legend'] {
+  filter: drop-shadow(0 0 2px #fff3cc) drop-shadow(0 0 4px var(--rarity)) drop-shadow(0 0 7px var(--rarity));
+}
+.gearReceipt:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}

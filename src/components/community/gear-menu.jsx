@@ -15,6 +15,7 @@ export default function GearMenu({ draft, setDraft, viewer, onUnlocked }) {
   const [slot, setSlot] = useState('hat');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [reward, setReward] = useState(null);
   const inFlight = useRef(false);
   const pending = useRef(new Map());
   const owned = viewer.ownedItems || [];
@@ -27,6 +28,7 @@ export default function GearMenu({ draft, setDraft, viewer, onUnlocked }) {
     inFlight.current = true;
     setBusy(true);
     setMessage('');
+    setReward(null);
     const key = ['plaza-gear', viewer.memberId, source, itemId || 'box'].join('/');
     try {
       let requestId = pending.current.get(key);
@@ -51,7 +53,8 @@ export default function GearMenu({ draft, setDraft, viewer, onUnlocked }) {
       onUnlocked(data);
       setSlot(item.slot);
       setDraft(prev => ({ ...prev, [item.slot]: item.id }));
-      setMessage('ได้รับ' + item.name + ' · กดบันทึกด้านล่างเพื่อสวมลงลาน');
+      setReward(item);
+      setMessage('ได้รับ' + item.name + ' (' + item.tier.name + ') · กดบันทึกด้านล่างเพื่อสวมลงลาน');
     } catch {
       setMessage('ยังยืนยันผลไม่ได้ กดรายการเดิมอีกครั้งเพื่อตรวจผล');
     } finally {
@@ -74,7 +77,7 @@ export default function GearMenu({ draft, setDraft, viewer, onUnlocked }) {
       {gear.filter(item => item.slot === slot).map(item => <button type="button" key={item.id}
         className={styles.gearTile} aria-pressed={draft[slot] === item.id}
         style={{ '--rarity': item.tier.color }} onClick={() => setDraft(prev => ({ ...prev, [slot]: item.id }))}>
-        <img width="48" height="48" src={item.image} alt="" />
+        <img className={styles.gearGlow} data-tier={item.tier.id} width="48" height="48" src={item.image} alt="" />
         <strong>{item.name}</strong><small>{item.tier.name} · {owned.includes(item.key) ? 'มีแล้ว' : item.tier.price + ' 🪙'}</small>
       </button>)}
     </div>
@@ -90,8 +93,12 @@ export default function GearMenu({ draft, setDraft, viewer, onUnlocked }) {
         disabled={busy || !viewer.authenticated || !remaining.length || coins < BOX_PRICE} onClick={() => redeem('box')}>
         {busy ? 'กำลังแลก…' : remaining.length ? 'เปิดกล่อง · ' + BOX_PRICE + ' เหรียญ' : 'สะสมครบแล้ว'}
       </button>
+      <div role="status" aria-live="polite" className={styles.gearReceipt}>
+        {reward && <img className={styles.gearGlow} data-tier={reward.tier.id}
+          style={{ '--rarity': reward.tier.color }} src={reward.image} width="60" height="60" alt="" />}
+        {message}
+      </div>
     </div>
     {!viewer.authenticated && <small>ลองสวมได้ทุกชิ้น เข้าสู่ระบบ LINE เพื่อใช้เหรียญแลกและบันทึก</small>}
-    <div role="status" aria-live="polite">{message}</div>
   </section>;
 }

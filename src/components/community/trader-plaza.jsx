@@ -7,7 +7,7 @@ import MarketNavigation from '../layout/market-navigation.jsx';
 import SmartBackLink from '../layout/smart-back-link.jsx';
 import EquippedSprite from './equipped-sprite.jsx';
 import { gear } from '../../community/gear.mjs';
-import { characters, costumes, isJobUnlocked, jobMeta, jobName, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
+import { characters, costumes, isJobUnlocked, jobMeta, jobName, normalizeAppearance, validAppearance, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
 import WardrobeModal, { PLAZA_DRAFT_KEY } from './wardrobe-modal.jsx';
 import ShareCardModal from './share-card-modal.jsx';
 import RoomDrawer from './room-drawer.jsx';
@@ -315,18 +315,23 @@ export default function TraderPlaza({ initialSnapshot }) {
   }, []);
 
   useEffect(() => {
+    if (viewer.authenticated && viewer.hasSavedAvatar) return;
     try {
       const raw = localStorage.getItem(PLAZA_DRAFT_KEY);
       if (!raw) return;
       const savedDraft = JSON.parse(raw);
-      if (!savedDraft || typeof savedDraft !== 'object') return;
-      setAppearance(prev => ({ ...prev, ...savedDraft }));
+      if (!savedDraft || typeof savedDraft !== 'object' || Array.isArray(savedDraft)) return;
+      const restored = { ...initialSnapshot.viewer.appearance, ...savedDraft };
+      if (!validAppearance(restored)) return;
+      const look = normalizeAppearance(restored);
+      setAppearance(look);
+      setLivePose(look.pose);
       if (viewer.authenticated && !viewer.hasSavedAvatar) {
         setWardrobeOpen(true);
         setNotice('นำตัวละครที่คุณแต่งไว้กลับมาให้แล้ว — กด "สวมชุดและบันทึกเข้าลาน" ได้เลยครับ!');
       }
     } catch {}
-  }, [viewer.authenticated, viewer.hasSavedAvatar]);
+  }, [viewer.authenticated, viewer.hasSavedAvatar, initialSnapshot.viewer.appearance]);
 
   const syncPresence = useCallback(async (nextPos, nextFacing, nextEmote = '', customBubble = null, extra = {}) => {
     if (typeof window === 'undefined') return;

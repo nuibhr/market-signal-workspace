@@ -109,6 +109,11 @@ export default function MonitorProvider({children}) {
     let box=null;
     const poll=async()=>{
       try{
+        const access = await fetch('/api/intraday-plans?view=access', {
+          cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+        });
+        if (disposed) return;
+        if (!access.ok || (await readApiJson(access)).allowed !== true) return;
         const qs=watchSymbols.length?`?symbols=${encodeURIComponent(watchSymbols.slice(0,10).join(','))}`:'';
         const r=await fetch(`/api/intraday-plans${qs}`,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
         const feed=await readApiJson(r);
@@ -144,8 +149,9 @@ export default function MonitorProvider({children}) {
             });
           }
         }
-      }catch{}
-      if(!disposed)timer=setTimeout(poll,60_000);
+      }catch{} finally {
+        if (!disposed) timer = setTimeout(poll, 60_000);
+      }
     };
     const kickoff=setTimeout(poll,intradayRev>0?200:5000);
     return()=>{disposed=true;controller.abort();clearTimeout(kickoff);clearTimeout(timer);if(box){externalBoxes.current.delete(box.scope);box.release();}};

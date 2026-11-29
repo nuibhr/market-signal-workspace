@@ -11,8 +11,8 @@ export default function EquippedSprite({ appearance, facing, ...imageProps }) {
       <img {...imageProps} />
       {items.map(item => {
         const { x, y, size } = gearPlacement(item.slot, appearance);
-        return <img key={item.slot} className={styles.wornGear} src={item.image} alt=""
-          style={{ left: x * 100 + '%', top: y * 100 + '%', height: size * 100 + '%' }} />;
+        return <img key={item.slot} className={`${styles.wornGear} ${styles.gearGlow}`} data-tier={item.tier.id} src={item.image} alt=""
+          style={{ '--rarity': item.tier.color, left: x * 100 + '%', top: y * 100 + '%', height: size * 100 + '%' }} />;
       })}
     </span>
   );
