@@ -7,8 +7,10 @@ import {
   costumes,
   earnedTitles,
   isCostumeUnlocked,
+  isJobUnlocked,
   isPetUnlocked,
   isTitleUnlocked,
+  jobMeta,
   jobName,
   jobs,
   petSpritePath,
@@ -28,7 +30,7 @@ export default function WardrobeModal({
   onCoinUnlocked,
   onOpenEventBoard,
 }) {
-  const [draft, setDraft] = useState({ job: 'explorer', ...initialAppearance });
+  const [draft, setDraft] = useState({ job: 'novice', ...initialAppearance });
   const [saving, setSaving] = useState(false);
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState('');
@@ -37,6 +39,13 @@ export default function WardrobeModal({
   const coins = viewer.coins || 0;
   const metrics = viewer.metrics || { days: viewer.days || 0, ideasCount: 0, tpHits: 0, reactionsCount: 0 };
   const charMeta = characters.find(c => c.id === draft.character) || characters[0];
+  const jobUnlocked = isJobUnlocked(draft.job || 'novice', {
+    level: viewer.level,
+    tpHits: metrics.tpHits || 0,
+    isVip: viewer.isVip,
+    isGm: viewer.isGm,
+  });
+  const selectedJobMeta = jobMeta(draft.job || 'novice');
   const costumeUnlocked = isCostumeUnlocked(draft.costume, { level: viewer.level, isVip: viewer.isVip, ownedItems });
   const petUnlocked = isPetUnlocked(draft.pet, {
     level: viewer.level,
@@ -100,7 +109,7 @@ export default function WardrobeModal({
       saveDraftForLogin();
       return;
     }
-    if (needsVip || needsLevel || !titleUnlocked) return;
+    if (needsVip || needsLevel || !titleUnlocked || !jobUnlocked) return;
     setSaving(true);
     setError('');
     try {
@@ -112,7 +121,9 @@ export default function WardrobeModal({
       const payload = await res.json();
       if (!res.ok) {
         const msg =
-          payload.error === 'VIP_ITEM_LOCKED'
+          payload.error === 'CLASS_LOCKED'
+            ? `คลาส "${selectedJobMeta.name}" ยังไม่ปลดล็อก — เงื่อนไข: ${selectedJobMeta.requirement}`
+            : payload.error === 'VIP_ITEM_LOCKED'
             ? 'ชุดหรือสัตว์เลี้ยงนี้เฉพาะสมาชิก PRO VIP หรือผู้เปิดพอร์ตฟรี 3 โบรก'
             : payload.error === 'TITLE_LOCKED'
               ? 'ฉายานี้ยังไม่ได้ปลดล็อก — ทำภารกิจหรือแชร์แผนเทรดให้ครบเงื่อนไขก่อนครับ'
@@ -178,7 +189,8 @@ export default function WardrobeModal({
               <span className={styles.lvTag}>Lv.{viewer.level}</span>
               <span>{draft.alias.trim() || 'นักเดินทาง'}</span>
             </div>
-            <small style={{ color: '#6ee7b7', fontSize: 12, fontWeight: 700 }}>{jobName(draft.job)}</small>
+            <small style={{ color: '#6ee7b7', fontSize: 12, fontWeight: 700 }}>{selectedJobMeta.icon} {selectedJobMeta.name}</small>
+            <small style={{ color: '#94a3b8', fontSize: 10.5 }}>{selectedJobMeta.tierLabel}</small>
             <small style={{ color: '#fde68a', fontSize: 11.5 }}>« {draft.title} »</small>
             <small style={{ color: '#94a3b8', fontSize: 11 }}>
               {selectedCostume.name}
@@ -215,14 +227,20 @@ export default function WardrobeModal({
                 />
               </label>
               <label className={styles.field}>
-                สายอาชีพนักเทรด (8 อาชีพ)
+                คลาสอาชีพ (เริ่มต้นโนวิส Lv.1 → เปลี่ยนคลาส Lv.2 / Lv.4 / Lv.6 · {jobUnlocked ? '✓ พร้อมเปลี่ยน' : `🔒 ${selectedJobMeta.requirement}`})
                 <select
-                  value={draft.job || 'explorer'}
+                  value={draft.job || 'novice'}
                   onChange={e => setDraft(d => ({ ...d, job: e.target.value }))}
                 >
-                  {jobs.map(j => (
-                    <option key={j.id} value={j.id}>{j.name}</option>
-                  ))}
+                  {jobs.map(j => {
+                    const ok = isJobUnlocked(j.id, { level: viewer.level, tpHits: metrics.tpHits || 0, isVip: viewer.isVip, isGm: viewer.isGm });
+                    return (
+                      <option key={j.id} value={j.id}>
+                        {ok ? '✓ ' : '🔒 '}
+                        {j.icon} {j.name} [{j.tierLabel}]
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
             </div>
@@ -388,6 +406,10 @@ export default function WardrobeModal({
                 <small style={{ color: '#94a3b8', textAlign: 'center' }}>
                   ระบบจะจำชุด อาชีพ และนามแฝงที่คุณแต่งไว้ให้อัตโนมัติ ไม่ต้องกรอกบัตรเครดิต
                 </small>
+              </div>
+            ) : !jobUnlocked ? (
+              <div className={styles.errorBanner}>
+                🔒 คลาส “{selectedJobMeta.icon} {selectedJobMeta.name}” ยังไม่ปลดล็อก — เงื่อนไข: {selectedJobMeta.requirement} (ตอนนี้คุณ Lv.{viewer.level} · เลือกคลาสที่มีเครื่องหมาย ✓ ก่อนบันทึก)
               </div>
             ) : !titleUnlocked ? (
               <div className={styles.errorBanner}>

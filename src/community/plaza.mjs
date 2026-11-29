@@ -8,6 +8,7 @@ import {
   computePrestigeRank,
   defaultAppearance,
   isCostumeUnlocked,
+  isJobUnlocked,
   isPetUnlocked,
   isTitleUnlocked,
   normalizeAppearance,
@@ -659,6 +660,14 @@ export async function savePlazaAppearance(actor, input) {
   const ownedItems = (ownedRows || []).map(r => `${r.item_type}:${r.item_id}`);
   const normalized = normalizeAppearance(input);
 
+  if (!isJobUnlocked(normalized.job, {
+    level: lvl.level,
+    tpHits: Number(metricsRow?.tpHits || 0),
+    isVip: ctx.isVip,
+    isGm: Boolean(ctx.gm?.isGm),
+  })) {
+    fail('CLASS_LOCKED', 403);
+  }
   if (!isCostumeUnlocked(normalized.costume, { level: lvl.level, isVip: ctx.isVip, ownedItems })) {
     fail(normalized.costume === 'commander' ? 'VIP_ITEM_LOCKED' : 'LEVEL_ITEM_LOCKED', 403);
   }

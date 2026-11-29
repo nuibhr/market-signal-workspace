@@ -595,37 +595,12 @@ export default function HomeLanding() {
               gap: 4,
               padding: '22px 10px 8px',
               borderRadius: 20,
-              background: 'radial-gradient(circle at 50% 65%, rgba(245, 194, 107, 0.2), rgba(7,12,20,0.55) 75%)',
+              backgroundImage: 'linear-gradient(180deg, rgba(7,12,20,0.22) 0%, rgba(7,12,20,0.72) 100%), url(/community/scenes/plaza-world-night.webp)',
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
               border: '1px solid rgba(245, 194, 107, 0.35)',
             }}
           >
-            <video
-              src="/media/motion/plaza-world-night-motion.mp4"
-              poster="/community/scenes/plaza-world-night.webp"
-              autoPlay
-              muted
-              loop
-              playsInline
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                inset: 0,
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                opacity: 0.72,
-                pointerEvents: 'none',
-              }}
-            />
-            <div
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                inset: 0,
-                background: 'linear-gradient(180deg, rgba(7,12,20,0.22) 0%, rgba(7,12,20,0.68) 100%)',
-                pointerEvents: 'none',
-              }}
-            />
             <img src="/community/costumes/braid-knight-standing.webp" alt="สาวผมเปียชุดอัศวิน" style={{ position: 'relative', zIndex: 2, width: '24%', maxWidth: 112, height: 'auto', filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.65))' }} />
             <img src="/community/costumes/npc-gm-nui.webp" alt="GM หนุ่ย" style={{ position: 'relative', zIndex: 2, width: '28%', maxWidth: 132, height: 'auto', filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.65))' }} />
             <img src="/community/costumes/veteran-commander-standing.webp" alt="เซียนกราฟชุดแม่ทัพทอง" style={{ position: 'relative', zIndex: 2, width: '25%', maxWidth: 118, height: 'auto', filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.65))' }} />

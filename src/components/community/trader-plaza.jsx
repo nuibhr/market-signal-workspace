@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import MarketNavigation from '../layout/market-navigation.jsx';
 import SmartBackLink from '../layout/smart-back-link.jsx';
-import { characters, costumes, jobName, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
+import { characters, costumes, isJobUnlocked, jobMeta, jobName, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
 import WardrobeModal, { PLAZA_DRAFT_KEY } from './wardrobe-modal.jsx';
 import ShareCardModal from './share-card-modal.jsx';
 import RoomDrawer from './room-drawer.jsx';
@@ -85,17 +85,30 @@ function roRoomVisual(room) {
   return { cls: styles.roSignBoardWaiting, label: '🟠 รอคน/GM ตอบ', tone: '#fbbf24' };
 }
 
+const AMBIENT_MOTES = [
+  { x: 18, y: 34, delay: '0s', size: 6 },
+  { x: 30, y: 58, delay: '-1.4s', size: 7 },
+  { x: 47, y: 45, delay: '-2.8s', size: 6 },
+  { x: 54, y: 52, delay: '-0.8s', size: 8 },
+  { x: 65, y: 38, delay: '-3.5s', size: 6 },
+  { x: 76, y: 56, delay: '-2.1s', size: 7 },
+  { x: 41, y: 74, delay: '-4.2s', size: 6 },
+  { x: 68, y: 72, delay: '-1.1s', size: 7 },
+  { x: 24, y: 70, delay: '-3.0s', size: 6 },
+  { x: 82, y: 42, delay: '-0.5s', size: 6 },
+];
+
 export default function TraderPlaza({ initialSnapshot }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [timeOfDay, setTimeOfDay] = useState(initialSnapshot.timeOfDay || 'night');
   const [appearance, setAppearance] = useState(initialSnapshot.viewer.appearance);
   const [zoom, setZoom] = useState(0.85);
   const [crowdTest, setCrowdTest] = useState(false);
-  const [motionBg, setMotionBg] = useState(true);
+  const [ambientFx, setAmbientFx] = useState(true);
   const [eventModalTab, setEventModalTab] = useState(null); // null | 'quests' | 'battle2r' | 'shop' | 'guide'
 
   // Walkable character position (% of 2000x1500 world)
-  const [pos, setPos] = useState({ x: 54, y: 74 });
+  const [pos, setPos] = useState({ x: 50, y: 72 });
   const [facing, setFacing] = useState('right');
   const [walking, setWalking] = useState(false);
   const [walkTarget, setWalkTarget] = useState(null);
@@ -426,6 +439,8 @@ export default function TraderPlaza({ initialSnapshot }) {
   const mySprite = spritePath(appearance);
   const myPetSprite = petSpritePath(appearance.pet);
   const myAlias = appearance.alias?.trim() || viewer.displayName || 'นักเดินทาง (คุณ)';
+  const myJob = jobMeta(appearance.job);
+  const canAdvanceFromNovice = viewer.authenticated && myJob.id === 'novice' && isJobUnlocked('explorer', { level: viewer.level, isVip: viewer.isVip, isGm: viewer.isGm });
   const myRankEmblem = viewer.rank?.emblem || '🌱';
   const xpPct = Math.round(((viewer.progress || 0) / 3) * 100);
 
@@ -519,7 +534,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                 className={styles.btnPrimary}
                 onClick={() => myOpenRoom ? setRoModal({ mode: 'view', roomId: myOpenRoom.id }) : setRoModal({ mode: 'create' })}
               >
-                {myOpenRoom ? '💬 เปิดห้องบนหัวฉัน' : '💬 ตั้งห้องบนหัว (RO)'}
+                {myOpenRoom ? '💬 เปิดห้องบนหัวฉัน' : '💬 ตั้งห้องถามบนหัว'}
               </button>
               <button
                 type="button"
@@ -537,10 +552,10 @@ export default function TraderPlaza({ initialSnapshot }) {
               <button
                 type="button"
                 className={styles.btnGhost}
-                onClick={() => setMotionBg(v => !v)}
-                title="สลับพื้นหลังเคลื่อนไหว Magnific Move"
+                onClick={() => setAmbientFx(v => !v)}
+                title="เปิด/ปิดแสงหิ่งห้อยและละอองแสงในลาน"
               >
-                {motionBg ? '🎬 ภาพขยับ: เปิด' : '🖼️ ภาพนิ่ง'}
+                {ambientFx ? '✨ แสงลาน: เปิด' : '✨ แสงลาน: ปิด'}
               </button>
               <button
                 type="button"
@@ -558,8 +573,12 @@ export default function TraderPlaza({ initialSnapshot }) {
               <button type="button" className={styles.btnGhost} onClick={() => setTimeOfDay(t => (t === 'night' ? 'day' : 'night'))}>
                 {timeOfDay === 'night' ? '☀️ กลางวัน' : '🌙 กลางคืน'}
               </button>
-              <button type="button" className={styles.btnGhost} onClick={() => setWardrobeOpen(true)}>
-                🎨 แต่งตัว
+              <button
+                type="button"
+                className={canAdvanceFromNovice ? styles.btnPrimary : styles.btnGhost}
+                onClick={() => setWardrobeOpen(true)}
+              >
+                {canAdvanceFromNovice ? '⚔️ เปลี่ยนคลาสได้แล้ว!' : '🎨 แต่งตัว & คลาส'}
               </button>
             </div>
           </div>
@@ -592,7 +611,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                 alt=""
                 className={styles.miniMapBg}
               />
-              <span className={`${styles.miniDot} ${styles.miniDotGm}`} style={{ left: '43%', top: '65%' }} />
+              <span className={`${styles.miniDot} ${styles.miniDotGm}`} style={{ left: '39%', top: '60%' }} />
               {displayedResidents.map(r => (
                 <span key={`m-${r.id}`} className={styles.miniDot} style={{ left: `${r.x}%`, top: `${r.y}%` }} />
               ))}
@@ -612,25 +631,34 @@ export default function TraderPlaza({ initialSnapshot }) {
                   walkTo(nx, ny, { pan: false });
                 }}
               >
-                {motionBg ? (
-                  <video
-                    key={timeOfDay}
-                    src={timeOfDay === 'day' ? '/media/motion/plaza-world-day-motion.mp4' : '/media/motion/plaza-world-night-motion.mp4'}
-                    poster={timeOfDay === 'day' ? '/community/scenes/plaza-world-day.webp' : '/community/scenes/plaza-world-night.webp'}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    className={styles.stageBg}
-                  />
-                ) : (
-                  <img
-                    src={timeOfDay === 'day' ? '/community/scenes/plaza-world-day.webp' : '/community/scenes/plaza-world-night.webp'}
-                    alt="ลานนักเทรดขนาดใหญ่ Nugaom"
-                    className={styles.stageBg}
-                  />
-                )}
+                {/* Crisp rock-solid 2.5D Plaza map (zero warped fountain or flapping roofs!) */}
+                <img
+                  src={timeOfDay === 'day' ? '/community/scenes/plaza-world-day.webp' : '/community/scenes/plaza-world-night.webp'}
+                  alt="ลานนักเทรดขนาดใหญ่ Nugaom"
+                  className={styles.stageBg}
+                />
                 <div className={styles.stageVignette} />
+                {ambientFx && (
+                  <div className={styles.ambientLayer} aria-hidden="true">
+                    {AMBIENT_MOTES.map((m, i) => (
+                      <span
+                        key={i}
+                        className={styles.ambientMote}
+                        style={{
+                          left: `${m.x}%`,
+                          top: `${m.y}%`,
+                          width: m.size,
+                          height: m.size,
+                          animationDelay: m.delay,
+                          background: timeOfDay === 'night'
+                            ? 'radial-gradient(circle, #fde68a 0%, rgba(251,191,36,0.2) 70%, transparent 100%)'
+                            : 'radial-gradient(circle, #ffffff 0%, rgba(254,243,199,0.3) 70%, transparent 100%)',
+                          boxShadow: timeOfDay === 'night' ? '0 0 12px rgba(251,191,36,0.9)' : '0 0 8px rgba(255,255,255,0.75)',
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
 
                 {walkTarget && (
                   <span
@@ -675,25 +703,36 @@ export default function TraderPlaza({ initialSnapshot }) {
                   <small>Pi · Trinity · ASL</small>
                 </button>
 
-                {/* CENTRAL EVENT, QUEST & 2R BATTLE BOARD — right beside central fountain with generous spacing! */}
+                {/* REAL PHYSICAL 2.5D CENTRAL EVENT & QUEST BULLETIN BOARD (visible in both Day & Night!) */}
                 <button
                   type="button"
-                  className={styles.stallPin}
-                  style={{ left: '66%', top: '53%', '--accent': '#f59e0b', borderColor: '#fbbf24', boxShadow: '0 0 24px rgba(245, 194, 107, 0.45)' }}
+                  className={styles.eventBoardPin}
+                  style={{ left: '61%', top: '59%' }}
                   onClick={() => setEventModalTab('quests')}
                 >
                   {(snapshot.economy?.readyCount || 0) > 0 && (
-                    <span className={styles.stallUnread}>{snapshot.economy.readyCount}</span>
+                    <span className={styles.stallUnread} style={{ top: -6, right: -4 }}>{snapshot.economy.readyCount}</span>
                   )}
-                  <strong>📋 บอร์ดกิจกรรมกลางลาน</strong>
-                  <small>รับเหรียญ · ศึก 2R · คู่มือ</small>
+                  <span className={styles.eventBoardWrap}>
+                    <span className={styles.eventBoardShadow} />
+                    <img
+                      src="/community/props/central-event-board.webp"
+                      alt="บอร์ดกิจกรรมกลางลาน"
+                      className={styles.eventBoardImg}
+                    />
+                    {timeOfDay === 'night' && <span className={styles.eventBoardLanternGlow} />}
+                  </span>
+                  <span className={styles.eventBoardLabel}>
+                    <span>📋 บอร์ดกิจกรรมกลางลาน</span>
+                    <small>รับเหรียญ · ศึก 2R · คู่มือ &amp; คลาส</small>
+                  </span>
                 </button>
 
-                {/* NPC GM NUI beside central fountain (clear of pool & player spawn) */}
+                {/* NPC GM NUI standing neatly on the left side of the central fountain */}
                 <button
                   type="button"
                   className={`${styles.actorPin} ${styles.actorPinGm}`}
-                  style={{ left: '43%', top: '65%', zIndex: 60 }}
+                  style={{ left: '39%', top: '60%', zIndex: 60 }}
                   onClick={() => setGmModalOpen(true)}
                 >
                   <span className={`${styles.speechBubble} ${styles.speechBubbleGm}`}>
@@ -888,7 +927,7 @@ export default function TraderPlaza({ initialSnapshot }) {
 
         {/* GM Knock-to-Answer Queue Panel */}
         {(viewer.isGm || roRooms.length > 0) && (
-          <section className={styles.gmQueueStrip} aria-label="คิวห้องถามสไตล์ RO">
+          <section className={styles.gmQueueStrip} aria-label="คิวห้องถามบนหัวในลาน">
             <div className={styles.sectionHeader}>
               <div>
                 <h3 style={{ margin: 0, color: '#fef3c7', fontSize: 17 }}>
@@ -1105,7 +1144,7 @@ export default function TraderPlaza({ initialSnapshot }) {
           initialSearch={ideaSearch}
         />
 
-        {/* RO-Style Question Chatroom Modal */}
+        {/* Floating Question Chatroom Modal */}
         {roModal && (
           <RoRoomModal
             mode={roModal.mode}

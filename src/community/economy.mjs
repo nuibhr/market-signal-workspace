@@ -178,7 +178,7 @@ export async function getMemberEconomyState(memberId, now = Date.now()) {
       claimables: [
         { id: 'daily_checkin', title: '⚡ เช็กอินประจำวัน', coins: 10, ready: false, claimed: false, hint: 'เข้า LINE แล้วกดเช็กอินรับทันที' },
         { id: 'daily_poll', title: '🐂 โหวตทิศทางตลาดวันนี้', coins: 10, ready: false, claimed: false, hint: 'โหวต Bull/Bear ด้านล่าง' },
-        { id: 'daily_social', title: '💬 ทักทายซุ้ม / ตั้งห้อง RO', coins: 15, ready: false, claimed: false, hint: 'ส่งข้อความหรือตั้งห้องถาม GM' },
+        { id: 'daily_social', title: '💬 ทักทายซุ้ม / ตั้งห้องถามบนหัว', coins: 15, ready: false, claimed: false, hint: 'ส่งข้อความหรือตั้งห้องถาม GM' },
         { id: 'weekly_2r_submit', title: '⚔️ ส่งแผนเข้าศึก 2R ประจำสัปดาห์', coins: 30, ready: false, claimed: false, hint: 'ส่งแผน R:R ≥ 1:2 สัปดาห์ละ 1 ครั้ง' },
       ],
       readyCount: 0,
@@ -244,7 +244,7 @@ export async function getMemberEconomyState(memberId, now = Date.now()) {
     },
     {
       id: 'daily_social',
-      title: '💬 ทักทายในซุ้มหรือตั้งห้อง RO',
+      title: '💬 ทักทายในซุ้มหรือตั้งห้องถามบนหัว',
       coins: 15,
       ready: didSocial && !claimedSet.has(`claim:daily_social:${today}`),
       claimed: claimedSet.has(`claim:daily_social:${today}`),

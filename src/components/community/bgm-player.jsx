@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import styles from './plaza.module.css';
 
 export const PLAZA_BGM_TRACKS = [
-  { id: 'prontera', label: '☀️ แสงเช้าเมืองนักเทรด', src: '/community/bgm/bgm-prontera-morning.mp3' },
-  { id: 'morroc', label: '🌙 ตลาดใต้แสงจันทร์', src: '/community/bgm/bgm-morroc-twilight.mp3' },
-  { id: 'payon', label: '🎋 ศาลาสายออม (Zen)', src: '/community/bgm/bgm-payon-zen.mp3' },
-  { id: 'geffen', label: '✨ หอคอยนักปราชญ์', src: '/community/bgm/bgm-geffen-starlight.mp3' },
+  { id: 'morning', label: '☀️ แสงเช้าลานนักออม', src: '/community/bgm/bgm-morning-plaza.mp3' },
+  { id: 'moonlight', label: '🌙 ลานตลาดใต้แสงจันทร์', src: '/community/bgm/bgm-moonlight-plaza.mp3' },
+  { id: 'zen', label: '🎋 ศาลาสงบสายปันผล', src: '/community/bgm/bgm-zen-pavilion.mp3' },
+  { id: 'starlight', label: '✨ หอคอยนักวิเคราะห์', src: '/community/bgm/bgm-starlight-tower.mp3' },
 ];
 
 const STORAGE_KEY = 'nugaom_plaza_bgm_v1';
@@ -86,7 +86,7 @@ export default function BgmPlayer({ timeOfDay = 'night' }) {
         style={{ padding: '4px 10px', fontSize: 12, borderRadius: 999 }}
         onClick={() => setPlaying(p => !p)}
       >
-        {playing ? '⏸️ พักเพลง' : '🎵 เปิด BGM RO'}
+        {playing ? '⏸️ พักเพลง' : '🎵 เปิดเพลงลาน'}
       </button>
       <button
         type="button"

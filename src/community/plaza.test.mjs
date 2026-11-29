@@ -5,6 +5,7 @@ import {
   computePrestigeRank,
   defaultAppearance,
   isCostumeUnlocked,
+  isJobUnlocked,
   isPetUnlocked,
   isTitleUnlocked,
   jobs,
@@ -171,9 +172,20 @@ test('GM role resolution recognizes Admin, Broker Staff, and Active Affiliate Pa
   }
 });
 
-test('6 characters, 8 jobs, Prestige Ranks (Diamond/Crown), Coin-owned unlocks, and hard-to-earn titles work strictly', () => {
+test('6 characters, Novice->Master Class Tree, Prestige Ranks, Coin-owned unlocks, and hard-to-earn titles work strictly', () => {
   assert.equal(characters.length, 6);
-  assert.equal(jobs.length, 8);
+  assert.equal(jobs.length, 9);
+  assert.equal(defaultAppearance.job, 'novice');
+  // Novice starts open at Lv.1, Tier 1 requires Lv.2, Tier 2 requires Lv.4 or TP>=1, Tier 3 requires Lv.6 or TP>=3 or VIP
+  assert.equal(isJobUnlocked('novice', { level: 1 }), true);
+  assert.equal(isJobUnlocked('explorer', { level: 1 }), false);
+  assert.equal(isJobUnlocked('explorer', { level: 2 }), true);
+  assert.equal(isJobUnlocked('tfex_strategist', { level: 3, tpHits: 0 }), false);
+  assert.equal(isJobUnlocked('tfex_strategist', { level: 4, tpHits: 0 }), true);
+  assert.equal(isJobUnlocked('tfex_strategist', { level: 2, tpHits: 1 }), true);
+  assert.equal(isJobUnlocked('portfolio_commander', { level: 5, tpHits: 0, isVip: false }), false);
+  assert.equal(isJobUnlocked('portfolio_commander', { level: 6, tpHits: 0, isVip: false }), true);
+  assert.equal(isJobUnlocked('portfolio_commander', { level: 1, tpHits: 0, isVip: true }), true);
   assert.equal(spritePath({ character: 'lady', costume: 'commander', pose: 'standing' }), '/community/costumes/lady-commander-standing.webp');
   assert.equal(spritePath({ character: 'alchemist', costume: 'scholar', pose: 'standing' }), '/community/costumes/alchemist-scholar-standing.webp');
 

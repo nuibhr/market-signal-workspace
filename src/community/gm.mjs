@@ -11,7 +11,7 @@ import { isDemoIdentity } from '../membership/demo-policy.mjs';
  * 4. Community Staff (community_staff table)
  *
  * Strictly least-privilege: Affiliate/Broker GMs can knock, claim, and answer
- * plaza RO chatrooms & chat in stalls, without gaining super-admin moderation.
+ * plaza floating chatrooms & chat in stalls, without gaining super-admin moderation.
  */
 export async function resolveGmIdentity(member, env = process.env) {
   if (!member || !member.id || isDemoIdentity(member)) {

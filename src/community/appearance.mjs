@@ -7,15 +7,17 @@ export const characters = [
   { id: 'alchemist', name: 'นักเล่นแร่ควอนต์ AI', role: 'สายโมเดล & สัญญาณ', hasSeated: false },
 ];
 
+// RPG Class Advancement Tree: Everyone starts as Novice (Lv.1), then advances to Class 1 (Lv.2), Class 2 (Lv.4), and Master (Lv.6 / VIP)!
 export const jobs = [
-  { id: 'explorer', name: 'นักสำรวจหุ้นไทย', detail: 'สแกนหุ้น SET / mai หาจังหวะต้นเทรนด์' },
-  { id: 'trend_hunter', name: 'นักล่าเทรนด์ Stage 2', detail: 'เกาะหุ้นผู้นำขาขึ้น คุมจุดตัดขาดทุนชัดเจน' },
-  { id: 'dr_ranger', name: 'นักสแกน DR ข้ามโลก', detail: 'เทรดหุ้นเทคฯ โลกผ่านกระดานไทยด้วย Fair Value' },
-  { id: 'tfex_strategist', name: 'จอมยุทธ์ TFEX', detail: 'วางแผน S50 / Gold Online ด้วย Risk-Reward' },
-  { id: 'dividend_sage', name: 'นักปราชญ์ปันผล', detail: 'สะสมหุ้นพื้นฐานแกร่ง ปันผลสม่ำเสมอ' },
-  { id: 'quant_alchemist', name: 'นักเล่นแร่ควอนต์ AI', detail: 'ผสาน AI Chart Scan + Backtest 2R' },
-  { id: 'risk_knight', name: 'อัศวินคุมความเสี่ยง 2R', detail: 'วินัย Position Sizing แกร่งไม่แพ้ตลาด' },
-  { id: 'portfolio_commander', name: 'แม่ทัพพอร์ตลงทุน', detail: 'จัดสรรพอร์ตหลายตลาดแบบมืออาชีพ' },
+  { id: 'novice', tier: 0, tierLabel: 'เริ่มต้น · Lv.1', minLevel: 1, icon: '🌱', name: 'โนวิส (นักฝึกหัดลาน)', detail: 'คลาสเริ่มต้นของทุกคน — สะสมครบ 3 วัน (Lv.2) เพื่อเลือกเปลี่ยนคลาสสายเทรดที่ชอบ!', requirement: 'คลาสเริ่มต้น (Lv.1)' },
+  { id: 'explorer', tier: 1, tierLabel: 'คลาสขั้น 1 · Lv.2', minLevel: 2, icon: '⚔️', name: 'นักสำรวจหุ้นไทย', detail: 'สแกนหุ้น SET / mai หาจังหวะต้นเทรนด์', requirement: 'Lv.2 (สะสม 3 วัน) หรือ VIP' },
+  { id: 'trend_hunter', tier: 1, tierLabel: 'คลาสขั้น 1 · Lv.2', minLevel: 2, icon: '🏹', name: 'นักล่าเทรนด์ Stage 2', detail: 'เกาะหุ้นผู้นำขาขึ้น คุมจุดตัดขาดทุนชัดเจน', requirement: 'Lv.2 (สะสม 3 วัน) หรือ VIP' },
+  { id: 'dr_ranger', tier: 1, tierLabel: 'คลาสขั้น 1 · Lv.2', minLevel: 2, icon: '🌐', name: 'นักสแกน DR ข้ามโลก', detail: 'เทรดหุ้นเทคฯ โลกผ่านกระดานไทยด้วย Fair Value', requirement: 'Lv.2 (สะสม 3 วัน) หรือ VIP' },
+  { id: 'dividend_sage', tier: 1, tierLabel: 'คลาสขั้น 1 · Lv.2', minLevel: 2, icon: '📜', name: 'นักปราชญ์ปันผล', detail: 'สะสมหุ้นพื้นฐานแกร่ง ปันผลสม่ำเสมอ', requirement: 'Lv.2 (สะสม 3 วัน) หรือ VIP' },
+  { id: 'tfex_strategist', tier: 2, tierLabel: 'คลาสขั้นสูง · Lv.4', minLevel: 4, icon: '🔥', name: 'จอมยุทธ์ TFEX', detail: 'วางแผน S50 / Gold Online ด้วย Risk-Reward', requirement: 'Lv.4 หรือแผนถึง TP ≥ 1 / VIP' },
+  { id: 'quant_alchemist', tier: 2, tierLabel: 'คลาสขั้นสูง · Lv.4', minLevel: 4, icon: '🧪', name: 'นักแปรธาตุควอนต์ AI', detail: 'ผสาน AI Chart Scan + Backtest 2R', requirement: 'Lv.4 หรือแผนถึง TP ≥ 1 / VIP' },
+  { id: 'risk_knight', tier: 2, tierLabel: 'คลาสขั้นสูง · Lv.4', minLevel: 4, icon: '🛡️', name: 'อัศวินคุมความเสี่ยง 2R', detail: 'วินัย Position Sizing แกร่งไม่แพ้ตลาด', requirement: 'Lv.4 หรือแผนถึง TP ≥ 1 / VIP' },
+  { id: 'portfolio_commander', tier: 3, tierLabel: 'คลาสตำนาน · Lv.6', minLevel: 6, icon: '👑', name: 'แม่ทัพพอร์ตลงทุน', detail: 'จัดสรรพอร์ตหลายตลาดแบบมืออาชีพ', requirement: 'Lv.6 หรือแผนถึง TP ≥ 3 / VIP' },
 ];
 
 export const costumes = [
@@ -85,7 +87,7 @@ export const poses = ['standing', 'seated'];
 
 export const defaultAppearance = {
   character: 'short',
-  job: 'explorer',
+  job: 'novice',
   costume: 'traveler',
   pose: 'standing',
   pet: 'cat',
@@ -228,8 +230,23 @@ export function isPetUnlocked(petId, { level = 1, isVip = false, authenticated =
   return level >= item.minLevel;
 }
 
+export function jobMeta(jobId) {
+  return jobs.find(j => j.id === jobId) || jobs[0];
+}
+
 export function jobName(jobId) {
-  return jobs.find(j => j.id === jobId)?.name || jobs[0].name;
+  return jobMeta(jobId).name;
+}
+
+export function isJobUnlocked(jobId, { level = 1, tpHits = 0, isVip = false, isGm = false } = {}) {
+  const item = jobs.find(j => j.id === jobId);
+  if (!item) return false;
+  if (item.tier === 0) return true;
+  if (isGm || isVip) return true;
+  if (item.tier === 1) return level >= 2;
+  if (item.tier === 2) return level >= 4 || tpHits >= 1;
+  if (item.tier === 3) return level >= 6 || tpHits >= 3;
+  return level >= item.minLevel;
 }
 
 export function spritePath({ character = 'short', costume = 'traveler', pose = 'standing' } = {}) {

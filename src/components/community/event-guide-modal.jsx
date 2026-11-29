@@ -6,8 +6,10 @@ import {
   costumes,
   earnedTitles,
   isCostumeUnlocked,
+  isJobUnlocked,
   isPetUnlocked,
   isTitleUnlocked,
+  jobs,
   petSpritePath,
   pets,
   prestigeRanks,
@@ -130,7 +132,7 @@ export default function EventGuideModal({
         itemId === 'ai_credits_3'
           ? `แลก ${label} สำเร็จ! เครดิตถามน้องออม AI คงเหลือ ${data.aiBalance} ครั้ง`
           : itemId === 'priority_gm_pass'
-            ? `แลก ${label} สำเร็จ! เปิดใช้งานได้ทันทีตอนกด "ตั้งห้องบนหัว (RO)"`
+            ? `แลก ${label} สำเร็จ! เปิดใช้งานได้ทันทีตอนกด "ตั้งห้องถามบนหัว"`
             : `ปลดล็อก ${label} ถาวรแล้ว! เข้าไปสวมใส่ในตู้เสื้อผ้าได้เลย ✨`;
       setOkMsg(msg);
       onNotice?.(msg);
@@ -508,8 +510,27 @@ export default function EventGuideModal({
             <div style={{ padding: 14, borderRadius: 14, background: 'rgba(15,23,42,0.72)', border: '1px solid rgba(148,163,184,0.2)', fontSize: 13, color: '#e2e8f0', lineHeight: 1.65 }}>
               <strong style={{ color: '#fde68a', display: 'block', marginBottom: 4 }}>🎮 วิธีเล่นลานนักเทรดแบบเข้าใจใน 30 วินาที</strong>
               1. <b>คลิกพื้นหรือกด WASD / ลูกศร</b> เพื่อเดินเล่นบนลาน · คลิกบน Mini-Map เพื่อวาร์ปไปจุดนั้นทันที<br />
-              2. <b>กด &ldquo;💬 ตั้งห้องบนหัว (RO)&rdquo;</b> เพื่อตั้งหัวข้อถาม ป้ายจะลอยติดหัวคุณและเดินตามไปได้ทุกที่ — ห้องจะเปลี่ยนสีจาก 🟠 รอตอบ → 🔵 GM เคาะคุย → 🟢 มีคนตอบแล้ว<br />
-              3. <b>เก็บเหรียญ 🪙 ฟรีทุกวัน</b> จากเช็กอิน (+10), โหวตตลาด (+10), คุยซุ้ม/ตั้งห้อง (+15), ครบ 7 วันโบนัส (+50), ส่งแผนศึก 2R (+30) เอาไปแลกเครดิตถามน้องออม AI, บัตรคิวพิเศษ GM หรือชุด/สัตว์เลี้ยงถาวร!
+              2. <b>กด &ldquo;💬 ตั้งห้องถามบนหัว&rdquo;</b> เพื่อตั้งหัวข้อถาม ป้ายจะลอยติดหัวคุณและเดินตามไปได้ทุกที่ — ห้องจะเปลี่ยนสีจาก 🟠 รอตอบ → 🔵 GM เคาะคุย → 🟢 มีคนตอบแล้ว<br />
+              3. <b>ระบบเปลี่ยนคลาส:</b> ทุกคนเริ่มต้นเป็น <b>🌱 โนวิส (Lv.1)</b> เมื่อเช็กอิน/สแกนครบ 3 วัน (Lv.2) จะเลือกเปลี่ยนคลาสขั้น 1 ได้ 4 สาย และอัปต่อเป็นคลาสขั้นสูง (Lv.4) / คลาสตำนาน (Lv.6)!<br />
+              4. <b>เก็บเหรียญ 🪙 ฟรีทุกวัน</b> จากเช็กอิน (+10), โหวตตลาด (+10), คุยซุ้ม/ตั้งห้อง (+15), ครบ 7 วันโบนัส (+50), ส่งแผนศึก 2R (+30) เอาไปแลกเครดิตถามน้องออม AI, บัตรคิวพิเศษ GM หรือชุด/สัตว์เลี้ยงถาวร!
+            </div>
+
+            <div>
+              <h4 style={{ margin: '0 0 8px', fontSize: 14, color: '#a78bfa' }}>⚔️ สายเปลี่ยนคลาสอาชีพ (เริ่มต้นโนวิส → อัปเลเวลปลดล็อก)</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 }}>
+                {jobs.map(j => {
+                  const ok = isJobUnlocked(j.id, { level: viewer.level, tpHits: metrics.tpHits || 0, isVip: viewer.isVip, isGm: viewer.isGm });
+                  return (
+                    <div key={j.id} style={{ padding: '8px 11px', borderRadius: 10, background: 'rgba(15,23,42,0.68)', border: `1px solid ${ok ? 'rgba(167,139,250,0.45)' : 'rgba(148,163,184,0.16)'}` }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: ok ? '#e9d5ff' : '#94a3b8' }}>
+                        <span>{ok ? '✅ ' : '🔒 '}{j.icon} {j.name}</span>
+                        <small style={{ fontSize: 10, color: '#fbbf24' }}>{j.tierLabel}</small>
+                      </div>
+                      <small style={{ fontSize: 11, color: '#94a3b8' }}>{j.requirement}</small>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <div>

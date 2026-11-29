@@ -181,11 +181,11 @@ export default function RoRoomModal({
   // Create mode before room exists
   if (mode === 'create' && !detail) {
     return (
-      <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label="ตั้งห้องถาม GM สไตล์ RO">
+      <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label="ตั้งห้องถามบนหัว">
         <div className={styles.modalCard} style={{ maxWidth: 540 }}>
           <div className={styles.modalHeader}>
             <div>
-              <h3>💬 ตั้งป้ายห้องถามบนหัว (สไตล์ RO)</h3>
+              <h3>💬 ตั้งป้ายห้องถามบนหัว</h3>
               <p className={styles.sectionSub}>ป้ายคำถามจะลอยบนหัวตัวละครของคุณกลางลาน แล้วทีม GM / พาร์ทเนอร์จะเดินมาเคาะห้องตอบให้ทันที</p>
             </div>
             <button type="button" className={styles.closeBtn} onClick={onClose}>×</button>
