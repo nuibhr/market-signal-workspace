@@ -3,14 +3,52 @@ import { defaultAppearance, petSpritePath, readAppearance, spritePath } from './
 const MAX_PLAYERS = 100;
 const TTL_MS = 120_000;
 const EMOTE_TTL_MS = 7_000;
-const VALID_EMOTES = new Set(['', 'bull', 'bear', 'tp', 'fire', 'coffee', 'wave']);
-const VALID_ZONES = new Set(['courtyard', 'thai', 'dr', 'tfex', 'us', 'lounge', 'forex', 'fountain']);
+const SHOUT_TTL_MS = 15 * 60_000;
+const MAX_SHOUTS = 25;
+const VALID_EMOTES = new Set(['', 'bull', 'bear', 'tp', 'fire', 'coffee', 'wave', 'heart', 'bell']);
+const VALID_ZONES = new Set(['courtyard', 'thai', 'dr', 'tfex', 'us', 'lounge', 'forex', 'fountain', 'cafe', 'bench', 'gazebo']);
 
 function store() {
   if (!globalThis.__nugaomPlazaPresence) {
     globalThis.__nugaomPlazaPresence = new Map();
   }
   return globalThis.__nugaomPlazaPresence;
+}
+
+function shoutStore() {
+  if (!globalThis.__nugaomPlazaShouts) {
+    globalThis.__nugaomPlazaShouts = [];
+  }
+  return globalThis.__nugaomPlazaShouts;
+}
+
+export function pushPlazaShout({ id, senderId, alias, level = 1, isVip = false, text, x = 50, y = 70, kind = 'say' }, now = Date.now()) {
+  const clean = String(text || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 140);
+  if (!clean) return null;
+  const list = shoutStore();
+  const entry = {
+    id: id || `${now}-${Math.random().toString(36).slice(2, 8)}`,
+    senderId,
+    alias: String(alias || 'นักเดินทาง').slice(0, 24),
+    level: Math.max(1, Math.floor(Number(level) || 1)),
+    isVip: Boolean(isVip),
+    text: clean,
+    x: Number(x) || 50,
+    y: Number(y) || 70,
+    kind,
+    createdAt: now,
+  };
+  list.push(entry);
+  while (list.length > MAX_SHOUTS) list.shift();
+  return entry;
+}
+
+export function listPlazaShouts(now = Date.now()) {
+  const list = shoutStore();
+  while (list.length && now - list[0].createdAt > SHOUT_TTL_MS) {
+    list.shift();
+  }
+  return list.slice(-18);
 }
 
 function clamp(v, min, max, fallback) {
@@ -49,6 +87,8 @@ export function upsertWalker(id, payload = {}, now = Date.now()) {
   }
 
   const appearance = payload.appearance ? readAppearance(payload.appearance) : prev?.appearance || defaultAppearance;
+  const pose = payload.pose === 'seated' ? 'seated' : payload.pose === 'standing' ? 'standing' : appearance.pose;
+  const effectiveAppearance = { ...appearance, pose };
   const x = clamp(payload.x, 4, 96, prev?.x ?? 50);
   const y = clamp(payload.y, 18, 94, prev?.y ?? 72);
   const facing = payload.facing === 'left' ? 'left' : payload.facing === 'right' ? 'right' : (prev?.facing || 'right');
@@ -63,12 +103,13 @@ export function upsertWalker(id, payload = {}, now = Date.now()) {
     level: Math.max(1, Math.min(99, Math.floor(Number(payload.level ?? prev?.level ?? 1)))),
     isVip: Boolean(payload.isVip ?? prev?.isVip ?? false),
     isGuest: Boolean(payload.isGuest ?? prev?.isGuest ?? false),
-    appearance,
-    sprite: spritePath(appearance),
-    petSprite: petSpritePath(appearance.pet),
+    appearance: effectiveAppearance,
+    sprite: spritePath(effectiveAppearance),
+    petSprite: petSpritePath(effectiveAppearance.pet),
     x,
     y,
     facing,
+    pose,
     zone,
     bubble,
     emote: hasEmote ? emote : (prev && now < prev.emoteUntil ? prev.emote : ''),
@@ -93,6 +134,8 @@ export function listWalkers({ excludeId = null, limit = MAX_PLAYERS, now = Date.
       isGuest: entry.isGuest,
       sprite: entry.sprite,
       petSprite: entry.petSprite,
+      appearance: { character: entry.appearance.character, costume: entry.appearance.costume, job: entry.appearance.job,
+        pose: entry.pose, title: entry.appearance.title, hat: entry.appearance.hat, hand: entry.appearance.hand },
       costume: entry.appearance?.costume || 'traveler',
       title: entry.appearance?.title || 'นักเดินทางตลาดหุ้น',
       x: entry.x,
@@ -109,5 +152,6 @@ export function listWalkers({ excludeId = null, limit = MAX_PLAYERS, now = Date.
     onlineCount: map.size,
     capacity: MAX_PLAYERS,
     walkers: out,
+    shouts: listPlazaShouts(now),
   };
 }

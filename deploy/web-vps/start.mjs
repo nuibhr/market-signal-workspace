@@ -16,4 +16,15 @@ const server=http.createServer((req,res)=>{
  req.headers['x-forwarded-for']=req.headers['x-nugaom-client-ip']||'';delete req.headers['x-nugaom-client-ip'];
  handle(req,res).catch(()=>{if(!res.headersSent)res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end('{"code":"SERVER_TEMPORARILY_UNAVAILABLE"}');});
 });server.requestTimeout=100000;server.headersTimeout=15000;server.listen(3000,'0.0.0.0');
-for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});
+let stopWeekly2R;
+if (process.env.COMMUNITY_2R_SETTLEMENT_ENABLED === 'true') {
+ const {startWeekly2RSettlement}=await import('../../src/community/weekly-2r-settlement.mjs');
+ console.log('community-2r settlement scheduled');
+ stopWeekly2R=startWeekly2RSettlement({
+  onResult: result => {
+   if (result.instruments || result.rewarded || result.rewardRetries) console.log('community-2r', JSON.stringify(result));
+  },
+  onError: () => console.error('community-2r settlement failed'),
+ });
+}
+for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{stopWeekly2R?.();server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});

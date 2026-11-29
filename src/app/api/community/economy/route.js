@@ -1,3 +1,4 @@
+import { redeemGear } from '../../../../community/gear-store.mjs';
 import { currentMember, privateHeaders, sameOrigin } from '../../../../membership/server.mjs';
 import { claimPlazaReward, purchasePlazaItem, submitWeekly2RPlan } from '../../../../community/economy.mjs';
 import { rateLimit, readJsonBody, requestErrorResponse } from '../../../../security/request-guard.mjs';
@@ -20,6 +21,9 @@ export async function POST(request) {
     const action = body?.action;
     if (action === 'claim') {
       return Response.json(await claimPlazaReward(member, body?.rewardId), { headers: privateHeaders });
+    }
+    if (action === 'gear') {
+      return Response.json(await redeemGear(member, body), { headers: privateHeaders });
     }
     if (action === 'buy') {
       return Response.json(await purchasePlazaItem(member, { itemType: body?.itemType, itemId: body?.itemId }), { headers: privateHeaders });

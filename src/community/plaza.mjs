@@ -1,3 +1,5 @@
+import { gearSlots } from './gear.mjs';
+import { ownedPlazaItems } from './gear-store.mjs';
 import { storage } from '../storage/database.mjs';
 import { withBilling } from '../billing/store.mjs';
 import { membershipFor } from '../membership/rights.mjs';
@@ -27,14 +29,14 @@ const fail = (code, status = 400) => {
   throw new RequestError(code, status);
 };
 
-// Coordinates on the vast 2200x1650 Grand Trader Plaza world map (Forex removed; News & Events added!)
+// Coordinates on the expanded 3200x2100 Grand Trader Plaza v2 world map (aligned with physical stalls!)
 export const STALL_LAYOUT = [
-  { id: 'thai', kind: 'room', label: 'ซุ้มหุ้นไทย', short: 'SET / mai', accent: '#34d399', x: 11, y: 24, href: '/thai' },
-  { id: 'lounge', kind: 'room', label: 'ศาลาหนุ่มนักออม', short: 'คุยชิล / ถามโค้ช', accent: '#c084fc', x: 33, y: 12, href: '/account' },
-  { id: 'dr', kind: 'room', label: 'ซุ้ม DR โลก', short: 'DR80 / DR23', accent: '#f5c26b', x: 66, y: 12, href: '/dr' },
-  { id: 'tfex', kind: 'room', label: 'ลาน TFEX', short: 'S50 / GO / SVF', accent: '#fb923c', x: 88, y: 24, href: '/tfex' },
-  { id: 'us', kind: 'room', label: 'ซุ้ม Wall Street', short: 'US & ETF', accent: '#38bdf8', x: 13, y: 76, href: '/us' },
-  { id: 'news_event', kind: 'news_event', label: '📻 ซุ้มข่าวเสียงสด', short: 'ข่าวหุ้น + เสียง AI', accent: '#f472b6', x: 87, y: 76, href: '/calendar' },
+  { id: 'thai', kind: 'room', label: 'ซุ้มหุ้นไทย', short: 'SET / mai', accent: '#34d399', x: 11, y: 31, href: '/thai' },
+  { id: 'lounge', kind: 'room', label: 'ศาลาหนุ่มนักออม', short: 'คุยชิล / ถามโค้ช', accent: '#c084fc', x: 24, y: 21, href: '/account' },
+  { id: 'dr', kind: 'room', label: 'ซุ้ม DR โลก', short: 'DR80 / DR23', accent: '#f5c26b', x: 38, y: 15, href: '/dr' },
+  { id: 'tfex', kind: 'room', label: 'ลาน TFEX', short: 'S50 / GO / SVF', accent: '#fb923c', x: 62, y: 16, href: '/tfex' },
+  { id: 'us', kind: 'room', label: 'ซุ้ม Wall Street', short: 'US & ETF', accent: '#38bdf8', x: 89, y: 34, href: '/us' },
+  { id: 'news_event', kind: 'news_event', label: '📻 ซุ้มข่าวเสียงสด', short: 'ข่าวหุ้น + เสียง AI', accent: '#f472b6', x: 74, y: 49, href: '/calendar' },
 ];
 
 const DEFAULT_EVENTS = [
@@ -65,12 +67,12 @@ const DEFAULT_EVENTS = [
 ];
 
 const RESIDENT_SLOTS = [
-  { x: 26, y: 38 },
-  { x: 74, y: 38 },
-  { x: 25, y: 63 },
-  { x: 75, y: 63 },
-  { x: 39, y: 78 },
-  { x: 61, y: 78 },
+  { x: 25, y: 35 },
+  { x: 75, y: 35 },
+  { x: 31, y: 69 },
+  { x: 69, y: 69 },
+  { x: 37, y: 78 },
+  { x: 63, y: 78 },
   { x: 37, y: 29 },
   { x: 63, y: 29 },
 ];
@@ -391,7 +393,7 @@ export async function getPlazaSnapshot(actor = null) {
       ? storage.first('SELECT balance, lifetime_earned FROM community_coin_wallets WHERE member_id=?', ctx.member.id).catch(() => null)
       : Promise.resolve(null),
     ctx
-      ? storage.all('SELECT item_type, item_id FROM community_owned_items WHERE member_id=?', ctx.member.id).catch(() => [])
+      ? ownedPlazaItems(ctx.member.id).catch(() => [])
       : Promise.resolve([]),
     storage.all('SELECT id, title, summary, category, badge_reward, coin_reward FROM community_events WHERE active=1 ORDER BY created_at DESC LIMIT 5').catch(() => []),
     getMemberEconomyState(ctx?.member?.id || null).catch(() => ({ balance: 0, lifetimeEarned: 0, priorityPasses: 0, claimables: [], readyCount: 0 })),
@@ -467,6 +469,7 @@ export async function getPlazaSnapshot(actor = null) {
         isVip: ctx.isVip,
         canInteract: ctx.canInteract,
         canPost: ctx.canPost,
+        scannerBriefAccess: ctx.rights.capabilities.voiceAlerts && ctx.rights.capabilities.autoPickFeed,
         isTeam: ctx.team,
         isAdmin: ctx.admin,
         isGm: Boolean(ctx.gm?.isGm),
@@ -614,6 +617,7 @@ export async function getPlazaSnapshot(actor = null) {
     stalls,
     residents,
     liveWalkers: livePresence.walkers,
+    liveShouts: livePresence.shouts || [],
     presenceCapacity: livePresence.capacity,
     scannerFeed,
     dailyPoll,
@@ -654,12 +658,15 @@ export async function savePlazaAppearance(actor, input) {
       ctx.member.id,
       ctx.member.id
     ).catch(() => null),
-    storage.all('SELECT item_type, item_id FROM community_owned_items WHERE member_id=?', ctx.member.id).catch(() => []),
+    ownedPlazaItems(ctx.member.id).catch(() => []),
   ]);
   const lvl = levelFromDays(dayRow?.days || 0);
   const ownedItems = (ownedRows || []).map(r => `${r.item_type}:${r.item_id}`);
   const normalized = normalizeAppearance(input);
 
+  if (gearSlots.some(slot => normalized[slot] !== 'none' && !ownedItems.includes(slot + ':' + normalized[slot]))) {
+    fail('GEAR_LOCKED', 403);
+  }
   if (!isJobUnlocked(normalized.job, {
     level: lvl.level,
     tpHits: Number(metricsRow?.tpHits || 0),

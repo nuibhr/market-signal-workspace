@@ -47,6 +47,7 @@
     "d1:verify": "node --env-file=.env.local scripts/d1-migrate.mjs verify deploy/cloudflare/wrangler.remote.jsonc",
     "d1:unchanged": "node --env-file=.env.local scripts/d1-migrate.mjs unchanged",
     "test": "node scripts/test.mjs",
+    "community:2r": "node scripts/settle-weekly-2r.mjs",
     "cloud:deploy:web:legacy": "wrangler deploy --config wrangler.jsonc",
     "cloud:deploy:web-data": "wrangler deploy --config deploy/cloudflare/wrangler.web-data.jsonc",
     "check:release": "node scripts/check-release-readiness.mjs"

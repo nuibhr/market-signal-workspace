@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 const EMPTY_LINES = Object.freeze([]);
 const TIMEFRAME_LABELS = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1D' };
 
-export default function CandlestickChart({ symbol, timeframe = '1d', bars = null, analysis = null, indicators = {}, chartStyle = 'candles', chartRange = 'recent', loading = false, scanning = false, scanMessage = '', source = 'ตลาด', timeZone = 'Asia/Bangkok', priceLines = EMPTY_LINES }) {
+export default function CandlestickChart({ symbol, timeframe = '1d', bars = null, analysis = null, indicators = {}, chartStyle = 'candles', chartRange = 'recent', loading = false, scanning = false, scanMessage = '', source = 'ตลาด', timeZone = 'Asia/Bangkok', priceLines = EMPTY_LINES, markers = EMPTY_LINES, pricePrecision }) {
   const containerRef = useRef(null);
   const candles = useMemo(() => bars ?? [], [bars]);
 
@@ -15,7 +15,7 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
 
     async function mountChart() {
       if (!containerRef.current) return;
-      const { createChart, CandlestickSeries, HistogramSeries, LineSeries, ColorType, LineStyle, TickMarkType } = await import('lightweight-charts');
+      const { createChart, CandlestickSeries, HistogramSeries, LineSeries, ColorType, LineStyle, TickMarkType, createSeriesMarkers } = await import('lightweight-charts');
       if (cancelled || !containerRef.current) return;
 
       const container = containerRef.current;
@@ -45,7 +45,7 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
           } } : {}) },
         localization: { locale: 'en-US', ...(thaiIntraday ? { timeFormatter: time => typeof time === 'number' ? fullTime.format(new Date(time * 1000)) : String(time) } : {}) },
       });
-      const precision = symbol.includes('/') ? symbol.endsWith('/JPY') ? 3 : 5 : (candles.at(-1)?.close ?? 1) < 1 ? 4 : 2;
+      const precision = pricePrecision ?? (symbol.includes('/') ? symbol.endsWith('/JPY') ? 3 : 5 : (candles.at(-1)?.close ?? 1) < 1 ? 4 : 2);
       const priceFormat = { type: 'price', precision, minMove: 10 ** -precision };
       const series = chartStyle === 'line'
         ? chart.addSeries(LineSeries, { color: '#6bdac3', lineWidth: 2, priceFormat })
@@ -54,6 +54,7 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
           priceFormat,
         });
       series.setData(chartStyle === 'line' ? candles.map(bar => ({ time: bar.time, value: bar.close })) : candles);
+      if (markers.length) createSeriesMarkers(series, markers);
       const encoded = new TextEncoder().encode(JSON.stringify(candles.map(({time,open,high,low,close,volume}) => [time,open,high,low,close,volume])));
       if (globalThis.crypto?.subtle) {
         const digest = await crypto.subtle.digest('SHA-256', encoded);
@@ -124,7 +125,7 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
       observer?.disconnect();
       chart?.remove();
     };
-  }, [candles, analysis, bars, indicators, timeframe, chartStyle, chartRange, symbol, timeZone, priceLines]);
+  }, [candles, analysis, bars, indicators, timeframe, chartStyle, chartRange, symbol, timeZone, priceLines, markers, pricePrecision]);
 
   return (
     <div className={`chart-surface ${scanning ? 'is-ai-scanning' : ''}`}>

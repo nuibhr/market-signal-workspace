@@ -5,6 +5,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import MarketNavigation from '../layout/market-navigation.jsx';
 import SmartBackLink from '../layout/smart-back-link.jsx';
+import EquippedSprite from './equipped-sprite.jsx';
+import { gear } from '../../community/gear.mjs';
 import { characters, costumes, isJobUnlocked, jobMeta, jobName, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
 import WardrobeModal, { PLAZA_DRAFT_KEY } from './wardrobe-modal.jsx';
 import ShareCardModal from './share-card-modal.jsx';
@@ -14,10 +16,59 @@ import RoRoomModal from './ro-room-modal.jsx';
 import NewsEventBoard from './news-event-board.jsx';
 import EventGuideModal from './event-guide-modal.jsx';
 import BgmPlayer from './bgm-player.jsx';
+import PlazaScannerBriefs from './plaza-scanner-briefs.jsx';
+import { SoundControl } from '../monitor/monitor-provider.jsx';
+import TickerMessageBody from './ticker-message.jsx';
 import styles from './plaza.module.css';
 
-const WORLD_W = 2000;
-const WORLD_H = 1500;
+const WORLD_W = 3200;
+const WORLD_H = 2100;
+const ZOOM_LEVELS = [0.4, 0.65, 1];
+const WALK_DURATION_MS = 850;
+
+// Interactive physical landmarks aligned with the 2560x1680 v2 Day & Night Plaza maps
+const PLAZA_INTERACTABLES = [
+  { id: 'bench-nw', kind: 'sit', label: '🪑 นั่งม้านั่ง (ซ้ายบน)', x: 39, y: 40, bubble: 'นั่งพักชมวิวริมน้ำพุ ☕' },
+  { id: 'bench-ne', kind: 'sit', label: '🪑 นั่งม้านั่ง (ขวาบน)', x: 61, y: 40, bubble: 'นั่งส่องกราฟสบายๆ ริมลาน 📈' },
+  { id: 'bench-sw', kind: 'sit', label: '🪑 นั่งม้านั่ง (ซ้ายล่าง)', x: 39, y: 58, bubble: 'นั่งรอดูสัญญาณ Stage 2 ✨' },
+  { id: 'bench-se', kind: 'sit', label: '🪑 นั่งม้านั่ง (ขวาล่าง)', x: 62, y: 58, bubble: 'พักสายตา เตรียมแผน 2R 🎯' },
+  { id: 'cafe', kind: 'cafe', label: '☕ จิบกาแฟระเบียงลาน', x: 20, y: 74, bubble: 'จิบกาแฟอุ่นๆ รอตลาดเปิด ☕✨' },
+  { id: 'bell', kind: 'bell', label: '🔔 ลั่นระฆังเปิดตลาด', x: 78, y: 26, bubble: '🔔 ลั่นระฆังเปิดตลาด! ขอให้เขียวทั้งพอร์ต!' },
+  { id: 'fountain', kind: 'wish', label: '⛲ น้ำพุเสี่ยงทาย', x: 50, y: 49, bubble: '' },
+  { id: 'gazebo', kind: 'gazebo', label: '📚 ศาลาอ่านแผน 2R', x: 79, y: 76, bubble: 'กำลังอ่านแผนเทรด 2R ในศาลาซากุระ 🌸' },
+];
+
+const TRADER_FORTUNES = [
+  '🌟 ดวงเทรดวันนี้: เจอหุ้น Stage 2 ต้นเทรนด์ — คุม SL เป๊ะ มีลุ้นทะลุ 2R!',
+  '🍀 ดวงเทรดวันนี้: ใจเย็นรอดูแท่งปิด ไม่ไล่ราคา — พอร์ตนิ่งกำไรยั่งยืน!',
+  '🔥 ดวงเทรดวันนี้: จังหวะ DR หุ้นโลก & หุ้นไทยปันผลเด่น — เช็ก Fair Value ก่อนเข้า!',
+  '💎 ดวงเทรดวันนี้: รักษาวินัย Position Sizing 1% ต่อไม้ — ชนะระยะยาวแน่นอน!',
+  '🎯 ดวงเทรดวันนี้: โฟกัสแค่ 2-3 ตัวที่ชัดที่สุด ไม่ต้องเฝ้าทั้งกระดาน!',
+];
+
+function playPlazaChime(kind = 'ding') {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes = kind === 'bell' ? [523.25, 659.25, 1046.5] : kind === 'wish' ? [587.33, 880, 1174.66] : [660, 880];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = kind === 'bell' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.11, now + idx * 0.08 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + (kind === 'bell' ? 1.1 : 0.45));
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.08);
+      osc.stop(now + idx * 0.08 + 1.2);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 1500);
+  } catch {}
+}
 
 const EMOTES = [
   { id: 'bull', label: '🐂 กระทิงมา!' },
@@ -44,6 +95,8 @@ function generateCrowdSimulation(count = 94) {
   const list = [];
   const charIds = characters.map(c => c.id);
   const costIds = costumes.map(c => c.id);
+  const hats = gear.filter(item => item.slot === 'hat');
+  const hands = gear.filter(item => item.slot === 'hand');
   const petIds = ['none', 'none', 'cat', 'owl', 'bull'];
   for (let i = 0; i < count; i++) {
     const angle = (i * 2.39996) % (Math.PI * 2);
@@ -62,7 +115,8 @@ function generateCrowdSimulation(count = 94) {
       level: 1 + (i % 9),
       isVip: costume === 'commander',
       rank: { emblem: CROWD_EMBLEMS[i % CROWD_EMBLEMS.length] },
-      appearance: { character, job: 'explorer', costume, pose: 'standing', pet, title: 'นักเดินทางมือใหม่' },
+      appearance: { character, hat: hats[i % hats.length].id,
+        hand: hands[(i + 3) % hands.length].id, job: 'explorer', costume, pose: 'standing', pet, title: 'นักเดินทางมือใหม่' },
       sprite: spritePath({ character, costume, pose: 'standing' }),
       petSprite: petSpritePath(pet),
       bubble: i % 4 === 0 ? CROWD_BUBBLES[i % CROWD_BUBBLES.length] : '',
@@ -102,18 +156,30 @@ export default function TraderPlaza({ initialSnapshot }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [timeOfDay, setTimeOfDay] = useState(initialSnapshot.timeOfDay || 'night');
   const [appearance, setAppearance] = useState(initialSnapshot.viewer.appearance);
-  const [zoom, setZoom] = useState(0.85);
+  const [zoom, setZoom] = useState(0.65);
+  const [scrollLocked, setScrollLocked] = useState(true);
+  const [cam, setCam] = useState({ x: 0, y: 0 });
+  const [draggingCam, setDraggingCam] = useState(false);
   const [crowdTest, setCrowdTest] = useState(false);
+  const [selectPlayers, setSelectPlayers] = useState(false);
   const [ambientFx, setAmbientFx] = useState(true);
+  const [newsSpeaking, setNewsSpeaking] = useState(false);
   const [eventModalTab, setEventModalTab] = useState(null); // null | 'quests' | 'battle2r' | 'shop' | 'guide'
 
-  // Walkable character position (% of 2000x1500 world)
-  const [pos, setPos] = useState({ x: 50, y: 72 });
+  // Walkable character position (% of 3200x2100 world)
+  const [pos, setPos] = useState({ x: 56, y: 65 });
   const [facing, setFacing] = useState('right');
+  const [livePose, setLivePose] = useState(initialSnapshot.viewer.appearance?.pose || 'standing');
   const [walking, setWalking] = useState(false);
   const [walkTarget, setWalkTarget] = useState(null);
   const [activeEmote, setActiveEmote] = useState('');
   const [liveWalkers, setLiveWalkers] = useState(initialSnapshot.liveWalkers || []);
+  const [shouts, setShouts] = useState(initialSnapshot.liveShouts || []);
+  const [sayText, setSayText] = useState('');
+  const [chatLogOpen, setChatLogOpen] = useState(true);
+  const [bellRipple, setBellRipple] = useState(null);
+  const [gmAlert, setGmAlert] = useState('');
+  const prevMyRoomStateRef = useRef(null);
 
   // Modals & Drawers
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
@@ -128,18 +194,34 @@ export default function TraderPlaza({ initialSnapshot }) {
   const [voting, setVoting] = useState(false);
   const [notice, setNotice] = useState('');
   const [ideaSearch, setIdeaSearch] = useState('');
+  const [coinTopupReturn, setCoinTopupReturn] = useState(null);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const checkout = url.searchParams.get('coinTopup');
+    if (!['returned', 'cancelled'].includes(checkout)) return;
+    url.searchParams.delete('coinTopup');
+    window.history.replaceState(window.history.state, '', url);
+    setEventModalTab('shop');
+    setCoinTopupReturn(checkout);
+  }, []);
 
   const viewportRef = useRef(null);
+  const worldCanvasRef = useRef(null);
   const walkTimerRef = useRef(null);
   const emoteTimerRef = useRef(null);
   const visitorIdRef = useRef(null);
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
+  const camRef = useRef(cam);
+  camRef.current = cam;
   const posRef = useRef(pos);
   posRef.current = pos;
 
   const viewer = snapshot.viewer;
   const simCrowd = useMemo(() => (crowdTest ? generateCrowdSimulation(94) : []), [crowdTest]);
 
-  // Attach YOUR own open RO room directly above YOUR OWN walking character's head!
+  // Attach YOUR own open chatroom directly above YOUR OWN walking character's head!
   const myOpenRoom = useMemo(
     () => roRooms.find(r => r.own && r.status !== 'closed') || null,
     [roRooms]
@@ -152,21 +234,72 @@ export default function TraderPlaza({ initialSnapshot }) {
     [roRooms]
   );
 
-  const centerCameraOn = useCallback((xPct, yPct, smooth = true) => {
+  // Clamp camera offset so map centers cleanly at 40% and never leaves dead space when zoomed in
+  const clampCamera = useCallback((rawX, rawY, z = zoom) => {
     const vp = viewportRef.current;
-    if (!vp) return;
-    const targetLeft = (xPct / 100) * WORLD_W * zoom - vp.clientWidth / 2;
-    const targetTop = (yPct / 100) * WORLD_H * zoom - vp.clientHeight / 2;
-    vp.scrollTo({
-      left: Math.max(0, targetLeft),
-      top: Math.max(0, targetTop),
-      behavior: smooth ? 'smooth' : 'auto',
-    });
+    if (!vp) return { x: 0, y: 0 };
+    const mapW = WORLD_W * z;
+    const mapH = WORLD_H * z;
+    const vpW = vp.clientWidth;
+    const vpH = vp.clientHeight;
+    const x = mapW <= vpW
+      ? Math.round((vpW - mapW) / 2)
+      : -Math.max(0, Math.min(mapW - vpW, -rawX));
+    const y = mapH <= vpH
+      ? Math.round((vpH - mapH) / 2)
+      : -Math.max(0, Math.min(mapH - vpH, -rawY));
+    return { x, y };
   }, [zoom]);
 
+  const centerCameraOn = useCallback((xPct, yPct, z = zoom) => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const mapW = WORLD_W * z;
+    const mapH = WORLD_H * z;
+    const rawX = vp.clientWidth / 2 - (xPct / 100) * mapW;
+    const rawY = vp.clientHeight / 2 - (yPct / 100) * mapH;
+    setCam(clampCamera(rawX, rawY, z));
+  }, [zoom, clampCamera]);
+
+  // Keep character visible smoothly ONLY when walking near the viewport edge (no jarring jumps!)
+  const keepInView = useCallback((xPct, yPct) => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const mapW = WORLD_W * zoom;
+    const mapH = WORLD_H * zoom;
+    const vpW = vp.clientWidth;
+    const vpH = vp.clientHeight;
+    const px = (xPct / 100) * mapW;
+    const py = (yPct / 100) * mapH;
+    const cur = camRef.current;
+    let nextX = cur.x;
+    let nextY = cur.y;
+    const padX = Math.min(130, vpW * 0.2);
+    const padY = Math.min(115, vpH * 0.2);
+
+    if (mapW > vpW) {
+      const screenX = px + cur.x;
+      if (screenX < padX) nextX = padX - px;
+      else if (screenX > vpW - padX) nextX = vpW - padX - px;
+    }
+    if (mapH > vpH) {
+      const screenY = py + cur.y;
+      if (screenY < padY) nextY = padY - py;
+      else if (screenY > vpH - padY) nextY = vpH - padY - py;
+    }
+    const clamped = clampCamera(nextX, nextY, zoom);
+    if (clamped.x !== cur.x || clamped.y !== cur.y) {
+      setCam(clamped);
+    }
+  }, [zoom, clampCamera]);
+
+  // Center on current player position when zoom changes or viewport resizes
   useEffect(() => {
-    centerCameraOn(50, 62, false);
-  }, [centerCameraOn]);
+    centerCameraOn(posRef.current.x, posRef.current.y, zoom);
+    const onResize = () => centerCameraOn(posRef.current.x, posRef.current.y, zoom);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [zoom, centerCameraOn]);
 
   useEffect(() => {
     try {
@@ -195,10 +328,11 @@ export default function TraderPlaza({ initialSnapshot }) {
     } catch {}
   }, [viewer.authenticated, viewer.hasSavedAvatar]);
 
-  const syncPresence = useCallback(async (nextPos, nextFacing, nextEmote = '', customBubble = null) => {
+  const syncPresence = useCallback(async (nextPos, nextFacing, nextEmote = '', customBubble = null, extra = {}) => {
     if (typeof window === 'undefined') return;
     const vid = visitorIdRef.current;
     if (!viewer.authenticated && !vid) return;
+    const poseToSend = extra.pose ?? livePose;
     try {
       const res = await fetch('/api/community/presence', {
         method: 'POST',
@@ -208,18 +342,21 @@ export default function TraderPlaza({ initialSnapshot }) {
           x: nextPos.x,
           y: nextPos.y,
           facing: nextFacing,
+          pose: poseToSend,
           emote: nextEmote,
           bubble: customBubble ?? appearance.bubble,
           alias: appearance.alias || viewer.displayName || 'ผู้เยี่ยมชม',
-          appearance,
+          appearance: { ...appearance, pose: poseToSend },
+          ...(extra.say ? { say: extra.say, sayKind: extra.sayKind || 'say' } : {}),
         }),
       });
       if (res.ok) {
         const data = await res.json();
         setLiveWalkers(data.walkers || []);
+        if (Array.isArray(data.shouts)) setShouts(data.shouts);
       }
     } catch {}
-  }, [viewer.authenticated, viewer.displayName, appearance]);
+  }, [viewer.authenticated, viewer.displayName, appearance, livePose]);
 
   useEffect(() => {
     const selfId = viewer.authenticated ? `m:${viewer.memberId}` : (visitorIdRef.current ? `g:${visitorIdRef.current}` : '');
@@ -233,6 +370,7 @@ export default function TraderPlaza({ initialSnapshot }) {
         if (presRes.ok) {
           const data = await presRes.json();
           setLiveWalkers(data.walkers || []);
+          if (Array.isArray(data.shouts)) setShouts(data.shouts);
         }
         if (roRes.ok) {
           const roData = await roRes.json();
@@ -248,20 +386,46 @@ export default function TraderPlaza({ initialSnapshot }) {
     };
   }, [viewer.authenticated, viewer.memberId]);
 
-  const walkTo = useCallback((nx, ny, { pan = true } = {}) => {
-    const x = Math.max(6, Math.min(94, Number(nx.toFixed(1))));
-    const y = Math.max(18, Math.min(91, Number(ny.toFixed(1))));
+  // Chime & live notification banner whenever a GM knocks on or replies to your open head room!
+  useEffect(() => {
+    if (!myOpenRoom) {
+      prevMyRoomStateRef.current = null;
+      return;
+    }
+    const prev = prevMyRoomStateRef.current;
+    if (prev && prev.id === myOpenRoom.id) {
+      if (prev.status === 'waiting' && myOpenRoom.status === 'claimed') {
+        playPlazaChime('ding');
+        setGmAlert(`🚪 ${myOpenRoom.claimedByLabel || 'ทีม GM'} เคาะห้อง "${myOpenRoom.title}" แล้ว!`);
+      } else if (myOpenRoom.replyCount > prev.replyCount) {
+        playPlazaChime('ding');
+        setGmAlert(`💬 มีคำตอบใหม่ในห้อง "${myOpenRoom.title}" (${myOpenRoom.replyCount} ตอบ)`);
+      }
+    }
+    prevMyRoomStateRef.current = { id: myOpenRoom.id, status: myOpenRoom.status, replyCount: myOpenRoom.replyCount };
+  }, [myOpenRoom]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = gmAlert ? `(1) ลานนักเทรด | Nugaom AI Pick` : `ลานนักเทรด | Nugaom AI Pick`;
+  }, [gmAlert]);
+
+  const walkTo = useCallback((nx, ny, { pan = 'edge', targetPose = 'standing', customBubble = null, extra = {} } = {}) => {
+    const x = Math.max(5, Math.min(95, Number(nx.toFixed(1))));
+    const y = Math.max(14, Math.min(93, Number(ny.toFixed(1))));
     const nextFacing = x < posRef.current.x ? 'left' : x > posRef.current.x ? 'right' : facing;
     setFacing(nextFacing);
     setPos({ x, y });
+    setLivePose(targetPose);
     setWalkTarget({ x, y, key: Date.now() });
     setWalking(true);
     clearTimeout(walkTimerRef.current);
-    walkTimerRef.current = setTimeout(() => setWalking(false), 880);
-    if (pan) centerCameraOn(x, y, true);
-    syncPresence({ x, y }, nextFacing);
+    walkTimerRef.current = setTimeout(() => setWalking(false), WALK_DURATION_MS);
+    if (pan === true || pan === 'center') centerCameraOn(x, y);
+    else if (pan === 'edge') keepInView(x, y);
+    syncPresence({ x, y }, nextFacing, extra.emote || '', customBubble, { ...extra, pose: targetPose });
 
-    // If you have an open RO room floating on your head, move it with you!
+    // If you have an open chatroom floating on your head, move it with you!
     if (myOpenRoomRef.current?.id) {
       fetch('/api/community/ro-rooms', {
         method: 'POST',
@@ -269,8 +433,74 @@ export default function TraderPlaza({ initialSnapshot }) {
         body: JSON.stringify({ action: 'move', roomId: myOpenRoomRef.current.id, x, y }),
       }).catch(() => {});
     }
-  }, [facing, centerCameraOn, syncPresence]);
+  }, [facing, centerCameraOn, keepInView, syncPresence]);
 
+  const handleInteractProp = prop => {
+    if (prop.kind === 'sit' || prop.kind === 'cafe') {
+      setAppearance(prev => ({ ...prev, pose: 'seated', bubble: prop.bubble }));
+      walkTo(prop.x, prop.y, { pan: 'edge', targetPose: 'seated', customBubble: prop.bubble, extra: { emote: prop.kind === 'cafe' ? 'coffee' : '' } });
+      setNotice(`${prop.label} — ตัวละครเดินมานั่งพักเรียบร้อยแล้ว (แตะพื้นหรือกดลูกศรเพื่อลุกเดินต่อ)`);
+      return;
+    }
+    if (prop.kind === 'bell') {
+      playPlazaChime('bell');
+      setBellRipple({ x: prop.x, y: prop.y, key: Date.now() });
+      setAppearance(prev => ({ ...prev, bubble: prop.bubble }));
+      walkTo(prop.x - 2, prop.y + 4, { pan: 'edge', targetPose: 'standing', customBubble: prop.bubble, extra: { emote: 'bull', say: prop.bubble, sayKind: 'event' } });
+      setNotice('🔔 ลั่นระฆังเปิดตลาดดังกังวานทั่วลาน! ขอให้พอร์ตเขียวสดใสครับ');
+      return;
+    }
+    if (prop.kind === 'wish') {
+      playPlazaChime('wish');
+      const fortune = TRADER_FORTUNES[Math.floor(Math.random() * TRADER_FORTUNES.length)];
+      setAppearance(prev => ({ ...prev, bubble: fortune.slice(0, 60) }));
+      walkTo(prop.x, prop.y + 9, { pan: 'edge', targetPose: 'standing', customBubble: fortune.slice(0, 60), extra: { emote: 'fire', say: `⛲ อธิษฐานน้ำพุ: ${fortune}`, sayKind: 'event' } });
+      setNotice(fortune);
+      return;
+    }
+    if (prop.kind === 'gazebo') {
+      setAppearance(prev => ({ ...prev, pose: 'seated', bubble: prop.bubble }));
+      walkTo(prop.x, prop.y, { pan: 'edge', targetPose: 'seated', customBubble: prop.bubble });
+      setNotice('📚 นั่งพักที่ศาลาอ่านแผน 2R — พาคุณลงไปดูแผนเทรดเพื่อนสมาชิกด้านล่างครับ');
+      setTimeout(() => document.getElementById('plaza-ideas-board')?.scrollIntoView({ behavior: 'smooth' }), 450);
+    }
+  };
+
+  const handleQuickSaySubmit = e => {
+    e.preventDefault();
+    const clean = sayText.trim();
+    if (!clean) return;
+    const shortBubble = clean.slice(0, 60);
+    setAppearance(prev => ({ ...prev, bubble: shortBubble }));
+    setShouts(prev => [
+      ...prev.slice(-17),
+      {
+        id: `local-${Date.now()}`,
+        senderId: viewer.authenticated ? `m:${viewer.memberId}` : 'self',
+        alias: appearance.alias?.trim() || viewer.displayName || 'นักเดินทาง (คุณ)',
+        level: viewer.level || 1,
+        isVip: viewer.isVip || false,
+        text: clean,
+        x: posRef.current.x,
+        y: posRef.current.y,
+        kind: 'say',
+        createdAt: Date.now(),
+      },
+    ]);
+    syncPresence(posRef.current, facing, 'wave', shortBubble, { say: clean, pose: livePose });
+    setSayText('');
+  };
+
+  const handleSendHeart = person => {
+    playPlazaChime('ding');
+    const msg = `❤️ ส่งหัวใจทักทายคุณ ${person.alias}!`;
+    setAppearance(prev => ({ ...prev, bubble: msg.slice(0, 60) }));
+    syncPresence(posRef.current, facing, 'wave', msg.slice(0, 60), { say: msg, sayKind: 'event', pose: livePose });
+    setNotice(`ส่งหัวใจทักทาย ${person.alias} เรียบร้อยแล้ว ❤️`);
+    setInspectResident(null);
+  };
+
+  // Arrow keys ONLY (no WASD so Thai keyboard layout never conflicts; prevents page scroll!)
   useEffect(() => {
     const onKey = e => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
@@ -278,13 +508,13 @@ export default function TraderPlaza({ initialSnapshot }) {
       const step = 4.2;
       let dx = 0;
       let dy = 0;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') dy = -step;
-      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dy = step;
-      else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dx = -step;
-      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dx = step;
+      if (e.key === 'ArrowUp') dy = -step;
+      else if (e.key === 'ArrowDown') dy = step;
+      else if (e.key === 'ArrowLeft') dx = -step;
+      else if (e.key === 'ArrowRight') dx = step;
       else return;
       e.preventDefault();
-      walkTo(posRef.current.x + dx, posRef.current.y + dy, { pan: true });
+      walkTo(posRef.current.x + dx, posRef.current.y + dy, { pan: 'edge' });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -368,6 +598,12 @@ export default function TraderPlaza({ initialSnapshot }) {
     } catch {}
   }, []);
 
+  useEffect(() => {
+    if (coinTopupReturn !== 'returned' || eventModalTab !== 'shop') return;
+    const checks = [2000, 7000, 15000, 30000].map(delay => setTimeout(refreshPlaza, delay));
+    return () => checks.forEach(clearTimeout);
+  }, [coinTopupReturn, eventModalTab, refreshPlaza]);
+
   async function handleCheckin() {
     if (!viewer.authenticated || checkingIn || viewer.checkedInToday) return;
     setCheckingIn(true);
@@ -420,23 +656,29 @@ export default function TraderPlaza({ initialSnapshot }) {
 
   const displayedResidents = useMemo(() => {
     const byId = new Map();
+    const roomOwners = new Set(otherRoRooms.map(room => room.ownerId));
     for (const r of snapshot.residents || []) byId.set(r.id, r);
     for (const w of liveWalkers) {
-      byId.set(w.id, {
+      byId.set(w.id.startsWith('m:') ? w.id.slice(2) : w.id, {
         ...w,
         badge: w.isGuest ? 'ผู้เยี่ยมชม' : w.isVip ? 'PRO VIP' : 'ออนไลน์',
         rank: { emblem: w.isVip ? '💎' : '🌱' },
-        appearance: { costume: w.costume, title: w.title },
+        appearance: w.appearance || { costume: w.costume, title: w.title },
       });
     }
     for (const s of simCrowd) byId.set(s.id, s);
-    return [...byId.values()].slice(0, 100);
-  }, [snapshot.residents, liveWalkers, simCrowd]);
+    for (const owner of roomOwners) byId.delete(owner);
+    return [...byId.values()].slice(0, Math.max(0, 98 - otherRoRooms.length));
+  }, [snapshot.residents, liveWalkers, simCrowd, otherRoRooms]);
 
   const compactCrowd = displayedResidents.length > 24;
-  const totalVisibleInPlaza = displayedResidents.length + 2;
+  const totalVisibleInPlaza = displayedResidents.length + otherRoRooms.length + 2;
+  const nearbyCount = useMemo(
+    () => displayedResidents.filter(r => Math.hypot((r.x ?? 50) - pos.x, (r.y ?? 70) - pos.y) <= 22).length,
+    [displayedResidents, pos.x, pos.y]
+  );
   const totalUnread = (snapshot.stalls || []).reduce((sum, s) => sum + (s.unread || 0), 0);
-  const mySprite = spritePath(appearance);
+  const mySprite = spritePath({ ...appearance, pose: livePose });
   const myPetSprite = petSpritePath(appearance.pet);
   const myAlias = appearance.alias?.trim() || viewer.displayName || 'นักเดินทาง (คุณ)';
   const myJob = jobMeta(appearance.job);
@@ -508,6 +750,29 @@ export default function TraderPlaza({ initialSnapshot }) {
           </section>
         )}
 
+        {gmAlert && myOpenRoom && (
+          <div
+            className={styles.noticeBanner}
+            role="alert"
+            style={{ background: 'rgba(245, 194, 107, 0.2)', borderColor: '#f59e0b', color: '#fef3c7' }}
+          >
+            <span>🔔 {gmAlert}</span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className={styles.btnPrimary}
+                onClick={() => {
+                  setGmAlert('');
+                  setRoModal({ mode: 'view', roomId: myOpenRoom.id });
+                }}
+              >
+                💬 เปิดห้องคุยเลย
+              </button>
+              <button type="button" className={styles.btnGhost} onClick={() => setGmAlert('')}>ปิด</button>
+            </div>
+          </div>
+        )}
+
         {notice && (
           <div className={styles.noticeBanner} role="status">
             <span>{notice}</span>
@@ -528,7 +793,10 @@ export default function TraderPlaza({ initialSnapshot }) {
             </div>
 
             <div className={styles.hudControls}>
-              <BgmPlayer timeOfDay={timeOfDay} />
+              <button type="button" className={styles.btnGhost} onClick={() => setWardrobeOpen('gear')}>🎒 หมวกและของถือ</button>
+              <BgmPlayer timeOfDay={timeOfDay} newsSpeaking={newsSpeaking} />
+              <SoundControl live />
+              <PlazaScannerBriefs allowed={viewer.scannerBriefAccess} />
               <button
                 type="button"
                 className={styles.btnPrimary}
@@ -564,11 +832,48 @@ export default function TraderPlaza({ initialSnapshot }) {
               >
                 {crowdTest ? '👥 ลาน 100 คน' : '👥 ทดสอบ 100 คน'}
               </button>
-              <button type="button" className={styles.btnGhost} onClick={() => setZoom(z => (z >= 1.15 ? 0.65 : Number((z + 0.2).toFixed(2))))}>
-                🔍 {Math.round(zoom * 100)}%
+              <div className={styles.zoomGroup} role="group" aria-label="การคลิกบนแผนที่">
+                <button type="button" aria-pressed={!selectPlayers}
+                  className={`${styles.zoomBtn} ${!selectPlayers ? styles.zoomBtnActive : ''}`}
+                  onClick={() => setSelectPlayers(false)}>👣 เดิน</button>
+                <button type="button" aria-pressed={selectPlayers}
+                  className={`${styles.zoomBtn} ${selectPlayers ? styles.zoomBtnActive : ''}`}
+                  onClick={() => setSelectPlayers(true)}>👤 เลือกคน</button>
+              </div>
+              <div className={styles.zoomGroup} role="group" aria-label="ปรับขนาดแผนที่">
+                {ZOOM_LEVELS.map(lvl => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    className={`${styles.zoomBtn} ${zoom === lvl ? styles.zoomBtnActive : ''}`}
+                    onClick={() => setZoom(lvl)}
+                  >
+                    {Math.round(lvl * 100)}%
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={scrollLocked ? styles.btnGhost : styles.btnPrimary}
+                onClick={() => setScrollLocked(v => !v)}
+                title="ล็อกแมพไม่ให้เลื่อนเองเวลาสกรอลล์หน้าเว็บ หรือปลดล็อกเพื่อลากดูแมพ"
+              >
+                {scrollLocked ? '🔒 ล็อกแมพ' : '✋ ลากดูแมพ'}
               </button>
-              <button type="button" className={styles.btnGhost} onClick={() => centerCameraOn(pos.x, pos.y, true)}>
+              <button type="button" className={styles.btnGhost} onClick={() => centerCameraOn(pos.x, pos.y)}>
                 🎯 หาตัวฉัน
+              </button>
+              <button
+                type="button"
+                className={livePose === 'seated' ? styles.btnPrimary : styles.btnGhost}
+                onClick={() => {
+                  const nextPose = livePose === 'seated' ? 'standing' : 'seated';
+                  setLivePose(nextPose);
+                  setAppearance(prev => ({ ...prev, pose: nextPose }));
+                  syncPresence(posRef.current, facing, '', null, { pose: nextPose });
+                }}
+              >
+                {livePose === 'seated' ? '🧍 ลุกขึ้นยืน' : '🪑 นั่งพัก'}
               </button>
               <button type="button" className={styles.btnGhost} onClick={() => setTimeOfDay(t => (t === 'night' ? 'day' : 'night'))}>
                 {timeOfDay === 'night' ? '☀️ กลางวัน' : '🌙 กลางคืน'}
@@ -585,7 +890,7 @@ export default function TraderPlaza({ initialSnapshot }) {
 
           <div className={styles.mapShell}>
             <div className={styles.walkHint}>
-              👣 แตะพื้นเพื่อเดิน (ห้องบนหัวเดินตามตัวเรา!) · กด W A S D / ลูกศร · แตะซุ้มใดก็ได้เพื่อเปิดคุยทันที
+              {selectPlayers ? 'แตะตัวละครเพื่อดูโปรไฟล์ · แตะพื้นเพื่อเดิน' : 'แตะผ่านคนทั่วไปเพื่อเดิน · แตะคนที่มีป้ายคำถามเพื่อเปิดห้อง'} · ใช้ปุ่มลูกศร ↑ ↓ ← → ได้ · {scrollLocked ? 'ล็อกแมพกันเลื่อนอยู่ (สกรอลล์หน้าเว็บได้ลื่นไม่ติดแมพ)' : 'โหมดลากดูแมพ: กดค้างแล้วลากเพื่อเลื่อนมุมกล้อง'}
             </div>
 
             <div className={styles.emoteOverlay} role="toolbar" aria-label="อีโมตด่วน">
@@ -607,11 +912,11 @@ export default function TraderPlaza({ initialSnapshot }) {
               }}
             >
               <img
-                src={timeOfDay === 'day' ? '/community/scenes/plaza-world-day.webp' : '/community/scenes/plaza-world-night.webp'}
+                src={timeOfDay === 'day' ? '/community/scenes/plaza-world-day-v2.webp' : '/community/scenes/plaza-world-night-v2.webp'}
                 alt=""
                 className={styles.miniMapBg}
               />
-              <span className={`${styles.miniDot} ${styles.miniDotGm}`} style={{ left: '39%', top: '60%' }} />
+              <span className={`${styles.miniDot} ${styles.miniDotGm}`} style={{ left: '47%', top: '63%' }} />
               {displayedResidents.map(r => (
                 <span key={`m-${r.id}`} className={styles.miniDot} style={{ left: `${r.x}%`, top: `${r.y}%` }} />
               ))}
@@ -619,25 +924,129 @@ export default function TraderPlaza({ initialSnapshot }) {
               <span className={styles.miniMapLabel}>MINI-MAP · {totalVisibleInPlaza} คน</span>
             </div>
 
-            <div ref={viewportRef} className={styles.viewportWrap}>
+            {/* Semi-transparent Live Plaza Chat Log Overlay */}
+            <div className={styles.plazaChatLog} aria-label="แชตสดหน้าลาน">
+              <div className={styles.plazaChatLogHeader}>
+                <span>💬 แชตลานสด · ใกล้คุณ {nearbyCount} คน</span>
+                <button
+                  type="button"
+                  style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: 11, fontWeight: 700 }}
+                  onClick={() => setChatLogOpen(v => !v)}
+                >
+                  {chatLogOpen ? 'ซ่อน ▾' : 'เปิด ▴'}
+                </button>
+              </div>
+              {chatLogOpen && (
+                <div className={styles.plazaChatLogBody}>
+                  {shouts.length > 0 ? (
+                    shouts.slice(-6).map(s => (
+                      <div key={s.id}>
+                        <strong style={{ color: s.isVip ? '#fde68a' : '#6ee7b7' }}>{s.alias}</strong>
+                        <span style={{ color: '#64748b' }}> (Lv.{s.level}): </span>
+                        <TickerMessageBody text={s.text} compact />
+                      </div>
+                    ))
+                  ) : (
+                    <span style={{ color: '#94a3b8' }}>พิมพ์พูดคุยด้านล่าง หรือพิมพ์ $PTT #NVDA80 เพื่อแชร์การ์ดหุ้นสด!</span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div
+              ref={viewportRef}
+              style={{ '--walk-duration': `${WALK_DURATION_MS}ms` }}
+              className={`${styles.viewportWrap} ${!scrollLocked ? styles.viewportPanMode : ''} ${draggingCam ? styles.viewportPanDragging : ''}`}
+              onPointerDown={e => {
+                if (scrollLocked || !e.isPrimary || e.button !== 0) return;
+                if (e.target.closest('button') || e.target.closest('[data-interactive="1"]')) return;
+                dragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
+              }}
+              onPointerMove={e => {
+                const drag = dragRef.current;
+                if (!drag || drag.pointerId !== e.pointerId) return;
+                const dx = e.clientX - drag.startX;
+                const dy = e.clientY - drag.startY;
+                if (!drag.moved) {
+                  if (Math.hypot(dx, dy) <= 6) return;
+                  // Start from the visible camera position if the map is still following a walk.
+                  const transform = getComputedStyle(worldCanvasRef.current).transform;
+                  const matrix = new DOMMatrixReadOnly(transform === 'none' ? undefined : transform);
+                  drag.camX = matrix.m41;
+                  drag.camY = matrix.m42;
+                  drag.moved = true;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setDraggingCam(true);
+                }
+                setCam(clampCamera(drag.camX + dx, drag.camY + dy));
+              }}
+              onPointerUp={e => {
+                if (dragRef.current?.pointerId !== e.pointerId) return;
+                if (dragRef.current.moved) {
+                  suppressClickRef.current = true;
+                  setTimeout(() => { suppressClickRef.current = false; }, 60);
+                }
+                dragRef.current = null;
+                setDraggingCam(false);
+              }}
+              onPointerCancel={e => {
+                if (dragRef.current?.pointerId !== e.pointerId) return;
+                dragRef.current = null;
+                setDraggingCam(false);
+              }}
+              onPointerLeave={e => {
+                if (dragRef.current?.pointerId === e.pointerId && !dragRef.current.moved) dragRef.current = null;
+              }}
+              onLostPointerCapture={e => {
+                if (e.target !== e.currentTarget || dragRef.current?.pointerId !== e.pointerId) return;
+                dragRef.current = null;
+                setDraggingCam(false);
+              }}
+            >
               <div
-                className={styles.worldCanvas}
-                style={{ width: WORLD_W * zoom, height: WORLD_H * zoom }}
+                ref={worldCanvasRef}
+                className={`${styles.worldCanvas} ${selectPlayers ? '' : styles.walkMode} ${walking ? styles.worldCanvasWalking : ''} ${draggingCam ? styles.worldCanvasDragging : ''}`}
+                style={{
+                  width: WORLD_W * zoom,
+                  height: WORLD_H * zoom,
+                  transform: `translate3d(${cam.x}px, ${cam.y}px, 0)`,
+                  '--map-scale': zoom <= 0.45 ? 0.64 : zoom <= 0.7 ? 0.85 : 1,
+                }}
                 onClick={e => {
+                  if (suppressClickRef.current) return;
                   if (e.target.closest('button') || e.target.closest('[data-interactive="1"]')) return;
                   const rect = e.currentTarget.getBoundingClientRect();
                   const nx = ((e.clientX - rect.left) / rect.width) * 100;
                   const ny = ((e.clientY - rect.top) / rect.height) * 100;
-                  walkTo(nx, ny, { pan: false });
+                  walkTo(nx, ny, { pan: 'center' });
                 }}
               >
-                {/* Crisp rock-solid 2.5D Plaza map (zero warped fountain or flapping roofs!) */}
+                {/* Crisp rock-solid expanded 3200x2100 2.5D Plaza v2 map */}
                 <img
-                  src={timeOfDay === 'day' ? '/community/scenes/plaza-world-day.webp' : '/community/scenes/plaza-world-night.webp'}
+                  src={timeOfDay === 'day' ? '/community/scenes/plaza-world-day-v2.webp' : '/community/scenes/plaza-world-night-v2.webp'}
                   alt="ลานนักเทรดขนาดใหญ่ Nugaom"
                   className={styles.stageBg}
                 />
                 <div className={styles.stageVignette} />
+                {bellRipple && (
+                  <span
+                    key={bellRipple.key}
+                    className={styles.bellWave}
+                    style={{ left: `${bellRipple.x}%`, top: `${bellRipple.y}%` }}
+                  />
+                )}
+                {/* 8 Interactive Map Objects: Benches, Café Terrace, Market Bell, Wishing Fountain & Reading Gazebo */}
+                {PLAZA_INTERACTABLES.map(prop => (
+                  <button
+                    key={prop.id}
+                    type="button"
+                    className={styles.propHotspot}
+                    style={{ left: `${prop.x}%`, top: `${prop.y}%` }}
+                    onClick={() => handleInteractProp(prop)}
+                  >
+                    {prop.label}
+                  </button>
+                ))}
                 {ambientFx && (
                   <div className={styles.ambientLayer} aria-hidden="true">
                     {AMBIENT_MOTES.map((m, i) => (
@@ -668,8 +1077,8 @@ export default function TraderPlaza({ initialSnapshot }) {
                   />
                 )}
 
-                {/* 6 100%-Clickable Pavilions (Forex removed; News & Event Board added!) */}
-                {snapshot.stalls.map(stall => (
+                {/* 5 Outer Market Pavilions (news_event is now a physical 2.5D mid-plaza Radio News Kiosk!) */}
+                {snapshot.stalls.filter(s => s.kind !== 'news_event').map(stall => (
                   <button
                     key={stall.id}
                     type="button"
@@ -683,31 +1092,98 @@ export default function TraderPlaza({ initialSnapshot }) {
                   </button>
                 ))}
 
-                {/* 2 Bottom Landmark Pavilions — both 100% clickable */}
-                <button
-                  type="button"
-                  className={styles.stallPin}
-                  style={{ left: '34%', top: '89%', '--accent': '#38bdf8' }}
-                  onClick={() => document.getElementById('plaza-scanner-board')?.scrollIntoView({ behavior: 'smooth' })}
-                >
-                  <strong>📡 กระดานสแกนหุ้นสด</strong>
-                  <small>เชื่อมระบบสแกนจริง</small>
-                </button>
-                <button
-                  type="button"
-                  className={styles.stallPin}
-                  style={{ left: '66%', top: '89%', '--accent': '#fbbf24' }}
-                  onClick={() => setGmModalOpen(true)}
-                >
-                  <strong>👑 ซุ้มเปิดพอร์ต VIP</strong>
-                  <small>ASL · Trinity · Pi</small>
-                </button>
-
-                {/* REAL PHYSICAL 2.5D CENTRAL EVENT & QUEST BULLETIN BOARD (visible in both Day & Night!) */}
+                {/* MID-PLAZA PHYSICAL 2.5D KIOSK #1: 📡 กระดานสแกนหุ้นสด (West Mid-Plaza, Day & Night!) */}
                 <button
                   type="button"
                   className={styles.eventBoardPin}
-                  style={{ left: '61%', top: '59%' }}
+                  style={{ left: '27%', top: '49%', zIndex: 66 }}
+                  onClick={() => {
+                    walkTo(31, 52, { pan: false });
+                    document.getElementById('plaza-scanner-board')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  <span className={styles.eventBoardWrap}>
+                    <span className={styles.eventBoardShadow} />
+                    <img
+                      src="/community/props/kiosk-scanner-board.webp"
+                      alt="กระดานสแกนหุ้นสด"
+                      className={styles.midKioskImg}
+                    />
+                    {timeOfDay === 'night' && (
+                      <span
+                        className={styles.eventBoardLanternGlow}
+                        style={{ left: 6, right: 'auto', top: '42%', background: 'radial-gradient(circle, rgba(56,189,248,0.72) 0%, rgba(56,189,248,0.18) 52%, transparent 72%)' }}
+                      />
+                    )}
+                  </span>
+                  <span className={styles.eventBoardLabel} style={{ borderColor: '#38bdf8' }}>
+                    <span>📡 กระดานสแกนหุ้นสด</span>
+                    <small style={{ color: '#7dd3fc' }}>เชื่อมระบบสแกนจริง</small>
+                  </span>
+                </button>
+
+                {/* MID-PLAZA PHYSICAL 2.5D KIOSK #2: 📻 ซุ้มข่าวเสียงสด (East Mid-Plaza, Day & Night!) */}
+                <button
+                  type="button"
+                  className={styles.eventBoardPin}
+                  style={{ left: '74%', top: '49%', zIndex: 66 }}
+                  onClick={() => {
+                    walkTo(70, 52, { pan: false });
+                    document.getElementById('plaza-news-events')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  <span className={styles.eventBoardWrap}>
+                    <span className={styles.eventBoardShadow} />
+                    <img
+                      src="/community/props/kiosk-radio-news.webp"
+                      alt="ซุ้มข่าวเสียงสด"
+                      className={styles.midKioskImg}
+                    />
+                    {timeOfDay === 'night' && (
+                      <span
+                        className={styles.eventBoardLanternGlow}
+                        style={{ left: 10, right: 'auto', top: '52%', background: 'radial-gradient(circle, rgba(244,114,182,0.68) 0%, rgba(251,191,36,0.22) 52%, transparent 72%)' }}
+                      />
+                    )}
+                  </span>
+                  <span className={styles.eventBoardLabel} style={{ borderColor: '#f472b6' }}>
+                    <span>📻 ซุ้มข่าวเสียงสด</span>
+                    <small style={{ color: '#f9a8d4' }}>ข่าวหุ้น + เสียง AI</small>
+                  </span>
+                </button>
+
+                {/* MID-PLAZA PHYSICAL 2.5D MINI-HOUSE #3: 👑 บ้านน้อยเปิดพอร์ต VIP (South-Center Plaza, Day & Night!) */}
+                <button
+                  type="button"
+                  className={styles.eventBoardPin}
+                  style={{ left: '50%', top: '76%', zIndex: 74 }}
+                  onClick={() => setGmModalOpen(true)}
+                >
+                  <span className={styles.eventBoardWrap}>
+                    <span className={styles.eventBoardShadow} style={{ width: 112 }} />
+                    <img
+                      src="/community/props/kiosk-vip-pavilion.webp"
+                      alt="ซุ้มเปิดพอร์ต VIP"
+                      className={styles.vipHouseImg}
+                    />
+                    {timeOfDay === 'night' && (
+                      <span
+                        className={styles.eventBoardLanternGlow}
+                        style={{ left: '50%', right: 'auto', top: '48%', transform: 'translateX(-50%)', width: 64, height: 64, background: 'radial-gradient(circle, rgba(251,191,36,0.65) 0%, rgba(192,132,252,0.24) 55%, transparent 75%)' }}
+                      />
+                    )}
+                  </span>
+                  <span className={styles.eventBoardLabel} style={{ borderColor: '#c084fc' }}>
+                    <span>👑 ซุ้มเปิดพอร์ต VIP</span>
+                    <small style={{ color: '#e9d5ff' }}>ASL · Trinity · Pi</small>
+                  </span>
+                </button>
+
+                {/* REAL PHYSICAL 2.5D CENTRAL EVENT & QUEST BULLETIN BOARD (north of central fountain) */}
+                <button
+                  type="button"
+                  className={styles.eventBoardPin}
+                  style={{ left: '50%', top: '31%' }}
                   onClick={() => setEventModalTab('quests')}
                 >
                   {(snapshot.economy?.readyCount || 0) > 0 && (
@@ -728,11 +1204,11 @@ export default function TraderPlaza({ initialSnapshot }) {
                   </span>
                 </button>
 
-                {/* NPC GM NUI standing neatly on the left side of the central fountain */}
+                {/* NPC GM NUI standing neatly south-left of the central fountain */}
                 <button
                   type="button"
                   className={`${styles.actorPin} ${styles.actorPinGm}`}
-                  style={{ left: '39%', top: '60%', zIndex: 60 }}
+                  style={{ left: '44%', top: '64%', zIndex: 60 }}
                   onClick={() => setGmModalOpen(true)}
                 >
                   <span className={`${styles.speechBubble} ${styles.speechBubbleGm}`}>
@@ -766,10 +1242,10 @@ export default function TraderPlaza({ initialSnapshot }) {
                     <span className={styles.spriteGroup}>
                       <span className={styles.groundShadow} />
                       {(person.isVip || person.appearance?.costume === 'commander') && <span className={styles.vipAura} />}
-                      <img
+                      <EquippedSprite appearance={person.appearance} facing={person.facing}
                         src={person.sprite}
                         alt={person.alias}
-                        className={`${styles.spriteImg} ${person.facing === 'left' ? styles.flipLeft : ''}`}
+                        className={styles.spriteImg}
                       />
                       {person.petSprite && <img src={person.petSprite} alt="" className={styles.petImg} />}
                     </span>
@@ -806,7 +1282,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                       </span>
                       <span className={styles.spriteGroup}>
                         <span className={styles.groundShadow} />
-                        <img src={room.ownerSprite} alt={room.ownerName} className={styles.spriteImg} />
+                        <EquippedSprite appearance={room.ownerAppearance} src={room.ownerSprite} alt={room.ownerName} className={styles.spriteImg} />
                         {room.ownerPetSprite && <img src={room.ownerPetSprite} alt="" className={styles.petImg} />}
                       </span>
                       <span className={styles.nameplate}>
@@ -852,25 +1328,27 @@ export default function TraderPlaza({ initialSnapshot }) {
                         ? appearance.bubble.trim()
                         : viewer.authenticated
                           ? 'แตะพื้นเดิน · กด "ตั้งห้องบนหัว" ได้เลย ✨'
-                          : 'แตะพื้นเพื่อเดิน · แตะฉันแต่งตัวละครฟรี! ✨'}
+                          : 'แตะพื้นเพื่อเดิน · เปิดตู้เสื้อผ้าเพื่อแต่งตัว ✨'}
                     </span>
                   )}
 
                   <button
                     type="button"
+                    className={myOpenRoom ? styles.roomOwnerBody : undefined}
                     onClick={e => {
                       e.stopPropagation();
-                      setWardrobeOpen(true);
+                      if (myOpenRoom && !selectPlayers) setRoModal({ mode: 'view', roomId: myOpenRoom.id });
+                      else setWardrobeOpen(true);
                     }}
                     style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center' }}
                   >
                     <span className={`${styles.spriteGroup} ${walking ? styles.walkingSprite : ''}`}>
                       <span className={styles.groundShadow} />
                       {(viewer.isVip || viewer.isGm || appearance.costume === 'commander') && <span className={styles.vipAura} />}
-                      <img
+                      <EquippedSprite appearance={{ ...appearance, pose: livePose }} facing={facing}
                         src={mySprite}
                         alt={myAlias}
-                        className={`${styles.spriteImg} ${styles.spriteImgSelf} ${facing === 'left' ? styles.flipLeft : ''}`}
+                        className={`${styles.spriteImg} ${styles.spriteImgSelf}`}
                       />
                       {myPetSprite && <img src={myPetSprite} alt="" className={styles.petImg} />}
                     </span>
@@ -884,6 +1362,21 @@ export default function TraderPlaza({ initialSnapshot }) {
               </div>
             </div>
           </div>
+
+          {/* Quick Say Bar directly below the Map */}
+          <form className={styles.quickSayBar} onSubmit={handleQuickSaySubmit}>
+            <input
+              type="text"
+              maxLength={140}
+              className={styles.quickSayInput}
+              value={sayText}
+              onChange={e => setSayText(e.target.value)}
+              placeholder="💬 พิมพ์พูดด่วนบนหัวกลางลาน... (ลองพิมพ์ $PTT หรือ #NVDA80 เพื่อแนบการ์ดกราฟสด!)"
+            />
+            <button type="submit" className={styles.btnPrimary} disabled={!sayText.trim()}>
+              ส่งคำพูด ↵
+            </button>
+          </form>
 
           {/* Progress & Action Dock */}
           <div className={styles.dock}>
@@ -997,7 +1490,7 @@ export default function TraderPlaza({ initialSnapshot }) {
         </div>
 
         {/* LIVE AUDIO NEWS + EVENT BILLBOARD + PRESTIGE RANK GUIDE */}
-        <NewsEventBoard events={snapshot.events || []} onShoutNews={shoutNewsInPlaza} />
+        <NewsEventBoard events={snapshot.events || []} onShoutNews={shoutNewsInPlaza} onSpeechChange={setNewsSpeaking} />
 
         {/* LIVE SCANNER BILLBOARD + BULL/BEAR POLL + DAILY QUESTS */}
         <section id="plaza-scanner-board" className={styles.widgetsGrid}>
@@ -1137,12 +1630,14 @@ export default function TraderPlaza({ initialSnapshot }) {
         </section>
 
         {/* Trade Ideas Board */}
-        <IdeasBoard
-          viewer={viewer}
-          guestIdeas={snapshot.ideasPreview}
-          onNotice={setNotice}
-          initialSearch={ideaSearch}
-        />
+        <div id="plaza-ideas-board">
+          <IdeasBoard
+            viewer={viewer}
+            guestIdeas={snapshot.ideasPreview}
+            onNotice={setNotice}
+            initialSearch={ideaSearch}
+          />
+        </div>
 
         {/* Floating Question Chatroom Modal */}
         {roModal && (
@@ -1169,7 +1664,9 @@ export default function TraderPlaza({ initialSnapshot }) {
             economy={snapshot.economy}
             weekly2R={snapshot.weekly2R || []}
             shopPerks={snapshot.shopPerks || []}
-            onClose={() => setEventModalTab(null)}
+            onOpenGear={() => { setEventModalTab(null); setWardrobeOpen('gear'); }}
+            coinTopupReturn={coinTopupReturn}
+            onClose={() => { setCoinTopupReturn(null); setEventModalTab(null); }}
             onNotice={setNotice}
             onEconomyUpdated={({ economy: nextEcon, balance, ownedItems, weekly2R: nextBoard }) => {
               setSnapshot(prev => ({
@@ -1190,6 +1687,7 @@ export default function TraderPlaza({ initialSnapshot }) {
         {/* Wardrobe Modal */}
         {wardrobeOpen && (
           <WardrobeModal
+            startWithGear={wardrobeOpen === 'gear'}
             initialAppearance={appearance}
             viewer={{ ...viewer, coins: snapshot.economy?.balance ?? viewer.coins }}
             onClose={() => setWardrobeOpen(false)}
@@ -1197,7 +1695,7 @@ export default function TraderPlaza({ initialSnapshot }) {
             onCoinUnlocked={data => {
               setSnapshot(prev => ({
                 ...prev,
-                economy: data.economy || prev.economy,
+                economy: data.economy || { ...prev.economy, balance: data.balance },
                 viewer: {
                   ...prev.viewer,
                   coins: data.balance ?? prev.viewer.coins,
@@ -1208,13 +1706,15 @@ export default function TraderPlaza({ initialSnapshot }) {
             }}
             onGuestDraftApply={draft => {
               setAppearance(draft);
-              syncPresence(posRef.current, facing, 'wave', draft.bubble);
+              setLivePose(draft.pose || 'standing');
+              syncPresence(posRef.current, facing, 'wave', draft.bubble, { pose: draft.pose || 'standing' });
               setNotice('เปลี่ยนลุคพรีวิวบนลานแล้ว! กดเข้า LINE เพื่อบันทึกตัวละครจริง + รับฟรี 7 วัน');
             }}
             onSaved={saved => {
               setAppearance(saved);
+              setLivePose(saved.pose || 'standing');
               setWardrobeOpen(false);
-              syncPresence(posRef.current, facing, 'wave', saved.bubble);
+              syncPresence(posRef.current, facing, 'wave', saved.bubble, { pose: saved.pose || 'standing' });
               setNotice('บันทึกชุด อาชีพ และฉายาของคุณลงลานแล้ว ✨');
               refreshPlaza();
             }}
@@ -1292,7 +1792,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                 <button type="button" className={styles.closeBtn} onClick={() => setInspectResident(null)}>×</button>
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-end', gap: 6 }}>
-                <img src={inspectResident.sprite} alt={inspectResident.alias} style={{ height: 152, width: 'auto', objectFit: 'contain' }} />
+                <EquippedSprite appearance={inspectResident.appearance} src={inspectResident.sprite} alt={inspectResident.alias} style={{ height: 152, width: 'auto', objectFit: 'contain' }} />
                 {inspectResident.petSprite && (
                   <img src={inspectResident.petSprite} alt="" style={{ height: 64, width: 'auto', objectFit: 'contain', marginLeft: -16 }} />
                 )}
@@ -1318,16 +1818,25 @@ export default function TraderPlaza({ initialSnapshot }) {
                   “{inspectResident.bubble}”
                 </div>
               )}
-              <button
-                type="button"
-                className={styles.btnPrimary}
-                onClick={() => {
-                  setInspectResident(null);
-                  setWardrobeOpen(true);
-                }}
-              >
-                🎨 แต่งตัวละครของฉันบ้าง!
-              </button>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  onClick={() => handleSendHeart(inspectResident)}
+                >
+                  ❤️ ส่งหัวใจทักทาย
+                </button>
+                <button
+                  type="button"
+                  className={styles.btnGhost}
+                  onClick={() => {
+                    setInspectResident(null);
+                    setWardrobeOpen(true);
+                  }}
+                >
+                  🎨 แต่งตัวของฉันบ้าง
+                </button>
+              </div>
             </div>
           </div>
         )}

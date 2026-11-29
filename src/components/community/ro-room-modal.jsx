@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import TickerMessageBody from './ticker-message.jsx';
 import styles from './plaza.module.css';
 
 const TAGS = [
@@ -44,16 +45,32 @@ export default function RoRoomModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const [loadError, setLoadError] = useState('');
   const activeId = detail?.room?.id || roomId;
 
   useEffect(() => {
-    if (mode !== 'view' || !activeId) return;
+    if (!activeId) return;
     let alive = true;
+    let pending = false;
     const load = async () => {
+      if (pending) return;
+      pending = true;
       try {
         const res = await fetch(`/api/community/ro-rooms?id=${encodeURIComponent(activeId)}`, { cache: 'no-store' });
-        if (res.ok && alive) setDetail(await res.json());
-      } catch {}
+        if (!res.ok) {
+          if (alive) {
+            if (res.status === 403 || res.status === 404) setDetail(null);
+            setLoadError(res.status === 404 ? 'ไม่พบห้องนี้ในลาน' : res.status === 403 ? 'ห้องนี้เปิดให้เฉพาะเจ้าของและทีม GM' : 'โหลดห้องไม่สำเร็จ กำลังลองใหม่');
+          }
+          return;
+        }
+        const next = await res.json();
+        if (alive) { setDetail(next); setLoadError(''); }
+      } catch {
+        if (alive) setLoadError('การเชื่อมต่อขัดข้อง กำลังโหลดห้องใหม่');
+      } finally {
+        pending = false;
+      }
     };
     if (!detail || detail.room?.id !== activeId) load();
     const timer = setInterval(() => {
@@ -148,6 +165,59 @@ export default function RoRoomModal({
       const data = await res.json();
       if (!res.ok) {
         setError(data.error === 'ROOM_CLOSED' ? 'ห้องนี้ปิดแล้ว' : 'ส่งข้อความไม่สำเร็จ');
+        return;
+      }
+      setReply('');
+      if (data.detail) setDetail(data.detail);
+      onChanged?.();
+    } catch {
+      setError('เชื่อมต่อไม่สำเร็จ');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleThank(messageId) {
+    if (!activeId || !messageId || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await fetch('/api/community/ro-rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'thank', roomId: activeId, messageId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error === 'DAILY_THANK_LIMIT_REACHED' ? 'ส่งคำขอบคุณ +5 🪙 ครบโควต้า 3 ครั้ง/วันแล้วครับ' : 'กดขอบคุณไม่สำเร็จ');
+        return;
+      }
+      if (data.detail) setDetail(data.detail);
+      onChanged?.();
+    } catch {
+      setError('เชื่อมต่อไม่สำเร็จ');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAiAssist() {
+    if (!activeId || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const res = await fetch('/api/community/ro-rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'ai-assist', roomId: activeId, prompt: reply }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(
+          data.error === 'INSUFFICIENT_AI_CREDITS'
+            ? 'เครดิตถามน้องออม AI ไม่พอ — นำเหรียญนักออม 100 🪙 ไปแลก +3 เครดิตได้ที่บอร์ดกิจกรรมกลางลานครับ!'
+            : 'เรียกน้องออม AI ไม่สำเร็จ กรุณาลองใหม่'
+        );
         return;
       }
       setReply('');
@@ -273,7 +343,7 @@ export default function RoRoomModal({
               {room?.tagLabel && <span className={styles.lvTag}>{room.tagLabel}</span>}
               {room?.isPrivate && <span className={styles.optionBadge}>🔒 ส่วนตัว</span>}
             </div>
-            <h3>{room?.title || 'กำลังโหลดห้อง…'}</h3>
+            <h3>{room?.title || (loadError ? 'ห้องคำถาม' : 'กำลังโหลดห้อง…')}</h3>
             {room && (
               <p className={styles.sectionSub}>
                 ตั้งห้องโดย {room.ownerName} (Lv.{room.ownerLevel})
@@ -285,6 +355,8 @@ export default function RoRoomModal({
         </div>
 
         {error && <div className={styles.errorBanner}>{error}</div>}
+
+        {loadError && <div role="status" className={styles.errorBanner}>{loadError}</div>}
 
         {/* GM Knock CTA right inside the room */}
         {viewer.isGm && room && room.status === 'waiting' && (
@@ -330,7 +402,27 @@ export default function RoRoomModal({
                     </div>
                     <time style={{ color: '#94a3b8', fontSize: 11 }}>{fmtTime(m.createdAt)}</time>
                   </div>
-                  <p>{m.body}</p>
+                  <div style={{ fontSize: 14, lineHeight: 1.65, color: '#e2e8f0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                    <TickerMessageBody text={m.body} />
+                  </div>
+                  {m.canThank && (
+                    <div style={{ marginTop: 6 }}>
+                      <button
+                        type="button"
+                        className={styles.btnGhost}
+                        style={{ padding: '4px 10px', fontSize: 11.5, borderColor: 'rgba(245,194,107,0.45)', color: '#fde68a' }}
+                        disabled={busy}
+                        onClick={() => handleThank(m.id)}
+                      >
+                        🙏 ขอบคุณคนตอบ (+5 🪙)
+                      </button>
+                    </div>
+                  )}
+                  {m.thanked && (
+                    <span className={styles.optionBadge} style={{ marginTop: 4, color: '#fde68a', display: 'inline-block' }}>
+                      🙏 เจ้าของห้องขอบคุณแล้ว (+5 🪙)
+                    </span>
+                  )}
                 </div>
               </article>
             )
@@ -347,22 +439,36 @@ export default function RoRoomModal({
           viewer.authenticated ? (
             <form className={styles.formGrid} onSubmit={handleReply}>
               <label className={styles.field}>
-                {viewer.isGm ? `ตอบในฐานะ ${viewer.gmLabel} (${viewer.gmBadge})` : 'พิมพ์ข้อความในห้องนี้'}
+                {viewer.isGm ? `ตอบในฐานะ ${viewer.gmLabel} (${viewer.gmBadge}) · พิมพ์ $PTT หรือ #NVDA80 เพื่อแนบการ์ดหุ้นได้` : 'พิมพ์ข้อความในห้องนี้ (พิมพ์ $PTT หรือ #NVDA80 เพื่อแนบการ์ดกราฟสดอัตโนมัติ)'}
                 <textarea
                   rows={2}
                   maxLength={1600}
                   value={reply}
                   onChange={e => setReply(e.target.value)}
                   disabled={busy}
-                  placeholder={viewer.isGm ? 'พิมพ์คำตอบหรือแนวทางให้สมาชิก...' : 'พิมพ์ถามต่อหรือขอบคุณ GM...'}
+                  placeholder={viewer.isGm ? 'พิมพ์คำตอบหรือแนวทางให้สมาชิก เช่น ดูแนวรับ $PTT ที่...' : 'พิมพ์ถามต่อ เช่น $NVDA80 แนวรับอยู่ตรงไหนครับ?'}
                 />
               </label>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                {(viewer.isGm || room.own) ? (
-                  <button type="button" className={styles.btnGhost} disabled={busy} onClick={handleCloseRoom}>
-                    ✓ ปิดจบห้องนี้
-                  </button>
-                ) : <span />}
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {(viewer.isGm || room.own) && (
+                    <button
+                      type="button"
+                      className={styles.btnGhost}
+                      style={{ borderColor: 'rgba(56,189,248,0.45)', color: '#bae6fd' }}
+                      disabled={busy}
+                      onClick={handleAiAssist}
+                      title="เรียกน้องออม AI ช่วยสรุปกรอบเช็กเบื้องต้นในห้องนี้ (สมาชิกหัก 1 เครดิต AI)"
+                    >
+                      🤖 เรียก @น้องออม AI ช่วยตอบก่อน
+                    </button>
+                  )}
+                  {(viewer.isGm || room.own) && (
+                    <button type="button" className={styles.btnGhost} disabled={busy} onClick={handleCloseRoom}>
+                      ✓ ปิดจบห้องนี้
+                    </button>
+                  )}
+                </div>
                 <button type="submit" className={styles.btnPrimary} disabled={busy || !reply.trim()}>
                   {busy ? 'กำลังส่ง…' : viewer.isGm ? '🧙 ส่งคำตอบ GM →' : 'ส่งข้อความ →'}
                 </button>
@@ -376,7 +482,7 @@ export default function RoRoomModal({
           )
         ) : (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <small className={styles.sectionSub}>ห้องนี้ปิดจบเรียบร้อยแล้ว</small>
+            {room?.status === 'closed' && <small className={styles.sectionSub}>ห้องนี้ปิดจบเรียบร้อยแล้ว</small>}
             <Link href="/open-account" className={styles.btnVip}>👑 สนใจเปิดพอร์ต VIP 3 โบรก →</Link>
           </div>
         )}

@@ -10,7 +10,7 @@ function buildSpeechScript(article) {
   return raw.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 600);
 }
 
-export default function NewsEventBoard({ events = [], onShoutNews }) {
+export default function NewsEventBoard({ events = [], onShoutNews, onSpeechChange }) {
   const [marketTab, setMarketTab] = useState('thai');
   const [newsData, setNewsData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -19,6 +19,10 @@ export default function NewsEventBoard({ events = [], onShoutNews }) {
   const [audioError, setAudioError] = useState('');
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
+
+  useEffect(() => {
+    onSpeechChange?.(playingId !== null);
+  }, [onSpeechChange, playingId]);
 
   useEffect(() => {
     let alive = true;
@@ -80,7 +84,7 @@ export default function NewsEventBoard({ events = [], onShoutNews }) {
           window.speechSynthesis.cancel();
           const u = new SpeechSynthesisUtterance(text);
           u.lang = 'th-TH';
-          u.onend = () => setPlayingId(null);
+          u.onend = u.onerror = () => setPlayingId(null);
           window.speechSynthesis.speak(u);
           setPlayingId(article.id);
           setAudioLoadingId(null);

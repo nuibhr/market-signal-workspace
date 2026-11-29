@@ -30,7 +30,8 @@ export function yahooInstrument(asset){
  return null;
 }
 export async function getYahooHistory(asset,timeframe='1d',options={}){
- if(sharedDaily()&&!options.chartFetcher)return sharedSeries(asset,timeframe);
+ const approvedJob=options.marketDataJob===true&&process.env.YAHOO_DISPLAY_RIGHTS_CONFIRMED==='true';
+ if(sharedDaily()&&!options.chartFetcher&&!approvedJob)return sharedSeries(asset,timeframe);
  const instrument=yahooInstrument(asset);
  if(!instrument)throw error('INSTRUMENT_NOT_SUPPORTED');
  if(!['15m','1h','1d'].includes(timeframe))throw error('TIMEFRAME_NOT_AVAILABLE');

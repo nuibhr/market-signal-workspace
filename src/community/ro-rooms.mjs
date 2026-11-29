@@ -6,7 +6,9 @@ import { RequestError } from '../security/request-guard.mjs';
 import { resolveGmIdentity } from './gm.mjs';
 import { defaultAppearance, petSpritePath, readAppearance, spritePath } from './appearance.mjs';
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
-import { consumePriorityPass } from './economy.mjs';
+import { consumePriorityPass, creditCoinsOnce } from './economy.mjs';
+import { extractTickers, lookupTickers } from './ticker.mjs';
+import { researchWithGrok, resolveGrokProvider } from '../analysis/grok-client.mjs';
 
 const fail = (code, status = 400) => {
   throw new RequestError(code, status);
@@ -93,6 +95,7 @@ export async function listRoRooms(actor = null, { includeClosed = false } = {}) 
         ownerId: r.owner_id,
         own: Boolean(memberId && r.owner_id === memberId),
         ownerName: av.alias || r.owner_name,
+        ownerAppearance: { character: av.character, pose: av.pose, hat: av.hat, hand: av.hand },
         ownerSprite: spritePath(av),
         ownerPetSprite: petSpritePath(av.pet),
         ownerLevel: lvl.level,
@@ -127,7 +130,8 @@ export async function getRoRoomDetail(actor, roomId) {
   const msgRows = await storage.all(
     `SELECT msg.*, m.display_name AS sender_name,
        (SELECT a.appearance FROM community_avatars a WHERE a.member_id = msg.sender_id) AS sender_appearance,
-       (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = msg.sender_id) AS sender_days
+       (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = msg.sender_id) AS sender_days,
+       EXISTS(SELECT 1 FROM community_coin_ledger l WHERE l.kind = 'thank_tip' AND l.ref_id = msg.id) AS thanked
      FROM community_plaza_room_messages msg
      JOIN members m ON m.id = msg.sender_id
      WHERE msg.room_id = ?
@@ -162,14 +166,18 @@ export async function getRoRoomDetail(actor, roomId) {
     messages: msgRows.map(m => {
       const av = readAppearance(m.sender_appearance);
       const lvl = levelFromDays(m.sender_days);
+      const isAi = m.sender_badge === '🤖 น้องออม AI';
       return {
         id: m.id,
+        senderId: m.sender_id,
         senderRole: m.sender_role,
         senderBadge: m.sender_badge,
-        senderName: m.sender_role === 'gm' ? (av.alias || m.sender_name) : (av.alias || m.sender_name),
-        senderSprite: m.sender_role === 'gm' ? '/community/costumes/npc-gm-nui.webp' : spritePath(av || defaultAppearance),
+        senderName: isAi ? 'น้องออม AI' : (av.alias || m.sender_name),
+        senderSprite: isAi ? '/nugaom-mascot.png' : m.sender_role === 'gm' ? '/community/costumes/npc-gm-nui.webp' : spritePath(av || defaultAppearance),
         senderLevel: lvl.level,
-        own: Boolean(memberId && m.sender_id === memberId),
+        own: Boolean(memberId && m.sender_id === memberId && !isAi),
+        canThank: Boolean(memberId && row.owner_id === memberId && m.sender_id !== memberId && !isAi && m.sender_role !== 'system' && !m.thanked),
+        thanked: Boolean(m.thanked),
         body: m.body,
         createdAt: m.created_at,
       };
@@ -379,4 +387,142 @@ export async function moveRoRoom(actor, roomId, x, y) {
     ctx.member.id
   );
   return { ok: true, x: nx, y: ny };
+}
+
+export async function thankRoMessage(actor, roomId, messageId) {
+  if (!VALID_ID(roomId) || !VALID_ID(messageId)) fail('MESSAGE_NOT_FOUND', 404);
+  const ctx = await resolveActor(actor);
+  if (!ctx) fail('LOGIN_REQUIRED', 401);
+  if (ctx.member.demo) fail('DEMO_READ_ONLY', 403);
+
+  const room = await storage.first('SELECT * FROM community_plaza_rooms WHERE id=?', roomId);
+  if (!room) fail('ROOM_NOT_FOUND', 404);
+  if (room.owner_id !== ctx.member.id) fail('ONLY_OWNER_CAN_THANK', 403);
+
+  const msg = await storage.first(
+    'SELECT * FROM community_plaza_room_messages WHERE id=? AND room_id=?',
+    messageId,
+    roomId
+  );
+  if (!msg) fail('MESSAGE_NOT_FOUND', 404);
+  if (msg.sender_id === ctx.member.id || msg.sender_role === 'system' || msg.sender_badge === '🤖 น้องออม AI') {
+    fail('CANNOT_THANK_THIS_MESSAGE', 400);
+  }
+
+  // Daily cap: max 3 thank tips per day per room owner to prevent farming
+  const today = bangkokDayKey();
+  const givenToday = await storage.first(
+    "SELECT COUNT(*) AS n FROM community_coin_ledger WHERE kind='thank_tip' AND note LIKE ? AND substr(created_at,1,10)=?",
+    `ขอบคุณจาก:${ctx.member.id}%`,
+    today
+  ).catch(() => null);
+  if (Number(givenToday?.n || 0) >= 3) fail('DAILY_THANK_LIMIT_REACHED', 429);
+
+  const credited = await creditCoinsOnce(msg.sender_id, {
+    amount: 5,
+    kind: 'thank_tip',
+    refId: messageId,
+    note: `ขอบคุณจาก:${ctx.member.id} ในห้อง ${room.title.slice(0, 40)}`,
+  });
+
+  if (!credited.alreadyClaimed) {
+    await storage.run(
+      `INSERT INTO community_plaza_room_messages(id, room_id, sender_id, sender_role, sender_badge, body, created_at)
+       VALUES (?, ?, ?, 'system', '🙏 ขอบคุณ', ?, ?)`,
+      randomUUID(),
+      roomId,
+      ctx.member.id,
+      `🙏 เจ้าของห้องกดขอบคุณและมอบ +5 🪙 ให้ผู้ช่วยตอบคำถามนี้แล้วครับ!`,
+      new Date().toISOString()
+    );
+  }
+
+  return {
+    ok: true,
+    alreadyThanked: credited.alreadyClaimed,
+    detail: await getRoRoomDetail(actor, roomId),
+  };
+}
+
+export async function askAiInRoRoom(actor, roomId, promptText = '') {
+  if (!VALID_ID(roomId)) fail('ROOM_NOT_FOUND', 404);
+  const ctx = await resolveActor(actor);
+  if (!ctx) fail('LOGIN_REQUIRED', 401);
+  if (ctx.member.demo) fail('DEMO_READ_ONLY', 403);
+
+  const room = await storage.first('SELECT * FROM community_plaza_rooms WHERE id=?', roomId);
+  if (!room) fail('ROOM_NOT_FOUND', 404);
+  if (room.status === 'closed') fail('ROOM_CLOSED', 409);
+  if (room.owner_id !== ctx.member.id && !ctx.gm.isGm) fail('FORBIDDEN', 403);
+
+  // Check & deduct 1 AI credit for non-GM members (GMs can summon freely to assist)
+  let remainingCredits = null;
+  if (!ctx.gm.isGm) {
+    const acc = await storage.first('SELECT balance FROM ai_credit_accounts WHERE member_id=?', ctx.member.id).catch(() => null);
+    const bal = Number(acc?.balance || 0);
+    if (bal < 1) fail('INSUFFICIENT_AI_CREDITS', 402);
+    const next = bal - 1;
+    await storage.run(
+      'UPDATE ai_credit_accounts SET balance=? WHERE member_id=? AND balance >= 1',
+      next,
+      ctx.member.id
+    );
+    await storage.run(
+      'INSERT INTO ai_credit_events(id, member_id, actor_id, amount, balance_after, reason, created_at) VALUES(?,?,?,?,?,?,?)',
+      randomUUID(),
+      ctx.member.id,
+      ctx.member.id,
+      -1,
+      next,
+      `เรียกน้องออม AI ช่วยตอบในห้อง: ${room.title.slice(0, 40)}`,
+      new Date().toISOString()
+    );
+    remainingCredits = next;
+  }
+
+  const combinedText = `${room.title} ${promptText || ''}`.trim();
+  const symbols = extractTickers(combinedText, 3);
+  const tickerInfo = symbols.length ? await lookupTickers(symbols) : {};
+  const firstSym = symbols[0] || null;
+
+  let aiAnswer = '';
+  try {
+    const grok = resolveGrokProvider();
+    if (grok) {
+      const q = `ตอบสั้นกระชับเป็นภาษาไทยไม่เกิน 6 บรรทัด ในฐานะ "น้องออม AI" ผู้ช่วยในลานนักเทรด Nugaom (ไม่ใช่คำแนะนำการลงทุน แต่ช่วยสรุปกรอบเช็กแนวรับ-แนวต้านและกฎ 2R): ${combinedText}`;
+      const res = await researchWithGrok(q, firstSym, { includeLocalDev: false, history: [] });
+      aiAnswer = String(res?.answer || res?.summary || '').trim().slice(0, 1200);
+    }
+  } catch {}
+
+  if (!aiAnswer) {
+    const tickerLines = Object.values(tickerInfo).map(t =>
+      `• $${t.symbol} (${t.market.toUpperCase()})${t.metric ? ` — ข้อมูลสแกนล่าสุด: ${t.metric}` : ' — เปิดดูกราฟและแนวรับ-แนวต้านจริงได้จากปุ่มด้านล่าง'}`
+    );
+    aiAnswer = [
+      `🤖 น้องออม AI ช่วยสรุปกรอบเช็กเบื้องต้นระหว่างรอ GM เคาะห้องนะครับ:`,
+      ...(tickerLines.length ? tickerLines : [`• ประเด็นที่ถาม: "${room.title}"`]),
+      `1) เช็กโครงสร้างเทรนด์หลัก (ยืนเหนือเส้น EMA50 / EMA200 หรือกำลังเข้า Stage 2 หรือไม่)`,
+      `2) วางแผน Risk:Reward ≥ 1:2 เสมอ (กำหนดจุด SL ก่อนเข้า และแบ่งไม้ตามความเสี่ยงพอร์ต)`,
+      `3) รอทีม GM หรือเพื่อนนักเทรดมาช่วยเสริมมุมมองเพิ่มเติมในห้องนี้ได้เลยครับ ✨`,
+    ].join('\n');
+  }
+
+  const now = new Date().toISOString();
+  await storage.run(
+    `INSERT INTO community_plaza_room_messages(id, room_id, sender_id, sender_role, sender_badge, body, created_at)
+     VALUES (?, ?, ?, 'gm', '🤖 น้องออม AI', ?, ?)`,
+    randomUUID(),
+    roomId,
+    ctx.member.id,
+    aiAnswer,
+    now
+  );
+  await storage.run('UPDATE community_plaza_rooms SET updated_at=? WHERE id=?', now, roomId);
+
+  return {
+    ok: true,
+    remainingCredits,
+    detail: await getRoRoomDetail(actor, roomId),
+  };
 }

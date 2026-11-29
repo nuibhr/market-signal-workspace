@@ -1,11 +1,13 @@
+import { ownedPlazaItems } from './gear-store.mjs';
 import { randomUUID } from 'node:crypto';
-import { storage } from '../storage/database.mjs';
+import { storage, operation } from '../storage/database.mjs';
 import { RequestError } from '../security/request-guard.mjs';
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
-import { computePrestigeRank, costumes, defaultAppearance, pets, readAppearance, spritePath } from './appearance.mjs';
+import { costumes, defaultAppearance, pets, readAppearance, spritePath } from './appearance.mjs';
 import { withBilling } from '../billing/store.mjs';
 import { membershipFor } from '../membership/rights.mjs';
 import { resolveGmIdentity } from './gm.mjs';
+import { WEEKLY_2R_TITLE_PREFIX, WEEKLY_2R_MIN_RANKED_PLANS, weekly2RAsset, weekly2RSourceAllowed } from './weekly-2r-rules.mjs';
 
 const fail = (code, status = 400) => {
   throw new RequestError(code, status);
@@ -54,115 +56,114 @@ async function getWallet(memberId) {
   };
 }
 
-export async function creditCoinsOnce(memberId, { amount, kind, refId, note = '' }) {
-  if (!memberId || !Number.isInteger(amount) || amount <= 0) fail('INVALID_COIN_AMOUNT', 400);
-  const existing = await storage.first(
-    'SELECT id, balance_after FROM community_coin_ledger WHERE member_id=? AND kind=? AND ref_id=?',
-    memberId,
-    kind,
-    refId
-  );
-  if (existing) {
-    const wallet = await getWallet(memberId);
-    return { alreadyClaimed: true, amount: 0, balance: wallet.balance };
-  }
-  const now = new Date().toISOString();
-  const current = await getWallet(memberId);
-  const nextBalance = current.balance + amount;
-  const nextLifetime = current.lifetimeEarned + amount;
-  await storage.run(
-    `INSERT INTO community_coin_wallets(member_id, balance, lifetime_earned, updated_at)
-     VALUES (?, ?, ?, ?)
-     ON CONFLICT(member_id) DO UPDATE SET balance=excluded.balance, lifetime_earned=excluded.lifetime_earned, updated_at=excluded.updated_at`,
-    memberId,
-    nextBalance,
-    nextLifetime,
-    now
-  );
-  await storage.run(
-    `INSERT INTO community_coin_ledger(id, member_id, amount, balance_after, kind, ref_id, note, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    randomUUID(),
-    memberId,
-    amount,
-    nextBalance,
-    kind,
-    refId,
-    note,
-    now
-  );
-  return { alreadyClaimed: false, amount, balance: nextBalance };
+function aiCreditOperations(memberId, credits, reason, now, id) {
+  return [
+    operation(`INSERT INTO ai_credit_accounts(member_id, balance)
+      SELECT ?, ? WHERE EXISTS(SELECT 1 FROM community_coin_ledger WHERE id=?)
+      ON CONFLICT(member_id) DO UPDATE SET balance=balance+excluded.balance`, memberId, credits, id),
+    operation(`INSERT INTO ai_credit_events(id, member_id, actor_id, amount, balance_after, reason, created_at)
+      SELECT ?, member_id, member_id, ?, balance, ?, ? FROM ai_credit_accounts
+      WHERE member_id=? AND EXISTS(SELECT 1 FROM community_coin_ledger WHERE id=?)`,
+    id, credits, reason, now, memberId, id),
+  ];
 }
 
-async function grantAiCredits(memberId, credits, reason) {
+export async function creditCoinsOnce(memberId, { amount, kind, refId, note = '', aiCredits = 0 }) {
+  if (!memberId || !refId || !Number.isSafeInteger(amount) || amount <= 0) fail('INVALID_COIN_AMOUNT', 400);
+  const id = randomUUID();
   const now = new Date().toISOString();
-  const row = await storage.first('SELECT balance FROM ai_credit_accounts WHERE member_id=?', memberId).catch(() => null);
-  const next = Number(row?.balance || 0) + credits;
-  await storage.run(
-    'INSERT INTO ai_credit_accounts(member_id, balance) VALUES(?, ?) ON CONFLICT(member_id) DO UPDATE SET balance=excluded.balance',
-    memberId,
-    next
-  );
-  await storage.run(
-    'INSERT INTO ai_credit_events(id, member_id, actor_id, amount, balance_after, reason, created_at) VALUES(?,?,?,?,?,?,?)',
-    randomUUID(),
-    memberId,
-    memberId,
-    credits,
-    next,
-    reason,
-    now
-  );
-  return next;
+  const [entry, , wallet] = await storage.batch([
+    operation(`INSERT INTO community_coin_ledger(id, member_id, amount, balance_after, kind, ref_id, note, created_at)
+      SELECT ?, ?, ?, COALESCE((SELECT balance FROM community_coin_wallets WHERE member_id=?),0)+?, ?, ?, ?, ?
+      WHERE NOT EXISTS(SELECT 1 FROM community_coin_ledger WHERE member_id=? AND kind=? AND ref_id=?)`,
+    id, memberId, amount, memberId, amount, kind, refId, note, now, memberId, kind, refId),
+    operation(`INSERT INTO community_coin_wallets(member_id, balance, lifetime_earned, updated_at)
+      SELECT ?, ?, ?, ? WHERE EXISTS(SELECT 1 FROM community_coin_ledger WHERE id=?)
+      ON CONFLICT(member_id) DO UPDATE SET balance=balance+excluded.balance,
+        lifetime_earned=lifetime_earned+excluded.lifetime_earned, updated_at=excluded.updated_at`,
+    memberId, amount, amount, now, id),
+    operation('SELECT balance FROM community_coin_wallets WHERE member_id=?', memberId),
+    ...(aiCredits ? aiCreditOperations(memberId, aiCredits, note, now, id) : []),
+  ]);
+  return { alreadyClaimed: !entry.changes, amount: entry.changes ? amount : 0, balance: wallet.results[0]?.balance ?? 0 };
 }
 
-export async function getWeekly2RLeaderboard(now = Date.now()) {
-  const since = new Date(now - 7 * 86400_000).toISOString();
+export function awardWeekly2RTp(memberId, hitAt) {
+  return creditCoinsOnce(memberId, {
+    amount: 100,
+    kind: 'claim:weekly_tp_bonus',
+    refId: bangkokWeekKey(hitAt),
+    note: 'รางวัลศึก 2R แผนถึงเป้า TP',
+    aiCredits: 2,
+  });
+}
+
+export async function getWeekly2RLeaderboard(now = Date.now(), { authorId = null } = {}) {
+  const since = new Date(now - 21 * 86400_000).toISOString();
   const rows = await storage.all(
-    `SELECT i.id, i.symbol, i.market, i.direction, i.entry_price, i.stop_loss, i.target_price, i.title, i.status, i.created_at,
-       i.author_id, m.display_name AS author_name, m.subscription_ends_at,
-       (SELECT a.appearance FROM community_avatars a WHERE a.member_id = i.author_id) AS author_appearance,
-       (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = i.author_id) AS author_days,
-       (SELECT COUNT(*) FROM community_idea_reactions r WHERE r.idea_id = i.id) AS reactions
-     FROM community_trade_ideas i
-     JOIN members m ON m.id = i.author_id
-     WHERE i.hidden = 0
-       AND i.created_at >= ?
-       AND i.entry_price IS NOT NULL
-       AND i.stop_loss IS NOT NULL
-       AND i.target_price IS NOT NULL
-     ORDER BY CASE i.status WHEN 'hit_tp' THEN 0 WHEN 'active' THEN 1 ELSE 2 END, reactions DESC, i.created_at DESC
-     LIMIT 25`,
-    since
-  ).catch(() => []);
+    `SELECT i.id, i.symbol, i.market, i.direction, i.entry_price, i.stop_loss, i.target_price,
+       i.title, i.status, i.created_at, p.data_state, p.evidence_json IS NOT NULL AS verified,
+       m.display_name, a.appearance
+     FROM community_weekly_2r_plans p
+     JOIN community_trade_ideas i ON i.id=p.idea_id
+     JOIN members m ON m.id=i.author_id
+     LEFT JOIN community_avatars a ON a.member_id=i.author_id
+     WHERE i.hidden=0 AND i.created_at>=? AND (? IS NULL OR i.author_id=?)
+     ORDER BY i.created_at DESC, i.id DESC LIMIT 12`,
+    since, authorId, authorId,
+  );
 
-  const qualified = [];
-  for (const r of rows) {
-    const risk = r.direction === 'SHORT' ? r.stop_loss - r.entry_price : r.entry_price - r.stop_loss;
-    const reward = r.direction === 'SHORT' ? r.entry_price - r.target_price : r.target_price - r.entry_price;
-    if (risk <= 0 || reward <= 0) continue;
-    const rr = Number((reward / risk).toFixed(2));
-    if (rr < 2) continue;
-    const av = readAppearance(r.author_appearance);
-    const lvl = levelFromDays(r.author_days);
-    const isVip = Boolean(r.subscription_ends_at && Date.parse(r.subscription_ends_at) > Date.now());
-    qualified.push({
-      id: r.id,
-      symbol: r.symbol,
-      market: r.market,
-      direction: r.direction,
-      rr,
-      title: r.title,
-      status: r.status,
-      reactions: Number(r.reactions || 0),
-      authorName: av.alias || r.author_name,
-      authorSprite: spritePath(av || defaultAppearance),
-      authorLevel: lvl.level,
-      rank: computePrestigeRank({ days: lvl.days, level: lvl.level, tpHits: r.status === 'hit_tp' ? 1 : 0, isVip }),
-      createdAt: r.created_at,
-    });
-  }
-  return qualified.slice(0, 6);
+  return rows.map(row => {
+    const sign = row.direction === 'SHORT' ? -1 : 1;
+    const risk = sign * (row.entry_price - row.stop_loss);
+    const reward = sign * (row.target_price - row.entry_price);
+    const appearance = readAppearance(row.appearance);
+    return {
+      id: row.id,
+      symbol: row.symbol,
+      market: row.market,
+      direction: row.direction,
+      rr: Number((reward / risk).toFixed(2)),
+      title: row.title,
+      status: row.status,
+      dataState: row.data_state ?? (row.status !== 'active' && !row.verified ? 'unverified' : null),
+      hasEvidence: Boolean(row.verified) && weekly2RSourceAllowed(row.market, now),
+      authorName: appearance.alias || row.display_name,
+      authorSprite: spritePath(appearance || defaultAppearance),
+      createdAt: row.created_at,
+    };
+  });
+}
+
+export async function getWeekly2RAccuracy(now = Date.now()) {
+  const start = new Date(`${bangkokDayKey(now)}T00:00:00+07:00`);
+  const weekday = new Date(`${bangkokDayKey(now)}T00:00:00Z`).getUTCDay() || 7;
+  const weekStart = start.valueOf() - (weekday - 1) * 86400_000;
+  const rows = await storage.all(`
+    WITH verified AS (
+      SELECT i.author_id, p.result,
+        ROW_NUMBER() OVER (PARTITION BY i.author_id,i.market,i.symbol ORDER BY i.created_at,i.id) AS first_plan
+      FROM community_weekly_2r_plans p
+      JOIN community_trade_ideas i ON i.id=p.idea_id
+      WHERE i.hidden=0 AND p.evidence_json IS NOT NULL
+        AND p.result IN ('hit_tp','hit_sl') AND p.result_ms>=? AND p.result_ms<=?
+    ), scores AS (
+      SELECT author_id, COUNT(*) AS decided, SUM(CASE WHEN result='hit_tp' THEN 1 ELSE 0 END) AS wins
+      FROM verified WHERE first_plan=1 GROUP BY author_id HAVING COUNT(*)>=?
+    )
+    SELECT s.decided, s.wins, m.display_name, a.appearance
+    FROM scores s JOIN members m ON m.id=s.author_id LEFT JOIN community_avatars a ON a.member_id=s.author_id
+    ORDER BY 1.0*s.wins/s.decided DESC, s.decided DESC, m.display_name, s.author_id LIMIT 12
+  `, weekStart, now, WEEKLY_2R_MIN_RANKED_PLANS);
+  return {
+    minPlans: WEEKLY_2R_MIN_RANKED_PLANS,
+    week: bangkokWeekKey(now),
+    rows: rows.map(row => ({
+      name: readAppearance(row.appearance).alias || row.display_name,
+      wins: Number(row.wins),
+      decided: Number(row.decided),
+    })),
+  };
 }
 
 export async function getMemberEconomyState(memberId, now = Date.now()) {
@@ -204,11 +205,15 @@ export async function getMemberEconomyState(memberId, now = Date.now()) {
     ).catch(() => null),
     storage.first(
       `SELECT COUNT(*) AS n,
-         SUM(CASE WHEN status='hit_tp' THEN 1 ELSE 0 END) AS tp_n
-       FROM community_trade_ideas
-       WHERE author_id=? AND hidden=0 AND created_at >= ? AND entry_price IS NOT NULL AND stop_loss IS NOT NULL AND target_price IS NOT NULL`,
+         SUM(CASE WHEN i.status='hit_tp' AND p.idea_id IS NULL THEN 1 ELSE 0 END) AS tp_n
+       FROM community_trade_ideas i
+       LEFT JOIN community_weekly_2r_plans p ON p.idea_id=i.id
+       WHERE i.author_id=? AND i.hidden=0 AND i.created_at >= ?
+         AND (i.title LIKE ? OR p.idea_id IS NOT NULL)
+         AND i.entry_price IS NOT NULL AND i.stop_loss IS NOT NULL AND i.target_price IS NOT NULL`,
       memberId,
-      weekSince
+      weekSince,
+      `${WEEKLY_2R_TITLE_PREFIX}%`
     ).catch(() => null),
     storage.first(
       `SELECT
@@ -320,7 +325,6 @@ export async function claimPlazaReward(actor, rewardId, now = Date.now()) {
   if (!target.ready) fail('REWARD_NOT_READY', 409);
 
   let bonusCoins = 0;
-  let aiGranted = 0;
 
   if (rewardId === 'daily_checkin') {
     await storage.run('INSERT OR IGNORE INTO community_scan_days(member_id, scan_day) VALUES (?, ?)', member.id, today);
@@ -332,17 +336,15 @@ export async function claimPlazaReward(actor, rewardId, now = Date.now()) {
 
   const refId = rewardId.startsWith('weekly_') ? week : today;
   const totalAmount = target.coins + bonusCoins;
-  const credited = await creditCoinsOnce(member.id, {
-    amount: totalAmount,
-    kind: `claim:${rewardId}`,
-    refId,
-    note: target.title,
-  });
-
-  if (!credited.alreadyClaimed && rewardId === 'weekly_tp_bonus') {
-    await grantAiCredits(member.id, 2, 'รางวัลศึก 2R แผนถึงเป้า TP');
-    aiGranted = 2;
-  }
+  const credited = rewardId === 'weekly_tp_bonus'
+    ? await awardWeekly2RTp(member.id, now)
+    : await creditCoinsOnce(member.id, {
+      amount: totalAmount,
+      kind: `claim:${rewardId}`,
+      refId,
+      note: target.title,
+    });
+  const aiGranted = !credited.alreadyClaimed && rewardId === 'weekly_tp_bonus' ? 2 : 0;
 
   const nextEconomy = await getMemberEconomyState(member.id, now);
   return {
@@ -365,69 +367,46 @@ export async function purchasePlazaItem(actor, { itemType, itemId }, now = Date.
   const price = SHOP_PRICES[itemType]?.[itemId];
   if (!Number.isInteger(price) || price <= 0) fail('INVALID_SHOP_ITEM', 400);
 
-  const wallet = await getWallet(member.id);
-  if (wallet.balance < price) fail('INSUFFICIENT_COINS', 402);
-
   const week = bangkokWeekKey(now);
   const ts = new Date(now).toISOString();
+  const kind = `buy:${itemId}`;
+  const collectsItem = itemType === 'costume' || itemType === 'pet';
+  const buysAiCredits = itemType === 'perk' && itemId === 'ai_credits_3';
+  const id = randomUUID();
+  const ownedCheck = operation('SELECT 1 AS owned FROM community_owned_items WHERE member_id=? AND item_type=? AND item_id=?', member.id, itemType, itemId);
+  const weeklyCheck = operation('SELECT 1 AS bought FROM community_coin_ledger WHERE member_id=? AND kind=? AND ref_id=?', member.id, kind, week);
+  const guard = collectsItem ? ownedCheck : buysAiCredits ? weeklyCheck : operation('SELECT 1 WHERE 0');
 
-  if (itemType === 'costume' || itemType === 'pet') {
-    const owned = await storage.first(
-      'SELECT 1 AS ok FROM community_owned_items WHERE member_id=? AND item_type=? AND item_id=?',
-      member.id,
-      itemType,
-      itemId
-    );
-    if (owned) fail('ALREADY_OWNED', 409);
-  } else if (itemType === 'perk' && itemId === 'ai_credits_3') {
-    const boughtThisWeek = await storage.first(
-      "SELECT COUNT(*) AS n FROM community_coin_ledger WHERE member_id=? AND kind='buy:ai_credits_3' AND ref_id=?",
-      member.id,
-      week
-    );
-    if (Number(boughtThisWeek?.n || 0) >= 1) fail('WEEKLY_PERK_LIMIT_REACHED', 409);
+  const purchase = await storage.batch([
+    operation('SELECT balance FROM community_coin_wallets WHERE member_id=?', member.id),
+    guard,
+    operation(`INSERT INTO community_coin_ledger(id, member_id, amount, balance_after, kind, ref_id, note, created_at)
+      SELECT ?, member_id, ?, balance-?, ?, ?, ?, ? FROM community_coin_wallets
+      WHERE member_id=? AND balance>=? AND NOT EXISTS(${guard.sql})`,
+    id, -price, price, kind, itemType === 'perk' ? week : `${itemType}:${itemId}`, `แลกซื้อ ${itemType}:${itemId}`, ts,
+    member.id, price, ...guard.params),
+    operation(`UPDATE community_coin_wallets SET balance=balance-?, updated_at=?
+      WHERE member_id=? AND EXISTS(SELECT 1 FROM community_coin_ledger WHERE id=?)`, price, ts, member.id, id),
+    ...(collectsItem ? [operation(`INSERT INTO community_owned_items(member_id, item_type, item_id, source, acquired_at)
+      SELECT ?, ?, ?, 'coins', ? WHERE EXISTS(SELECT 1 FROM community_coin_ledger WHERE id=?)`, member.id, itemType, itemId, ts, id)] : []),
+    ...(buysAiCredits ? [
+      ...aiCreditOperations(member.id, 3, 'แลกด้วยเหรียญนักออม 100 เหรียญ', ts, id),
+      operation('SELECT balance FROM ai_credit_accounts WHERE member_id=?', member.id),
+    ] : []),
+  ]);
+  const [wallet, blocked, debit] = purchase;
+  const previousBalance = wallet.results[0]?.balance ?? 0;
+  if (!debit.changes) {
+    if (previousBalance < price) fail('INSUFFICIENT_COINS', 402);
+    if (blocked.results.length) fail(collectsItem ? 'ALREADY_OWNED' : 'WEEKLY_PERK_LIMIT_REACHED', 409);
+    fail('PURCHASE_FAILED', 409);
   }
 
-  const nextBalance = wallet.balance - price;
-  await storage.run(
-    'UPDATE community_coin_wallets SET balance=?, updated_at=? WHERE member_id=? AND balance >= ?',
-    nextBalance,
-    ts,
-    member.id,
-    price
-  );
-  await storage.run(
-    `INSERT INTO community_coin_ledger(id, member_id, amount, balance_after, kind, ref_id, note, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    randomUUID(),
-    member.id,
-    -price,
-    nextBalance,
-    `buy:${itemId}`,
-    itemType === 'perk' ? week : `${itemType}:${itemId}`,
-    `แลกซื้อ ${itemType}:${itemId}`,
-    ts
-  );
-
-  let aiBalance = null;
-  if (itemType === 'costume' || itemType === 'pet') {
-    await storage.run(
-      'INSERT OR IGNORE INTO community_owned_items(member_id, item_type, item_id, source, acquired_at) VALUES (?, ?, ?, ?, ?)',
-      member.id,
-      itemType,
-      itemId,
-      'coins',
-      ts
-    );
-  } else if (itemType === 'perk' && itemId === 'ai_credits_3') {
-    aiBalance = await grantAiCredits(member.id, 3, 'แลกด้วยเหรียญนักออม 100 เหรียญ');
-  }
-
-  const ownedRows = await storage.all('SELECT item_type, item_id FROM community_owned_items WHERE member_id=?', member.id);
+  const ownedRows = await ownedPlazaItems(member.id);
   return {
     ok: true,
-    balance: nextBalance,
-    aiBalance,
+    balance: previousBalance - price,
+    aiBalance: buysAiCredits ? purchase.at(-1).results[0]?.balance ?? null : null,
     ownedItems: ownedRows.map(r => `${r.item_type}:${r.item_id}`),
     economy: await getMemberEconomyState(member.id, now),
   };
@@ -447,47 +426,36 @@ export async function submitWeekly2RPlan(actor, input = {}) {
 
   const market = ['thai', 'dr', 'tfex', 'us'].includes(input.market) ? input.market : 'thai';
   const symbol = String(input.symbol || '').trim().toUpperCase();
-  if (!/^[A-Z0-9./_-]{1,20}$/.test(symbol)) fail('INVALID_SYMBOL', 400);
+  if (!weekly2RAsset(market, symbol)) fail('INVALID_SYMBOL', 400);
+  if (!weekly2RSourceAllowed(market)) fail('WEEKLY_2R_SOURCE_UNAVAILABLE', 503);
   const direction = ['LONG', 'SHORT'].includes(String(input.direction || '').toUpperCase())
     ? String(input.direction).toUpperCase()
     : 'LONG';
-  const entry = Number(input.entryPrice);
-  const sl = Number(input.stopLoss);
-  const tp = Number(input.targetPrice);
-  if (!Number.isFinite(entry) || !Number.isFinite(sl) || !Number.isFinite(tp) || entry <= 0 || sl <= 0 || tp <= 0) {
-    fail('INVALID_PRICE_LEVELS', 400);
-  }
-  const risk = direction === 'SHORT' ? sl - entry : entry - sl;
-  const reward = direction === 'SHORT' ? entry - tp : tp - entry;
+  const levels = [input.entryPrice, input.stopLoss, input.targetPrice]
+    .map(value => Math.round(Number(value) * 10_000));
+  if (levels.some(value => !Number.isSafeInteger(value) || value <= 0)) fail('INVALID_PRICE_LEVELS', 400);
+  const [entryTicks, stopTicks, targetTicks] = levels;
+  const sign = direction === 'SHORT' ? -1 : 1;
+  const risk = sign * (entryTicks - stopTicks);
+  const reward = sign * (targetTicks - entryTicks);
   if (risk <= 0 || reward <= 0) fail('INVALID_2R_DIRECTION', 400);
+  if (reward / 2 < risk) fail('RR_BELOW_2R', 400);
   const rr = Number((reward / risk).toFixed(2));
-  if (rr < 2) fail('RR_BELOW_2R', 400);
+  const [entry, sl, tp] = levels.map(value => value / 10_000);
 
   const thesis = String(input.thesis || `แผนศึก 2R ประจำสัปดาห์ ${symbol} (${direction}) อัตรา R:R 1:${rr}`).trim().slice(0, 1000);
-  const title = `[ศึก 2R · 1:${rr}] ${symbol} ${direction} · เป้า ${tp}`.slice(0, 120);
+  const title = `${WEEKLY_2R_TITLE_PREFIX}${rr}] ${symbol} ${direction} · เป้า ${tp}`.slice(0, 120);
   const now = new Date().toISOString();
   const id = randomUUID();
 
-  await storage.run(
-    `INSERT INTO community_trade_ideas
+  await storage.batch([
+    operation(`INSERT INTO community_trade_ideas
       (id, room_id, author_id, market, symbol, direction, timeframe, entry_price, stop_loss, target_price, title, thesis, status, pinned, hidden, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, '1d', ?, ?, ?, ?, ?, 'active', 0, 0, ?, ?)`,
-    id,
-    market,
-    member.id,
-    market,
-    symbol,
-    direction,
-    Number(entry.toFixed(4)),
-    Number(sl.toFixed(4)),
-    Number(tp.toFixed(4)),
-    title,
-    thesis,
-    now,
-    now
-  );
-
-  await storage.run('INSERT OR IGNORE INTO community_scan_days(member_id, scan_day) VALUES (?, ?)', member.id, bangkokDayKey());
+      VALUES (?, ?, ?, ?, ?, ?, '1d', ?, ?, ?, ?, ?, 'active', 0, 0, ?, ?)`,
+    id, market, member.id, market, symbol, direction, entry, sl, tp, title, thesis, now, now),
+    operation('INSERT INTO community_weekly_2r_plans(idea_id) VALUES (?)', id),
+    operation('INSERT OR IGNORE INTO community_scan_days(member_id, scan_day) VALUES (?, ?)', member.id, bangkokDayKey()),
+  ]);
   const leaderboard = await getWeekly2RLeaderboard();
   const economy = await getMemberEconomyState(member.id);
   return { ok: true, ideaId: id, rr, leaderboard, economy };

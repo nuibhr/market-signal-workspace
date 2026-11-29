@@ -113,3 +113,29 @@ export function scanDayCredit(memberId, day = bangkokDayKey(), results = null) {
     params: [memberId, day],
   }];
 }
+
+export const WEEKLY_2R_SETTLEMENT_SCHEMA = `CREATE TABLE IF NOT EXISTS community_weekly_2r_plans (
+  idea_id TEXT PRIMARY KEY REFERENCES community_trade_ideas(id) ON DELETE CASCADE,
+  last_checked_ms INTEGER NOT NULL DEFAULT 0,
+  result TEXT CHECK(result IN ('hit_tp', 'hit_sl', 'closed')),
+  result_ms INTEGER,
+  rewarded_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS community_weekly_2r_due ON community_weekly_2r_plans(last_checked_ms) WHERE result IS NULL;
+CREATE INDEX IF NOT EXISTS community_weekly_2r_rewards_due ON community_weekly_2r_plans(result_ms) WHERE result='hit_tp' AND rewarded_ms IS NULL;`;
+
+export const WEEKLY_2R_EVIDENCE_SCHEMA = `ALTER TABLE community_weekly_2r_plans ADD COLUMN evidence_json TEXT;
+ALTER TABLE community_weekly_2r_plans ADD COLUMN data_state TEXT CHECK(data_state IN ('missing', 'unverified'));
+CREATE INDEX IF NOT EXISTS community_weekly_2r_ranked ON community_weekly_2r_plans(result_ms)
+  WHERE result IN ('hit_tp', 'hit_sl') AND evidence_json IS NOT NULL;`;
+
+export const PLAZA_GEAR_SCHEMA = `CREATE TABLE IF NOT EXISTS community_gear_unlocks (
+  member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  item_type TEXT NOT NULL CHECK(item_type IN ('hat','hand')),
+  item_id TEXT NOT NULL,
+  source TEXT NOT NULL CHECK(source IN ('direct','box')),
+  request_id TEXT NOT NULL,
+  grant_id TEXT NOT NULL UNIQUE,
+  PRIMARY KEY(member_id,item_type,item_id),
+  UNIQUE(member_id,request_id)
+);`;

@@ -1,10 +1,12 @@
+import { gearById, gearSlots } from './gear.mjs';
+
 export const characters = [
   { id: 'short', name: 'หนุ่มผมสั้น', role: 'นักล่าเทรนด์', hasSeated: true },
   { id: 'braid', name: 'สาวผมเปีย', role: 'สายวินัยกราฟ', hasSeated: true },
-  { id: 'glasses', name: 'หนุ่มแว่นวิเคราะห์', role: 'สายสแกนข้อมูล', hasSeated: false },
-  { id: 'veteran', name: 'เซียนกราฟ 40+', role: 'นักลงทุนรุ่นเก๋า', hasSeated: false },
-  { id: 'lady', name: 'สาวเทรดเดอร์สายมั่น', role: 'นักกลยุทธ์พอร์ต', hasSeated: false },
-  { id: 'alchemist', name: 'นักเล่นแร่ควอนต์ AI', role: 'สายโมเดล & สัญญาณ', hasSeated: false },
+  { id: 'glasses', name: 'หนุ่มแว่นวิเคราะห์', role: 'สายสแกนข้อมูล', hasSeated: true },
+  { id: 'veteran', name: 'เซียนกราฟ 40+', role: 'นักลงทุนรุ่นเก๋า', hasSeated: true },
+  { id: 'lady', name: 'สาวเทรดเดอร์สายมั่น', role: 'นักกลยุทธ์พอร์ต', hasSeated: true },
+  { id: 'alchemist', name: 'นักเล่นแร่ควอนต์ AI', role: 'สายโมเดล & สัญญาณ', hasSeated: true },
 ];
 
 // RPG Class Advancement Tree: Everyone starts as Novice (Lv.1), then advances to Class 1 (Lv.2), Class 2 (Lv.4), and Master (Lv.6 / VIP)!
@@ -87,6 +89,8 @@ export const poses = ['standing', 'seated'];
 
 export const defaultAppearance = {
   character: 'short',
+  hat: 'none',
+  hand: 'none',
   job: 'novice',
   costume: 'traveler',
   pose: 'standing',
@@ -171,6 +175,10 @@ export function validAppearance(value) {
   if (!poses.includes(pose)) return false;
   const pet = value.pet ?? 'none';
   if (!pets.some(p => p.id === pet)) return false;
+  for (const slot of gearSlots) {
+    const id = value[slot] ?? 'none';
+    if (id !== 'none' && gearById.get(id)?.slot !== slot) return false;
+  }
   const alias = value.alias ?? '';
   if (typeof alias !== 'string' || alias.length > 24 || CONTROL_CHARS.test(alias)) return false;
   const title = value.title ?? defaultAppearance.title;
@@ -184,6 +192,8 @@ export function normalizeAppearance(value) {
   const safe = validAppearance(value) ? value : defaultAppearance;
   return {
     character: safe.character,
+    hat: safe.hat ?? 'none',
+    hand: safe.hand ?? 'none',
     job: jobs.some(j => j.id === safe.job) ? safe.job : defaultAppearance.job,
     costume: safe.costume,
     pose: safe.pose === 'seated' ? 'seated' : 'standing',
@@ -251,7 +261,7 @@ export function isJobUnlocked(jobId, { level = 1, tpHits = 0, isVip = false, isG
 
 export function spritePath({ character = 'short', costume = 'traveler', pose = 'standing' } = {}) {
   const charInfo = characters.find(c => c.id === character) || characters[0];
-  const canSeat = charInfo.hasSeated && costume !== 'commander';
+  const canSeat = Boolean(charInfo.hasSeated);
   const finalPose = pose === 'seated' && canSeat ? 'seated' : 'standing';
   return `/community/costumes/${charInfo.id}-${costume}-${finalPose}.webp`;
 }

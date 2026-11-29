@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAdminResource } from '../admin/use-admin-resource.mjs';
 import { createCommunityWriter, sendCommunityMutation } from '../../community/writer.mjs';
 import { defaultAppearance, spritePath } from '../../community/appearance.mjs';
+import TickerMessageBody from './ticker-message.jsx';
 import styles from './plaza.module.css';
 
 const TEAMS = { marketing: 'บัญชีและแพ็กเกจ', analyst: 'ข้อมูลและแผนเทรด' };
@@ -255,7 +256,9 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
                         </div>
                         <time style={{ color: '#94a3b8', fontSize: 11 }}>{fmtTime(m.createdAt)}</time>
                       </div>
-                      <p>{m.hidden ? 'ข้อความนี้ถูกซ่อนโดยผู้ดูแล' : m.body}</p>
+                      <div style={{ fontSize: 14, lineHeight: 1.65, color: '#e2e8f0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                        {m.hidden ? 'ข้อความนี้ถูกซ่อนโดยผู้ดูแล' : <TickerMessageBody text={m.body} />}
+                      </div>
                       {!m.hidden && (
                         <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
                           <button

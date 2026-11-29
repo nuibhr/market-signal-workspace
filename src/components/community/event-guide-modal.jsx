@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   costumes,
@@ -16,6 +16,7 @@ import {
   spritePath,
 } from '../../community/appearance.mjs';
 import styles from './plaza.module.css';
+import Weekly2RResults from './weekly-2r-results.jsx';
 
 const TABS = [
   { id: 'quests', label: '🎁 ภารกิจ & รับเหรียญ' },
@@ -37,14 +38,57 @@ export default function EventGuideModal({
   economy,
   weekly2R = [],
   shopPerks = [],
+  coinTopupReturn,
   onClose,
   onEconomyUpdated,
+  onOpenGear,
   onNotice,
 }) {
   const [tab, setTab] = useState(initialTab);
   const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
   const [okMsg, setOkMsg] = useState('');
+  const [coinOffer, setCoinOffer] = useState(null);
+
+  useEffect(() => {
+    if (tab !== 'shop' || !viewer.authenticated) return;
+    const controller = new AbortController();
+    fetch('/api/community/coin-topup', { signal: controller.signal })
+      .then(async res => res.ok ? (await res.json()).offer : null)
+      .then(setCoinOffer)
+      .catch(() => {});
+    return () => controller.abort();
+  }, [tab, viewer.authenticated]);
+
+  async function handleTopup() {
+    if (!coinOffer || busyId) return;
+    setBusyId('topup');
+    setError('');
+    setOkMsg('');
+    try {
+      const res = await fetch('/api/community/coin-topup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: coinOffer.amount }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.url) {
+        if (data.error === 'COIN_TOPUP_PRICE_CHANGED') {
+          const current = await fetch('/api/community/coin-topup');
+          setCoinOffer(current.ok ? (await current.json()).offer : null);
+          setError('ราคาแพ็กเกจเปลี่ยนแล้ว กรุณาตรวจราคาก่อนซื้ออีกครั้ง');
+        } else {
+          setError('เปิดหน้าชำระเงินไม่ได้ กรุณาลองอีกครั้ง');
+        }
+        return;
+      }
+      window.location.assign(data.url);
+    } catch {
+      setError('เปิดหน้าชำระเงินไม่ได้ กรุณาลองอีกครั้ง');
+    } finally {
+      setBusyId('');
+    }
+  }
 
   // 2R Battle Form
   const [market, setMarket] = useState('thai');
@@ -54,7 +98,7 @@ export default function EventGuideModal({
   const [stopLoss, setStopLoss] = useState('');
   const [targetPrice, setTargetPrice] = useState('');
   const [thesis, setThesis] = useState('');
-  const [board, setBoard] = useState(weekly2R);
+  const [submittedId, setSubmittedId] = useState(null);
 
   const ownedItems = viewer.ownedItems || [];
   const metrics = viewer.metrics || { days: viewer.days || 0, ideasCount: 0, tpHits: 0, reactionsCount: 0 };
@@ -62,17 +106,17 @@ export default function EventGuideModal({
   const priorityPasses = economy?.priorityPasses ?? 0;
 
   const rrCalc = useMemo(() => {
-    const e = Number(entryPrice);
-    const s = Number(stopLoss);
-    const t = Number(targetPrice);
-    if (!Number.isFinite(e) || !Number.isFinite(s) || !Number.isFinite(t) || e <= 0 || s <= 0 || t <= 0) {
+    const levels = [entryPrice, stopLoss, targetPrice].map(value => Math.round(Number(value) * 10_000));
+    if (levels.some(value => !Number.isSafeInteger(value) || value <= 0)) {
       return null;
     }
+    const [e, s, t] = levels;
     const risk = direction === 'SHORT' ? s - e : e - s;
     const reward = direction === 'SHORT' ? e - t : t - e;
     if (risk <= 0 || reward <= 0) return { valid: false, rr: 0, reason: direction === 'LONG' ? 'LONG ต้องตั้ง SL ต่ำกว่า Entry และ TP สูงกว่า Entry' : 'SHORT ต้องตั้ง SL สูงกว่า Entry และ TP ต่ำกว่า Entry' };
     const rr = Number((reward / risk).toFixed(2));
-    return { valid: rr >= 2, rr, reason: rr < 2 ? `ตอนนี้ R:R = 1:${rr} (ต้อง ≥ 1:2.0 เพื่อเข้าศึก 2R)` : '' };
+    const valid = reward / 2 >= risk;
+    return { valid, rr, reason: valid ? '' : 'ผลตอบแทนต้องอย่างน้อยสองเท่าของความเสี่ยง' };
   }, [entryPrice, stopLoss, targetPrice, direction]);
 
   async function handleClaim(rewardId) {
@@ -172,7 +216,11 @@ export default function EventGuideModal({
       const data = await res.json();
       if (!res.ok) {
         const msg =
-          data.error === 'RR_BELOW_2R'
+          data.error === 'INVALID_SYMBOL'
+            ? 'เลือกสัญลักษณ์ที่มีข้อมูลราคาในตลาดนี้'
+            : data.error === 'WEEKLY_2R_SOURCE_UNAVAILABLE'
+            ? 'ตลาดนี้ยังไม่มีแหล่งราคาที่ใช้ยืนยันผลได้'
+            : data.error === 'RR_BELOW_2R'
             ? 'อัตราส่วน R:R ต้องได้อย่างน้อย 1:2.0 ครับ'
             : data.error === 'MEMBERSHIP_REQUIRED'
               ? 'ต้องเป็นสมาชิกทดลอง 7 วัน หรือ VIP ก่อนส่งแผนเข้าศึก 2R'
@@ -180,7 +228,6 @@ export default function EventGuideModal({
         setError(msg);
         return;
       }
-      if (Array.isArray(data.leaderboard)) setBoard(data.leaderboard);
       setSymbol('');
       setEntryPrice('');
       setStopLoss('');
@@ -189,6 +236,7 @@ export default function EventGuideModal({
       const msg = `ส่งแผนเข้าศึก 2R (R:R 1:${data.rr}) เรียบร้อย! ไปกดรับ +30 🪙 ที่แท็บภารกิจได้เลย ⚔️`;
       setOkMsg(msg);
       onNotice?.(msg);
+      setSubmittedId(data.ideaId);
       onEconomyUpdated?.({ economy: data.economy, weekly2R: data.leaderboard });
     } catch {
       setError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
@@ -304,7 +352,7 @@ export default function EventGuideModal({
                 <div>
                   <strong style={{ fontSize: 15, color: '#fde68a' }}>⚔️ ส่งแผนเข้าศึก 2R ประจำสัปดาห์ (ง่ายๆ 4 ช่อง)</strong>
                   <p className={styles.sectionSub} style={{ margin: '2px 0 0' }}>
-                    ส่งแผนที่มี Risk:Reward ≥ 1:2 รับทันที +30 🪙 · หากแผนถึงเป้า TP รับโบนัส +100 🪙 + 2 เครดิต AI ฟรี + ปลดล็อกฉายา &ldquo;นักแม่นเป้า 2R&rdquo;
+                    ส่งแผนอัตราส่วนอย่างน้อย 1:2 แล้วกดรับ 30 เหรียญ ระบบตรวจแท่งราคา 15 นาทีจากตลาดทุกเช้าเป็นเวลา 7 วัน ผลจะรอจนตรวจข้อมูลครบ เมื่อถึงเป้าหมาย ระบบให้ 100 เหรียญและ 2 เครดิต AI อัตโนมัติสัปดาห์ละครั้ง หากแท่งเดียวแตะทั้งเป้าและจุดตัดขาดทุน จะนับเป็นตัดขาดทุน
                   </p>
                 </div>
               </div>
@@ -319,7 +367,7 @@ export default function EventGuideModal({
                   </label>
                   <label className={styles.field}>
                     ชื่อหุ้น / สัญญา
-                    <input required maxLength={20} value={symbol} onChange={e => setSymbol(e.target.value.toUpperCase())} placeholder="เช่น PTT, NVDA80, S50M26" />
+                    <input required maxLength={20} value={symbol} onChange={e => setSymbol(e.target.value.toUpperCase())} placeholder="เช่น PTT, NVDA80" />
                   </label>
                   <label className={styles.field}>
                     ฝั่งแผน
@@ -378,54 +426,26 @@ export default function EventGuideModal({
               </form>
             </div>
 
-            {/* Weekly Leaderboard */}
-            <div>
-              <h4 style={{ margin: '0 0 8px', fontSize: 15, color: '#f8fafc' }}>🏆 ตารางอันดับศึก 2R สัปดาห์นี้ ({board.length} แผนผ่านกฎ)</h4>
-              {board.length > 0 ? (
-                <div style={{ display: 'grid', gap: 8 }}>
-                  {board.map((row, idx) => (
-                    <div
-                      key={row.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 10,
-                        padding: '10px 12px',
-                        borderRadius: 12,
-                        background: 'rgba(15, 23, 42, 0.72)',
-                        border: '1px solid rgba(148, 163, 184, 0.18)',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <strong style={{ color: idx === 0 ? '#fbbf24' : '#94a3b8', width: 22 }}>#{idx + 1}</strong>
-                        <img src={row.authorSprite} alt="" style={{ height: 42, width: 'auto', objectFit: 'contain' }} />
-                        <div>
-                          <div style={{ fontSize: 13.5, fontWeight: 700, color: '#f8fafc' }}>
-                            {row.rank?.emblem || '🌱'} {row.authorName} · <span style={{ color: '#38bdf8' }}>{row.symbol}</span> ({row.direction})
-                          </div>
-                          <small style={{ color: '#94a3b8', fontSize: 11.5 }}>{row.title}</small>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span className={styles.optionBadge} style={{ color: '#6ee7b7' }}>1:{row.rr}</span>
-                        <span className={styles.optionBadge}>{row.status === 'hit_tp' ? '🎯 ถึง TP!' : '🟢 Active'}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className={styles.sectionSub} style={{ margin: 0 }}>
-                  ยังไม่มีผู้ส่งแผนในสัปดาห์นี้ — เป็นคนแรกที่ส่งแผน 2R ขึ้นหัวตารางและรับ +30 🪙 ได้เลยครับ!
-                </p>
-              )}
-            </div>
+            <Weekly2RResults fallbackPlans={weekly2R} authenticated={viewer.authenticated} submittedId={submittedId} />
           </div>
         )}
 
         {/* TAB 3: COIN SHOP */}
         {tab === 'shop' && (
           <div style={{ display: 'grid', gap: 14 }}>
+            {coinTopupReturn && (
+              <p role="status" className={styles.sectionSub}>
+                {coinTopupReturn === 'returned' ? 'ยอดเหรียญจะอัปเดตเมื่อ Stripe ยืนยันการชำระเงิน' : 'ออกจากหน้าชำระเงินแล้ว'}
+              </p>
+            )}
+            {coinOffer && (
+              <button type="button" className={styles.btnPrimary} disabled={Boolean(busyId)} onClick={handleTopup}>
+                {busyId === 'topup' ? 'กำลังเปิด Stripe…' : `เติม ${coinOffer.coins} เหรียญ · ${new Intl.NumberFormat('th-TH', {
+                  style: 'currency', currency: coinOffer.currency.toUpperCase(), maximumFractionDigits: 2,
+                }).format(coinOffer.amount / 100)}`}
+              </button>
+            )}
+            <button type="button" className={styles.btnGhost} onClick={onOpenGear}>🎒 แลกหมวก ของถือ และกล่องนักเดินทาง</button>
             {/* Practical Perks */}
             <div>
               <h4 style={{ margin: '0 0 8px', fontSize: 14.5, color: '#fde68a' }}>⚡ สิทธิประโยชน์ใช้งานจริง (แลกด้วยเหรียญนักออม)</h4>
@@ -509,7 +529,7 @@ export default function EventGuideModal({
           <div style={{ display: 'grid', gap: 14 }}>
             <div style={{ padding: 14, borderRadius: 14, background: 'rgba(15,23,42,0.72)', border: '1px solid rgba(148,163,184,0.2)', fontSize: 13, color: '#e2e8f0', lineHeight: 1.65 }}>
               <strong style={{ color: '#fde68a', display: 'block', marginBottom: 4 }}>🎮 วิธีเล่นลานนักเทรดแบบเข้าใจใน 30 วินาที</strong>
-              1. <b>คลิกพื้นหรือกด WASD / ลูกศร</b> เพื่อเดินเล่นบนลาน · คลิกบน Mini-Map เพื่อวาร์ปไปจุดนั้นทันที<br />
+              1. <b>คลิกพื้นหรือกดปุ่มลูกศร ↑ ↓ ← →</b> เพื่อเดินเล่นบนลาน · คลิกบน Mini-Map เพื่อวาร์ปไปจุดนั้นทันที<br />
               2. <b>กด &ldquo;💬 ตั้งห้องถามบนหัว&rdquo;</b> เพื่อตั้งหัวข้อถาม ป้ายจะลอยติดหัวคุณและเดินตามไปได้ทุกที่ — ห้องจะเปลี่ยนสีจาก 🟠 รอตอบ → 🔵 GM เคาะคุย → 🟢 มีคนตอบแล้ว<br />
               3. <b>ระบบเปลี่ยนคลาส:</b> ทุกคนเริ่มต้นเป็น <b>🌱 โนวิส (Lv.1)</b> เมื่อเช็กอิน/สแกนครบ 3 วัน (Lv.2) จะเลือกเปลี่ยนคลาสขั้น 1 ได้ 4 สาย และอัปต่อเป็นคลาสขั้นสูง (Lv.4) / คลาสตำนาน (Lv.6)!<br />
               4. <b>เก็บเหรียญ 🪙 ฟรีทุกวัน</b> จากเช็กอิน (+10), โหวตตลาด (+10), คุยซุ้ม/ตั้งห้อง (+15), ครบ 7 วันโบนัส (+50), ส่งแผนศึก 2R (+30) เอาไปแลกเครดิตถามน้องออม AI, บัตรคิวพิเศษ GM หรือชุด/สัตว์เลี้ยงถาวร!

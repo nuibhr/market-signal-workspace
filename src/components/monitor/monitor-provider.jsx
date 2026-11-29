@@ -18,7 +18,7 @@ export const useMonitor=()=>useContext(Context);
 const markets=Object.keys(MARKET_LABELS);
 const formatTime=v=>v?new Date(v).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
 export default function MonitorProvider({children}) {
-  const pathname=usePathname(),active=/^\/(thai|dr|dr-strategy|tfex|us|forex|daytrade)(\/|$)/.test(pathname);
+  const pathname=usePathname(),active=/^\/(thai|dr|dr-strategy|tfex|us|forex|daytrade|community)(\/|$)/.test(pathname);
   const [revision,setRevision]=useState(0);
   const [swingSnapshots,setSwingSnapshots]=useState({});
   const [snapshots,setSnapshots]=useState({}),[errors,setErrors]=useState({}),[events,setEvents]=useState([]),[enabled,setEnabled]=useState(true),[audio,setAudio]=useState('idle'),[durable,setDurable]=useState(true),[now,setNow]=useState(null);
@@ -27,7 +27,7 @@ export default function MonitorProvider({children}) {
   const boxes=useRef(new Map()),adapter=useRef(null),sound=useRef(true),identity=useRef(null);
   const speak=(text,done=()=>{},eligible,key)=>adapter.current?.play(text,done,eligible,key)??false;
   const toggle=()=>{
-    const next=!sound.current||['blocked','failed'].includes(audio);
+    const next=!sound.current||!gestureReady||['blocked','failed'].includes(audio);
     sound.current=next;
     setEnabled(next);
     if(next){
@@ -213,20 +213,11 @@ export default function MonitorProvider({children}) {
   },[active,revision]);
   return <Context.Provider value={{snapshots,swingSnapshots,errors,events:[...events,...newsHistory].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),newsStatus,newsPolicy,newsArticles,gestureReady,enabled,audio,durable,now,toggle,speak,watchSymbol:sym=>{const s=String(sym||'').trim().toUpperCase();if(s){setWatchSymbols(p=>p.includes(s)?p:[s,...p].slice(0,10));setIntradayRev(v=>v+1);}},refreshIntradayAlerts:()=>setIntradayRev(v=>v+1),inspectTrade:setRecord,refresh:()=>setRevision(v=>v+1),registerInbox:box=>externalBoxes.current.set(box.scope,box),cancelSpeech:key=>adapter.current?.cancel(key),isSpeechPending:key=>adapter.current?.has(key)}}>{children}{toast&&<aside className="monitor-event-toast" role="status" aria-live="polite"><button className="monitor-toast-close" type="button" aria-label="ปิดแจ้งเตือน" onClick={()=>setToast(null)}>×</button><strong>{eventLabel(toast)} · {toast.symbol}</strong><p>{toast.type==='NEWS'?toast.title:`${toast.side||''} · ราคาอ้างอิง ${toast.price??'—'} ${toast.market==='us'?'$':'฿'} · ${MARKET_LABELS[toast.market]}`}</p>{toast.type==='NEWS'?<a href={toast.url} target="_blank" rel="noopener noreferrer">อ่านจาก {toast.source} ↗</a>:tradeReference(toast)&&<button type="button" onClick={()=>{setRecord(tradeReference(toast));setToast(null);}}>ดูไม้ / สถิติ ↗</button>}<small>ทุกเหตุการณ์เก็บในประวัติแจ้งเตือน</small></aside>}{record&&<TradeRecordDialog key={`${record.ledger}:${record.market}:${record.tradeId}`} reference={record} onClose={()=>setRecord(null)}/>}</Context.Provider>;
 }
-export function SoundControl(){
+export function SoundControl({ live = false } = {}){
   const monitor=useMonitor();if(!monitor)return null;
   const label=monitor.audio==='unsupported'?'ไม่รองรับเสียง':['blocked','failed'].includes(monitor.audio)?'แตะเพื่อเปิดเสียง':!monitor.enabled?'ปิดเสียงอยู่':monitor.audio==='speaking'?'กำลังอ่านเสียง':monitor.audio==='starting'?'กำลังเริ่มเสียง':!monitor.gestureReady?'แตะเพื่อเปิดเสียง':'เปิดเสียงแล้ว';
   const icon=monitor.enabled?'🔊':'🔇';
-  const handleToggle=()=>{
-    if(monitor.enabled){
-      stopAllSignalSpeech(typeof window!=='undefined'?window:null);
-      if(typeof window!=='undefined'&&window.speechSynthesis){
-        try{window.speechSynthesis.cancel();}catch{}
-      }
-    }
-    monitor.toggle();
-  };
-  return <button className="monitor-sound" type="button" aria-pressed={monitor.enabled} disabled={monitor.audio==='unsupported'} onClick={handleToggle} title={monitor.enabled ? 'กดเพื่อปิดเสียงแจ้งเตือนทุกอย่างในระบบ (Mute All)' : 'กดเพื่อเปิดเสียงแจ้งเตือนทุกอย่างในระบบ (Unmute All)'}><span className="sound-icon" aria-hidden="true">{icon}</span><span className="sound-label">{label}</span></button>;
+  return <button className="monitor-sound" type="button" aria-pressed={monitor.enabled} disabled={monitor.audio==='unsupported'} onClick={monitor.toggle} title={monitor.enabled ? 'กดเพื่อปิดเสียงแจ้งเตือนทุกอย่างในระบบ (Mute All)' : 'กดเพื่อเปิดเสียงแจ้งเตือนทุกอย่างในระบบ (Unmute All)'}><span className="sound-icon" aria-hidden="true">{icon}</span><span className="sound-label">{live ? `เสียงสด · ${label}` : label}</span></button>;
 }
 export function AlertHistory(){
   const m=useMonitor(),[count,setCount]=useState(20);if(!m)return null;

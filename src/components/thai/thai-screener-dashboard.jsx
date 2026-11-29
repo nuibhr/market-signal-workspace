@@ -11,6 +11,7 @@ import {
   buildEveningHomeworkSpeech,
   isEveningHomeworkUnlocked,
   claimScheduledBriefSlot,
+  morningBriefPicks,
   stopAllSignalSpeech,
 } from '../../auto-pick/speech.mjs';
 import {soundPreference,subscribeSoundPreference,SOUND_PREFERENCE_KEY} from '../../monitor/preferences.mjs';
@@ -271,12 +272,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
   return candidates.sort((a,b)=>((b.score??0)-(a.score??0))||((b.rs?.excessReturnPercent??-999)-(a.rs?.excessReturnPercent??-999))||((b.rvol??0)-(a.rvol??0))).slice(0,3);
  },[rows]);
 
- const morningPicks=useMemo(()=>{
-  const valid=rows.filter(r=>r.plan&&Number.isFinite(r.price)&&!['unavailable','stale'].includes(r.status));
-  return [...valid]
-   .sort((a,b)=>((b.volumeBreakout?2:0)+(b.templatePass?2:0)+(b.score??0))-((a.volumeBreakout?2:0)+(a.templatePass?2:0)+(a.score??0)))
-   .slice(0,3);
- },[rows]);
+ const morningPicks=useMemo(()=>morningBriefPicks(rows),[rows]);
 
  const morningSymbols=useMemo(()=>new Set(morningPicks.map(p=>p.symbol)),[morningPicks]);
  const eveningTimeStatus=useMemo(()=>isEveningHomeworkUnlocked(),[fetchCycle]);

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { gearSlots, gearById, gearPlacement } from '../../community/gear.mjs';
 import { costumes, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
 import styles from './plaza.module.css';
 
@@ -87,7 +88,15 @@ export default function ShareCardModal({ appearance, viewer, timeOfDay, onClose 
         const sprite = await loadImage(spritePath(appearance));
         const sh = 470;
         const sw = (sprite.width / sprite.height) * sh;
-        ctx.drawImage(sprite, W / 2 - sw / 2 - (appearance.pet !== 'none' ? 36 : 0), 300, sw, sh);
+        const left = W / 2 - sw / 2 - (appearance.pet !== 'none' ? 36 : 0);
+        ctx.drawImage(sprite, left, 300, sw, sh);
+        for (const slot of gearSlots) {
+          const item = gearById.get(appearance[slot]);
+          if (!item) continue;
+          const { x, y, size } = gearPlacement(slot, appearance);
+          const side = sh * size;
+          ctx.drawImage(await loadImage(item.image), left + sw * x - side / 2, 300 + sh * y - side / 2, side, side);
+        }
       } catch {}
 
       const pPath = petSpritePath(appearance.pet);

@@ -242,3 +242,75 @@ test('Stripe payment ledger tracks per-customer totals, out-of-order invoice.pai
  const denied=await paymentsRoute.GET(new Request('http://localhost/api/admin/payments'));
  assert.equal(denied.status,403);
 });
+
+test('100-coin Checkout validates price and credits only a paid Stripe purchase once', async t => {
+  const { coinTopupOffer, createCoinTopupCheckout } = await import('./coin-topup.mjs');
+  const { purchasePlazaItem } = await import('../community/economy.mjs');
+  const config = 'STRIPE_PRICE_COMMUNITY_COINS_100';
+  const previous = process.env[config];
+  t.after(() => { if (previous === undefined) delete process.env[config]; else process.env[config] = previous; });
+  delete process.env[config];
+  assert.equal(await coinTopupOffer(), null);
+  process.env[config] = 'price_test_coins';
+
+  const { m, stripe, sub } = await fixture();
+  const pack = { id: 'price_test_coins', active: true, livemode: false, currency: 'thb', type: 'one_time', unit_amount: 4900 };
+  stripe.prices.retrieve = async id => { assert.equal(id, pack.id); return pack; };
+  assert.deepEqual(await coinTopupOffer({ stripe }), { coins: 100, amount: 4900, currency: 'thb' });
+  await assert.rejects(createCoinTopupCheckout(m, 4800, { stripe }), /COIN_TOPUP_PRICE_CHANGED/);
+  await assert.rejects(createCoinTopupCheckout({ ...m, demo: true }, 4900, { stripe }), /DEMO_READ_ONLY/);
+
+  let checkoutBody;
+  stripe.checkout.sessions.create = async body => {
+    checkoutBody = body;
+    return { url: 'https://checkout.stripe.com/c/pay/fixture' };
+  };
+  await createCoinTopupCheckout(m, 4900, { stripe });
+  assert.equal(checkoutBody.mode, 'payment');
+  assert.equal(checkoutBody.customer, sub.customer);
+  assert.equal(checkoutBody.client_reference_id, m.id);
+  assert.deepEqual(checkoutBody.line_items, [{ price: pack.id, quantity: 1 }]);
+
+  const session = {
+    id: 'cs_test_coins_fixture', mode: 'payment', livemode: false, status: 'complete', payment_status: 'unpaid',
+    metadata: checkoutBody.metadata, customer: sub.customer, client_reference_id: m.id, payment_intent: 'pi_test_coins_fixture',
+    currency: 'thb', amount_total: 4900, line_items: { has_more: false, data: [{ price: pack, quantity: 1, amount_total: 4900 }] },
+  };
+  stripe.checkout.sessions.retrieve = async id => { assert.equal(id, session.id); return session; };
+  const deliver = async (type, sign = true) => {
+    const body = JSON.stringify({ id: `evt_${randomUUID()}`, type, livemode: false, data: { object: session } });
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    const signature = sign ? signer.webhooks.generateTestHeaderString({ payload: body, secret }) : 'invalid';
+    const response = await webhookHandler(new Request('http://localhost/stripe', {
+      method: 'POST', headers: { 'stripe-signature': signature }, body,
+    }), { stripe, secret });
+    return { status: response.status, ...await response.json() };
+  };
+  const balance = async () => (await storage.first('SELECT balance FROM community_coin_wallets WHERE member_id=?', m.id))?.balance;
+
+  assert.equal((await deliver('checkout.session.completed', false)).status, 400);
+  assert.equal((await deliver('checkout.session.completed')).ignored, true);
+  assert.equal(await balance(), undefined);
+
+  session.payment_status = 'paid';
+  session.amount_total = 1;
+  assert.equal((await deliver('checkout.session.async_payment_succeeded')).status, 500);
+  assert.equal(await balance(), undefined);
+  session.amount_total = 4900;
+  // A sale in progress still clears after the package is disabled or repriced.
+  delete process.env[config];
+  const payments = await Promise.all([
+    deliver('checkout.session.async_payment_succeeded'),
+    deliver('checkout.session.completed'),
+  ]);
+  assert.deepEqual(payments.map(result => result.credited).sort((a, b) => a - b), [0, 100]);
+  assert.equal(await balance(), 100);
+
+  const [exchange, replay] = await Promise.all([
+    purchasePlazaItem(m, { itemType: 'perk', itemId: 'ai_credits_3' }),
+    deliver('checkout.session.completed'),
+  ]);
+  assert.equal(exchange.aiBalance, 3);
+  assert.equal(replay.duplicate, true);
+  assert.equal(await balance(), 0);
+});

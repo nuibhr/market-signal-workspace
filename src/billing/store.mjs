@@ -41,7 +41,7 @@ export async function listPlans({stripe=stripeClient()}={}){
     return {id:plan.id,name:plan.name,amount:price.unit_amount,annualAmount,annualPriceReady,currency:'thb',interval:'month',aiDailyLimit:plan.aiDailyLimit,dailyScanSymbols:plan.dailyScanSymbols,markets:plan.markets,features:plan.features,ready:true};
   }));
 }
-async function ensureCustomer(member,stripe,mode){
+export async function ensureCustomer(member,stripe,mode){
   let row=await storage.first('SELECT customer_id FROM billing_customers WHERE member_id=? AND mode=?',member.id,mode);
   if(row)return row.customer_id;
   const key=createHash('sha256').update(`${mode}:${member.id}`).digest('hex');

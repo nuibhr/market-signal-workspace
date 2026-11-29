@@ -252,17 +252,25 @@
   flex-wrap: wrap;
 }
 
-/* Giant Walkable 2.5D World Viewport */
+/* Giant Walkable 2.5D World Viewport — overflow:hidden prevents accidental wheel-scroll hijacking! */
 .viewportWrap {
   position: relative;
   width: 100%;
-  height: clamp(500px, 68vh, 720px);
-  overflow: auto;
+  height: clamp(500px, 68vh, 700px);
+  overflow: hidden;
   background: #0b101d;
   user-select: none;
   cursor: crosshair;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(245, 194, 107, 0.35) rgba(7, 12, 20, 0.6);
+  touch-action: pan-y;
+}
+
+.viewportPanMode {
+  cursor: grab;
+  touch-action: none;
+}
+
+.viewportPanDragging {
+  cursor: grabbing;
 }
 
 .worldCanvas {
@@ -270,6 +278,48 @@
   transform-origin: top left;
   background: #14192d;
   overflow: hidden;
+  will-change: transform;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.worldCanvasWalking {
+  transition: transform var(--walk-duration) linear;
+}
+
+.worldCanvasDragging {
+  transition: none;
+}
+
+.zoomGroup {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 11px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  gap: 2px;
+}
+
+.zoomBtn {
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.zoomBtn:hover {
+  color: #fff;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.zoomBtnActive {
+  background: linear-gradient(135deg, #f5c26b, #d97706);
+  color: #160d02;
 }
 
 .stageBg {
@@ -440,7 +490,7 @@
 }
 
 .walkingActor {
-  transition: left 0.85s linear, top 0.85s linear;
+  transition: left var(--walk-duration, 850ms) linear, top var(--walk-duration, 850ms) linear;
 }
 
 .walkingSprite {
@@ -681,6 +731,19 @@
   box-shadow: 0 2px 8px rgba(239, 68, 68, 0.65);
 }
 
+/* Walking targets the map beneath avatars. Room signs remain direct actions. */
+.walkMode .actorPin,
+.walkMode .roSignPin {
+  pointer-events: none;
+}
+
+.walkMode .roSignBoard,
+.walkMode .roSignPin .spriteGroup,
+.walkMode .roSignPin .nameplate,
+.walkMode .roomOwnerBody {
+  pointer-events: auto;
+}
+
 /* Characters on the Plaza */
 .actorPin {
   position: absolute;
@@ -814,12 +877,30 @@
 }
 
 .eventBoardImg {
-  height: 158px;
+  height: calc(154px * var(--map-scale, 1));
   width: auto;
   object-fit: contain;
   position: relative;
   z-index: 2;
   filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55));
+}
+
+.midKioskImg {
+  height: calc(146px * var(--map-scale, 1));
+  width: auto;
+  object-fit: contain;
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55));
+}
+
+.vipHouseImg {
+  height: calc(158px * var(--map-scale, 1));
+  width: auto;
+  object-fit: contain;
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.6));
 }
 
 .eventBoardShadow {
@@ -895,6 +976,122 @@
   50% { transform: translate(16px, -22px) scale(1.25); opacity: 0.92; }
 }
 
+/* Interactive Plaza Props (Benches, Café, Market Bell, Wishing Fountain, Gazebo) */
+.propHotspot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 86;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(10, 16, 30, 0.78);
+  border: 1px dashed rgba(245, 194, 107, 0.58);
+  color: #fef3c7;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.propHotspot:hover {
+  transform: translate(-50%, -54%) scale(1.07);
+  background: rgba(24, 36, 60, 0.96);
+  border-style: solid;
+  border-color: #fbbf24;
+  z-index: 128;
+}
+
+.bellWave {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 3px solid #fbbf24;
+  box-shadow: 0 0 28px rgba(251, 191, 36, 0.85);
+  pointer-events: none;
+  z-index: 130;
+  animation: bellExpand 1.3s ease-out forwards;
+}
+
+@keyframes bellExpand {
+  0% { transform: translate(-50%, -50%) scale(0.4); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(5.2); opacity: 0; }
+}
+
+/* Semi-transparent Live Plaza Chat Log Overlay */
+.plazaChatLog {
+  position: absolute;
+  left: 14px;
+  bottom: 58px;
+  z-index: 34;
+  width: min(360px, calc(100% - 196px));
+  max-height: 168px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: rgba(7, 12, 22, 0.84);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.plazaChatLogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  background: rgba(15, 23, 42, 0.9);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.plazaChatLogBody {
+  overflow-y: auto;
+  padding: 6px 10px;
+  display: grid;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #e2e8f0;
+}
+
+/* Quick Say Input Bar directly below the Map */
+.quickSayBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  background: rgba(13, 21, 38, 0.96);
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.quickSayInput {
+  flex: 1;
+  min-width: 220px;
+  padding: 9px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(7, 12, 22, 0.9);
+  color: #f8fafc;
+  font-size: 13px;
+  outline: none;
+}
+
+.quickSayInput:focus {
+  border-color: #f5c26b;
+  box-shadow: 0 0 0 2px rgba(245, 194, 107, 0.22);
+}
+
 .groundShadow {
   position: absolute;
   bottom: 2px;
@@ -928,9 +1125,9 @@
 
 /* Uniform, balanced RPG sprite heights across every single character & pet */
 .spriteImg {
-  height: 112px;
+  height: calc(112px * var(--map-scale, 1));
   width: auto;
-  max-width: 112px;
+  max-width: calc(112px * var(--map-scale, 1));
   object-fit: contain;
   object-position: bottom center;
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
@@ -939,19 +1136,19 @@
 }
 
 .spriteImgSelf {
-  height: 116px;
-  max-width: 116px;
+  height: calc(116px * var(--map-scale, 1));
+  max-width: calc(116px * var(--map-scale, 1));
 }
 
 .spriteImgGm {
-  height: 118px;
-  max-width: 118px;
+  height: calc(118px * var(--map-scale, 1));
+  max-width: calc(118px * var(--map-scale, 1));
 }
 
 .petImg {
-  height: 46px;
+  height: calc(46px * var(--map-scale, 1));
   width: auto;
-  max-width: 52px;
+  max-width: calc(52px * var(--map-scale, 1));
   margin-left: -14px;
   margin-bottom: 2px;
   z-index: 3;
@@ -1650,3 +1847,91 @@
     padding: 4px 7px;
   }
 }
+
+.weeklyResults {
+  display: grid;
+  gap: 10px;
+}
+.weeklyResultsHeader,
+.weeklyPlanAuthor,
+.weeklyPlanActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.weeklyResultsHeader {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.weeklyResultsHeader h4 {
+  margin: 0;
+  color: #f8fafc;
+}
+.weeklyPlan,
+.weeklyAccuracy li {
+  padding: 9px 12px;
+  border: 1px solid rgba(148, 163, 184, .2);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, .72);
+  color: #e2e8f0;
+}
+.weeklyPlanAuthor img {
+  object-fit: contain;
+}
+.weeklyPlanAuthor small {
+  color: #94a3b8;
+}
+.weeklyPlanActions {
+  flex-wrap: wrap;
+}
+.weeklyAccuracy {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.weeklyAccuracy li {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+.weeklyAccuracy strong {
+  color: #6ee7b7;
+}
+.weeklyEvidence {
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.equippedBody {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-self: flex-end;
+  pointer-events: none;
+}
+.actorCompact .equippedBody > .spriteImg {
+  height: auto;
+  max-height: calc(112px * var(--map-scale, 1));
+}
+.wornGear {
+  position: absolute;
+  width: auto;
+  max-width: none;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 3;
+}
+.gearMenu { display: grid; gap: 12px; }
+.gearToolbar { display: flex; gap: 6px; flex-wrap: wrap; }
+.gearGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(120px,100%),1fr)); gap: 8px; }
+.gearTile {
+  display: grid; justify-items: center; align-content: start; gap: 5px; min-height: 100px;
+  padding: 8px; border: 1px solid #465065; border-bottom: 2px solid var(--rarity);
+  border-radius: 10px; background: #152131; color: #f4f6f8; cursor: pointer;
+}
+.gearTile[aria-pressed='true'] { outline: 2px solid var(--rarity); background: #253347; }
+.gearTile small { color: var(--rarity); }
+.gearBox { padding: 12px; border: 1px solid #937746; border-radius: 10px; background: #221f20; color: #f0dfbd; }
+.gearBox p { margin: 5px 0 9px; font-size: 13px; }

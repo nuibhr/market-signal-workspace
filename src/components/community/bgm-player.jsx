@@ -1,65 +1,102 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPlazaMusic, nextShuffleTrack, PLAZA_TRACKS, startShuffleRound } from '../../community/bgm.mjs';
+import { useMonitor } from '../monitor/monitor-provider.jsx';
 import styles from './plaza.module.css';
-
-export const PLAZA_BGM_TRACKS = [
-  { id: 'morning', label: '☀️ แสงเช้าลานนักออม', src: '/community/bgm/bgm-morning-plaza.mp3' },
-  { id: 'moonlight', label: '🌙 ลานตลาดใต้แสงจันทร์', src: '/community/bgm/bgm-moonlight-plaza.mp3' },
-  { id: 'zen', label: '🎋 ศาลาสงบสายปันผล', src: '/community/bgm/bgm-zen-pavilion.mp3' },
-  { id: 'starlight', label: '✨ หอคอยนักวิเคราะห์', src: '/community/bgm/bgm-starlight-tower.mp3' },
-];
 
 const STORAGE_KEY = 'nugaom_plaza_bgm_v1';
 
-export default function BgmPlayer({ timeOfDay = 'night' }) {
-  const defaultIdx = timeOfDay === 'day' ? 0 : 1;
-  const [trackIdx, setTrackIdx] = useState(defaultIdx);
-  const [playing, setPlaying] = useState(false);
+export default function BgmPlayer({ newsSpeaking = false }) {
+  const [trackIdx, setTrackIdx] = useState(0);
+  const [status, setStatus] = useState('paused');
+  const [mode, setMode] = useState('single');
+  const roundRef = useRef([]);
   const [volume, setVolume] = useState(0.32);
-  const audioRef = useRef(null);
+  const [restored, setRestored] = useState(false);
+  const musicRef = useRef(null);
+  const monitor = useMonitor();
+  const announcement = newsSpeaking || monitor?.audio === 'starting' || monitor?.audio === 'speaking';
+  const musicVolume = announcement ? volume * 0.22 : volume;
+  const playing = status === 'playing' || status === 'loading';
 
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (saved && Number.isInteger(saved.trackIdx) && saved.trackIdx >= 0 && saved.trackIdx < PLAZA_BGM_TRACKS.length) {
-        setTrackIdx(saved.trackIdx);
-      }
+      const savedIndex = PLAZA_TRACKS.findIndex(track => track.id === saved?.trackId);
+      const index = savedIndex < 0 ? 0 : savedIndex;
+      setTrackIdx(index);
+      if (saved?.mode === 'shuffle') setMode('shuffle');
+      roundRef.current = startShuffleRound(index);
       if (saved && typeof saved.volume === 'number' && saved.volume >= 0 && saved.volume <= 1) {
         setVolume(saved.volume);
       }
     } catch {}
+    setRestored(true);
+    return () => {
+      musicRef.current?.close().catch(() => {});
+      musicRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
+    if (!restored) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ trackIdx, volume }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ trackId: PLAZA_TRACKS[trackIdx].id, mode, volume }));
     } catch {}
-  }, [trackIdx, volume]);
+  }, [restored, trackIdx, mode, volume]);
 
   useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.volume = volume;
-  }, [volume]);
+    musicRef.current?.setVolume(musicVolume);
+  }, [musicVolume]);
 
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (playing) {
-      const p = audio.play();
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => setPlaying(false));
+  async function playTrack(index) {
+    setStatus('loading');
+    try {
+      if (!musicRef.current) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        musicRef.current = createPlazaMusic(new AudioContext());
+        musicRef.current.setVolume(musicVolume);
+        musicRef.current.setLoop(mode === 'single');
       }
-    } else {
-      audio.pause();
+      const track = PLAZA_TRACKS[index];
+      const played = await musicRef.current.play(`/community/bgm/${track.id}.mp3`, undefined, 0, () => {
+        const next = nextShuffleTrack(index, roundRef.current);
+        setTrackIdx(next);
+        void playTrack(next);
+      });
+      if (played) setStatus('playing');
+    } catch {
+      setStatus('error');
     }
-  }, [playing, trackIdx]);
+  }
 
-  const current = PLAZA_BGM_TRACKS[trackIdx] || PLAZA_BGM_TRACKS[0];
+  function selectTrack(index) {
+    if (index === trackIdx) return;
+    roundRef.current = startShuffleRound(index);
+    setTrackIdx(index);
+    if (playing) void playTrack(index);
+    else setStatus('paused');
+  }
+
+  function changeMode(value) {
+    setMode(value);
+    roundRef.current = startShuffleRound(trackIdx);
+    musicRef.current?.setLoop(value === 'single');
+  }
+
+  function toggleMusic() {
+    if (playing) {
+      musicRef.current.pause();
+      setStatus('paused');
+    } else {
+      void playTrack(trackIdx);
+    }
+  }
 
   const stepTrack = delta => {
-    setTrackIdx(i => (i + delta + PLAZA_BGM_TRACKS.length) % PLAZA_BGM_TRACKS.length);
+    const total = PLAZA_TRACKS.length;
+    selectTrack((trackIdx + delta + total) % total);
   };
 
   return (
@@ -79,14 +116,14 @@ export default function BgmPlayer({ timeOfDay = 'night' }) {
         flexWrap: 'wrap',
       }}
     >
-      <audio ref={audioRef} src={current.src} loop preload="none" />
       <button
         type="button"
         className={playing ? styles.btnPrimary : styles.btnGhost}
         style={{ padding: '4px 10px', fontSize: 12, borderRadius: 999 }}
-        onClick={() => setPlaying(p => !p)}
+        aria-pressed={playing}
+        onClick={toggleMusic}
       >
-        {playing ? '⏸️ พักเพลง' : '🎵 เปิดเพลงลาน'}
+        {status === 'loading' ? 'กำลังโหลดเพลง…' : playing ? '⏸️ พักเพลง' : '🎵 เปิดเพลงลาน'}
       </button>
       <button
         type="button"
@@ -100,7 +137,7 @@ export default function BgmPlayer({ timeOfDay = 'night' }) {
       <select
         aria-label="เลือกเพลง BGM"
         value={trackIdx}
-        onChange={e => setTrackIdx(Number(e.target.value))}
+        onChange={e => selectTrack(Number(e.target.value))}
         style={{
           background: 'rgba(15, 23, 42, 0.9)',
           color: '#fde68a',
@@ -108,11 +145,11 @@ export default function BgmPlayer({ timeOfDay = 'night' }) {
           borderRadius: 8,
           padding: '3px 6px',
           fontSize: 11.5,
-          maxWidth: 165,
+          maxWidth: '100%',
         }}
       >
-        {PLAZA_BGM_TRACKS.map((t, idx) => (
-          <option key={t.id} value={idx}>{t.label}</option>
+        {PLAZA_TRACKS.map((t, idx) => (
+          <option key={t.id} value={idx}>{t.title}</option>
         ))}
       </select>
       <button
@@ -124,6 +161,15 @@ export default function BgmPlayer({ timeOfDay = 'night' }) {
       >
         ▶
       </button>
+      <select
+        aria-label="โหมดเล่นเพลง"
+        value={mode}
+        onChange={e => changeMode(e.target.value)}
+        style={{ background: '#0f172a', color: '#fde68a', borderRadius: 8, padding: '3px 6px' }}
+      >
+        <option value="single">วนเพลงเดียว</option>
+        <option value="shuffle">สุ่มต่อเนื่อง</option>
+      </select>
       <input
         type="range"
         min={0}
@@ -134,6 +180,7 @@ export default function BgmPlayer({ timeOfDay = 'night' }) {
         onChange={e => setVolume(Number(e.target.value))}
         style={{ width: 54, accentColor: '#f5c26b', cursor: 'pointer' }}
       />
+      {status === 'error' && <span role="status">เล่นเพลงไม่ได้ ลองกดเปิดเพลงอีกครั้ง</span>}
     </div>
   );
 }

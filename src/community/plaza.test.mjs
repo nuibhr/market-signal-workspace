@@ -15,10 +15,11 @@ import {
   validAppearance,
 } from './appearance.mjs';
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
-import { listWalkers, prunePresence, upsertWalker } from './presence.mjs';
+import { listPlazaShouts, listWalkers, prunePresence, pushPlazaShout, upsertWalker } from './presence.mjs';
 import { resolveGmIdentity } from './gm.mjs';
-import { closeRoRoom, createRoRoom, getRoRoomDetail, knockRoRoom, listRoRooms, moveRoRoom, replyRoRoom } from './ro-rooms.mjs';
+import { askAiInRoRoom, closeRoRoom, createRoRoom, getRoRoomDetail, knockRoRoom, listRoRooms, moveRoRoom, replyRoRoom, thankRoMessage } from './ro-rooms.mjs';
 import { claimPlazaReward, creditCoinsOnce, getMemberEconomyState, getWeekly2RLeaderboard, purchasePlazaItem, submitWeekly2RPlan } from './economy.mjs';
+import { extractTickers, lookupTickers } from './ticker.mjs';
 import { sqliteDatabase } from '../storage/sqlite.mjs';
 
 test('appearance validation supports 4 Magnific characters, 4 costumes, pets, and rejects control chars', () => {
@@ -47,10 +48,12 @@ test('readAppearance falls back safely and upgrades legacy body/pose payloads', 
   assert.deepEqual(readAppearance('{broken json'), defaultAppearance);
 });
 
-test('spritePath resolves standing fallback for non-seated characters and commander outfits', () => {
+test('spritePath resolves seated sprites for ALL 6 characters and ALL 4 costumes', () => {
   assert.equal(spritePath({ character: 'short', costume: 'scholar', pose: 'seated' }), '/community/costumes/short-scholar-seated.webp');
-  assert.equal(spritePath({ character: 'glasses', costume: 'scholar', pose: 'seated' }), '/community/costumes/glasses-scholar-standing.webp');
-  assert.equal(spritePath({ character: 'veteran', costume: 'commander', pose: 'seated' }), '/community/costumes/veteran-commander-standing.webp');
+  assert.equal(spritePath({ character: 'glasses', costume: 'scholar', pose: 'seated' }), '/community/costumes/glasses-scholar-seated.webp');
+  assert.equal(spritePath({ character: 'veteran', costume: 'commander', pose: 'seated' }), '/community/costumes/veteran-commander-seated.webp');
+  assert.equal(spritePath({ character: 'lady', costume: 'knight', pose: 'seated' }), '/community/costumes/lady-knight-seated.webp');
+  assert.equal(spritePath({ character: 'alchemist', costume: 'traveler', pose: 'seated' }), '/community/costumes/alchemist-traveler-seated.webp');
   assert.equal(petSpritePath('bull'), '/community/pets/pet-bull.webp');
   assert.equal(petSpritePath('none'), null);
 });
@@ -159,6 +162,16 @@ test('GM role resolution recognizes Admin, Broker Staff, and Active Affiliate Pa
     assert.equal(answered.detail.room.status, 'answered');
     assert.ok(answered.detail.messages.some(m => m.senderRole === 'gm' && m.senderBadge === 'GM พาร์ทเนอร์'));
 
+    // Room owner can thank the GM responder (+5 coins, idempotent!)
+    const gmMsg = answered.detail.messages.find(m => m.senderRole === 'gm');
+    const thanked = await thankRoMessage({ id: memberId }, created.roomId, gmMsg.id);
+    assert.equal(thanked.ok, true);
+    assert.equal(thanked.alreadyThanked, false);
+    const affWallet = await getMemberEconomyState(affiliateId);
+    assert.equal(affWallet.balance, 5);
+    const thankedAgain = await thankRoMessage({ id: memberId }, created.roomId, gmMsg.id);
+    assert.equal(thankedAgain.alreadyThanked, true);
+
     // Owner can walk around with the room attached to their head
     const moved = await moveRoRoom({ id: memberId }, created.roomId, 68.5, 52.3);
     assert.equal(moved.x, 68.5);
@@ -167,6 +180,8 @@ test('GM role resolution recognizes Admin, Broker Staff, and Active Affiliate Pa
     await closeRoRoom({ id: memberId }, created.roomId);
   } finally {
     db.prepare('DELETE FROM community_plaza_rooms WHERE owner_id=?').run(memberId);
+    db.prepare('DELETE FROM community_coin_ledger WHERE member_id IN (?,?)').run(memberId, affiliateId);
+    db.prepare('DELETE FROM community_coin_wallets WHERE member_id IN (?,?)').run(memberId, affiliateId);
     db.prepare('DELETE FROM affiliate_partners WHERE member_id=?').run(affiliateId);
     db.prepare('DELETE FROM members WHERE id IN (?,?,?)').run(memberId, affiliateId, strangerId);
   }
@@ -262,10 +277,24 @@ test('Coin economy, Weekly 2R Battle, real AI credit redemption, and Priority GM
     assert.equal(boughtPass.economy.priorityPasses, 1);
 
     // 6. Creating a priority RO room consumes 1 pass and sets priority=true
-    const priRoom = await createRoRoom({ id: mId }, { title: 'ด่วนครับ PTT แนวรับอยู่ตรงไหน?', tag: 'thai', usePriority: true });
+    const priRoom = await createRoRoom({ id: mId }, { title: 'ด่วนครับ $PTT แนวรับอยู่ตรงไหน?', tag: 'thai', usePriority: true });
     assert.equal(priRoom.detail.room.priority, true);
     const afterState = await getMemberEconomyState(mId);
     assert.equal(afterState.priorityPasses, 0);
+
+    // 7. @Nugaom AI assist in head room deducts 1 AI credit and posts AI answer
+    const aiRes = await askAiInRoRoom({ id: mId }, priRoom.roomId, 'ช่วยดู $PTT กับ #NVDA80');
+    assert.equal(aiRes.ok, true);
+    assert.equal(aiRes.remainingCredits, 2);
+    assert.ok(aiRes.detail.messages.some(m => m.senderBadge === '🤖 น้องออม AI'));
+
+    // 8. Ticker extraction & Quick Say Shouts
+    assert.deepEqual(extractTickers('ดู $PTT กับ #NVDA80 สวยมาก'), ['PTT', 'NVDA80']);
+    const tickers = await lookupTickers(['PTT', 'NVDA80']);
+    assert.equal(tickers.PTT.href, '/thai?symbol=PTT');
+    assert.equal(tickers.NVDA80.href, '/dr?symbol=NVDA80');
+    pushPlazaShout({ senderId: `m:${mId}`, alias: 'นักออมสาย2R', text: 'สวัสดีลาน $PTT!' });
+    assert.ok(listPlazaShouts().some(s => s.text.includes('$PTT')));
   } finally {
     db.prepare('DELETE FROM community_plaza_rooms WHERE owner_id=?').run(mId);
     db.prepare('DELETE FROM community_trade_ideas WHERE author_id=?').run(mId);

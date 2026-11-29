@@ -127,25 +127,38 @@ export function getScheduledBriefSlot(market = 'thai', now = new Date()) {
   return null;
 }
 
-export function claimScheduledBriefSlot(market = 'thai', now = new Date(), storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+const briefStorageKey = info => `nugaom_scheduled_voice_v1:${info.market}:${info.dateKey}:${info.slot}`;
+
+export function unclaimedBriefSlot(market, now, storage) {
   const info = getScheduledBriefSlot(market, now);
   if (!info || !storage) return null;
-  const key = `nugaom_scheduled_voice_v1:${info.market}:${info.dateKey}:${info.slot}`;
   try {
-    if (storage.getItem(key)) return null;
-    storage.setItem(key, now.toISOString());
+    return storage.getItem(briefStorageKey(info)) ? null : info;
+  } catch {
+    return null;
+  }
+}
+
+export function claimScheduledBriefSlot(market = 'thai', now = new Date(), storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  const info = unclaimedBriefSlot(market, now, storage);
+  if (!info) return null;
+  try {
+    storage.setItem(briefStorageKey(info), now.toISOString());
     return info;
   } catch {
     return null;
   }
 }
 
-export function buildMorningBriefSpeech(rows = [], regime = 'ตลาดผสม') {
-  const valid = (rows || []).filter(r => r && r.plan && Number.isFinite(r.price) && !['unavailable', 'stale'].includes(r.status));
-  const picks = [...valid]
+export function morningBriefPicks(rows) {
+  return rows
+    .filter(r => r?.plan && Number.isFinite(r.price) && !['unavailable', 'stale'].includes(r.status))
     .sort((a, b) => ((b.volumeBreakout ? 2 : 0) + (b.templatePass ? 2 : 0) + (b.score ?? 0)) - ((a.volumeBreakout ? 2 : 0) + (a.templatePass ? 2 : 0) + (a.score ?? 0)))
     .slice(0, 3);
+}
 
+export function buildMorningBriefSpeech(rows = [], regime = 'ตลาดผสม') {
+  const picks = morningBriefPicks(rows || []);
   if (!picks.length) {
     return 'โพยหุ้นเด่นเช้านี้เล่นอะไรดี กำลังรอผลสแกนหุ้นเข้าแผนค่ะ';
   }

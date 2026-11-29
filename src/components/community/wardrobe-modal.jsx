@@ -1,6 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import EquippedSprite from './equipped-sprite.jsx';
+import GearMenu from './gear-menu.jsx';
+import { gearSlots } from '../../community/gear.mjs';
 import Link from 'next/link';
 import {
   characters,
@@ -23,6 +26,7 @@ export const PLAZA_DRAFT_KEY = 'nugaom_plaza_draft_v1';
 
 export default function WardrobeModal({
   initialAppearance,
+  startWithGear = false,
   viewer,
   onClose,
   onSaved,
@@ -31,11 +35,13 @@ export default function WardrobeModal({
   onOpenEventBoard,
 }) {
   const [draft, setDraft] = useState({ job: 'novice', ...initialAppearance });
+  const [gearOpen, setGearOpen] = useState(startWithGear);
   const [saving, setSaving] = useState(false);
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState('');
 
   const ownedItems = viewer.ownedItems || [];
+  const gearLocked = gearSlots.some(slot => draft[slot] && draft[slot] !== 'none' && !ownedItems.includes(slot + ':' + draft[slot]));
   const coins = viewer.coins || 0;
   const metrics = viewer.metrics || { days: viewer.days || 0, ideasCount: 0, tpHits: 0, reactionsCount: 0 };
   const charMeta = characters.find(c => c.id === draft.character) || characters[0];
@@ -109,7 +115,7 @@ export default function WardrobeModal({
       saveDraftForLogin();
       return;
     }
-    if (needsVip || needsLevel || !titleUnlocked || !jobUnlocked) return;
+    if (gearLocked || needsVip || needsLevel || !titleUnlocked || !jobUnlocked) return;
     setSaving(true);
     setError('');
     try {
@@ -170,7 +176,7 @@ export default function WardrobeModal({
             <div className={styles.spriteGroup} style={{ marginTop: 8 }}>
               <div className={styles.groundShadow} />
               {(draft.costume === 'commander' || viewer.isVip || viewer.isGm) && <div className={styles.vipAura} />}
-              <img
+              <EquippedSprite appearance={draft}
                 src={spritePath(draft)}
                 alt={selectedCostume.name}
                 style={{ height: 162, width: 'auto', position: 'relative', zIndex: 2, objectFit: 'contain' }}
@@ -216,6 +222,11 @@ export default function WardrobeModal({
 
           {/* Controls */}
           <div className={styles.formGrid}>
+            <div className={styles.gearToolbar}>
+              <button type="button" aria-pressed={!gearOpen} className={gearOpen ? styles.btnGhost : styles.btnPrimary} onClick={() => setGearOpen(false)}>ตัวละครและชุด</button>
+              <button type="button" aria-pressed={gearOpen} className={gearOpen ? styles.btnPrimary : styles.btnGhost} onClick={() => setGearOpen(true)}>หมวกและของถือ</button>
+            </div>
+            {gearOpen ? <GearMenu draft={draft} setDraft={setDraft} viewer={viewer} onUnlocked={onCoinUnlocked} /> : <>
             <div className={styles.formRow2}>
               <label className={styles.field}>
                 นามแฝงบนลาน (สูงสุด 24 ตัวอักษร)
@@ -303,25 +314,23 @@ export default function WardrobeModal({
               </div>
             </div>
 
-            {charMeta.hasSeated && draft.costume !== 'commander' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 12.5, color: '#cbd5e1' }}>ท่าทางบนลาน:</span>
-                <button
-                  type="button"
-                  className={`${styles.pill} ${draft.pose === 'standing' ? styles.pillActive : ''}`}
-                  onClick={() => setDraft(d => ({ ...d, pose: 'standing' }))}
-                >
-                  🧍 ยืน
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.pill} ${draft.pose === 'seated' ? styles.pillActive : ''}`}
-                  onClick={() => setDraft(d => ({ ...d, pose: 'seated' }))}
-                >
-                  🪑 นั่งพัก
-                </button>
-              </div>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ fontSize: 12.5, color: '#cbd5e1' }}>ท่าทางบนลาน (รองรับนั่งครบทั้ง 6 ตัวละคร &amp; ทุกชุด!):</span>
+              <button
+                type="button"
+                className={`${styles.pill} ${draft.pose === 'standing' ? styles.pillActive : ''}`}
+                onClick={() => setDraft(d => ({ ...d, pose: 'standing' }))}
+              >
+                🧍 ยืน
+              </button>
+              <button
+                type="button"
+                className={`${styles.pill} ${draft.pose === 'seated' ? styles.pillActive : ''}`}
+                onClick={() => setDraft(d => ({ ...d, pose: 'seated' }))}
+              >
+                🪑 นั่งพัก
+              </button>
+            </div>
 
             <div>
               <div style={{ fontSize: 12.5, color: '#cbd5e1', marginBottom: 7, fontWeight: 600 }}>
@@ -339,7 +348,6 @@ export default function WardrobeModal({
                         setDraft(d => ({
                           ...d,
                           costume: c.id,
-                          pose: c.id === 'commander' ? 'standing' : d.pose,
                         }))
                       }
                     >
@@ -395,6 +403,7 @@ export default function WardrobeModal({
               </div>
             </div>
 
+            </>}
             {error && <div className={styles.errorBanner}>{error}</div>}
 
             {/* Action / Conversion Footer */}
@@ -444,8 +453,8 @@ export default function WardrobeModal({
               </div>
             ) : (
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', paddingTop: 4 }}>
-                <button type="submit" className={styles.btnPrimary} disabled={saving}>
-                  {saving ? 'กำลังบันทึก…' : '✨ สวมชุดและบันทึกเข้าลาน'}
+                <button type="submit" className={styles.btnPrimary} disabled={saving || gearLocked}>
+                  {gearLocked ? 'แลกหรือถอดชิ้นที่ยังไม่มีเพื่อบันทึก' : saving ? 'กำลังบันทึก…' : '✨ สวมชุดและบันทึกเข้าลาน'}
                 </button>
                 <button type="button" className={styles.btnGhost} onClick={onClose}>
                   ยกเลิก

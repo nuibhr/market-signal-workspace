@@ -1,3 +1,4 @@
+import { WEEKLY_2R_TITLE_PREFIX } from './weekly-2r-rules.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { storage, operation as op } from '../storage/database.mjs';
 import { RequestError } from '../security/request-guard.mjs';
@@ -140,7 +141,7 @@ export async function listTradeIdeas(actor, filters = {}) {
       : 'i.pinned DESC, i.created_at DESC';
 
   const rows = await storage.all(
-    `SELECT i.*, m.display_name AS author_name, m.picture_url AS author_picture, m.subscription_ends_at,
+    `SELECT i.*, EXISTS(SELECT 1 FROM community_weekly_2r_plans p WHERE p.idea_id=i.id) AS auto_settlement, m.display_name AS author_name, m.picture_url AS author_picture, m.subscription_ends_at,
        (SELECT a.appearance FROM community_avatars a WHERE a.member_id = i.author_id) AS author_appearance,
        (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = i.author_id) AS author_days,
        (SELECT COUNT(*) FROM community_idea_comments c WHERE c.idea_id = i.id AND c.hidden = 0) AS comment_count,
@@ -205,6 +206,7 @@ export async function listTradeIdeas(actor, filters = {}) {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       own: row.author_id === access.member.id,
+      autoSettlement: Boolean(row.auto_settlement),
       authorName: av.alias || row.author_name,
       authorPicture: row.author_picture || null,
       authorSprite: spritePath(av),
@@ -276,7 +278,7 @@ export async function getTradeIdeaDetail(actor, ideaId) {
   const access = await communityAccess(actor);
   if (!VALID_ID(ideaId)) fail('IDEA_NOT_FOUND', 404);
   const row = await storage.first(
-    `SELECT i.*, m.display_name AS author_name, m.picture_url AS author_picture, m.subscription_ends_at
+    `SELECT i.*, EXISTS(SELECT 1 FROM community_weekly_2r_plans p WHERE p.idea_id=i.id) AS auto_settlement, m.display_name AS author_name, m.picture_url AS author_picture, m.subscription_ends_at
      FROM community_trade_ideas i
      JOIN members m ON m.id = i.author_id
      WHERE i.id = ? AND i.hidden = 0`,
@@ -331,6 +333,7 @@ export async function getTradeIdeaDetail(actor, ideaId) {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       own: row.author_id === access.member.id,
+      autoSettlement: Boolean(row.auto_settlement),
       authorName: row.author_name,
       authorPicture: row.author_picture || null,
       authorBadge: badgeForAuthor(row, staffMap),
@@ -374,6 +377,7 @@ export async function mutateTradeIdeas(actor, body = {}) {
     const stopLoss = optionalPrice(body.stopLoss);
     const targetPrice = optionalPrice(body.targetPrice);
     const title = cleanText(body.title, 120, 3);
+    if (title.startsWith(WEEKLY_2R_TITLE_PREFIX)) fail('RESERVED_2R_TITLE');
     const thesis = cleanText(body.thesis, 2000, 5);
 
     const normalized = { action, roomId, market, symbol, direction, timeframe, entryPrice, stopLoss, targetPrice, title, thesis };
@@ -483,6 +487,9 @@ export async function mutateTradeIdeas(actor, body = {}) {
     const idea = await storage.first('SELECT * FROM community_trade_ideas WHERE id=?', body.ideaId);
     if (!idea) fail('IDEA_NOT_FOUND', 404);
     if (idea.author_id !== actorId && !access.admin) fail('FORBIDDEN', 403);
+    if (await storage.first('SELECT 1 FROM community_weekly_2r_plans WHERE idea_id=?', idea.id)) {
+      fail('WEEKLY_2R_STATUS_AUTOMATIC', 409);
+    }
     await storage.run('UPDATE community_trade_ideas SET status=?, updated_at=? WHERE id=?', body.status, now, body.ideaId);
     return { ok: true, status: body.status };
   }

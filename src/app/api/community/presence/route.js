@@ -3,7 +3,7 @@ import { withBilling } from '../../../../billing/store.mjs';
 import { membershipFor } from '../../../../membership/rights.mjs';
 import { isAdmin } from '../../../../membership/store.mjs';
 import { storage } from '../../../../storage/database.mjs';
-import { listWalkers, upsertWalker } from '../../../../community/presence.mjs';
+import { listWalkers, pushPlazaShout, upsertWalker } from '../../../../community/presence.mjs';
 import { resolveGmIdentity } from '../../../../community/gm.mjs';
 import { levelFromDays } from '../../../../community/scan-level.mjs';
 import { readAppearance } from '../../../../community/appearance.mjs';
@@ -41,6 +41,7 @@ export async function POST(request) {
       x: body?.x,
       y: body?.y,
       facing: body?.facing,
+      pose: body?.pose,
       zone: body?.zone,
       emote: body?.emote,
       bubble: body?.bubble,
@@ -83,11 +84,23 @@ export async function POST(request) {
         level: 1,
         isVip: false,
         isGuest: true,
-        appearance: body?.appearance,
+        appearance: { ...readAppearance(body?.appearance), hat: 'none', hand: 'none' },
       };
     }
 
-    upsertWalker(walkerId, payload);
+    const entry = upsertWalker(walkerId, payload);
+    if (typeof body?.say === 'string' && body.say.trim()) {
+      pushPlazaShout({
+        senderId: walkerId,
+        alias: entry?.alias || payload.alias,
+        level: entry?.level || 1,
+        isVip: entry?.isVip || false,
+        text: body.say,
+        x: entry?.x ?? 50,
+        y: entry?.y ?? 70,
+        kind: body?.sayKind === 'event' ? 'event' : 'say',
+      });
+    }
     return Response.json(listWalkers({ excludeId: walkerId }), { headers: privateHeaders });
   } catch (error) {
     return requestErrorResponse(error);

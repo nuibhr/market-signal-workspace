@@ -396,7 +396,7 @@ export default function IdeasBoard({ viewer, guestIdeas = [], onNotice, initialS
                         💬 {idea.commentCount || 0}
                       </button>
                     </div>
-                    {(idea.own || viewer.isAdmin) && idea.status === 'active' && (
+                    {(idea.own || viewer.isAdmin) && idea.status === 'active' && !idea.autoSettlement && (
                       <div style={{ display: 'flex', gap: 5 }}>
                         <button type="button" className={styles.reactBtn} onClick={() => postAction({ action: 'update-idea-status', ideaId: idea.id, status: 'hit_tp' }, 'อัปเดตถึงเป้า TP 🎯')}>🎯</button>
                         <button type="button" className={styles.reactBtn} onClick={() => postAction({ action: 'update-idea-status', ideaId: idea.id, status: 'hit_sl' }, 'อัปเดตแตะ SL')}>🛑</button>
