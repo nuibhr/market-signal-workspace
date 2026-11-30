@@ -1,6 +1,6 @@
 # Nugaom AI Pick (`market-signal-workspace`) — Agent Handoff
 
-> **Last updated:** 2026-11-30 16:30 ICT (Asia/Bangkok)
+> **Last updated:** 2026-11-30 20:22 ICT (Asia/Bangkok)
 > **Active Branch:** `fix/cloudflare-login-demo-scanner-ai` (GitHub source commit `a0afc09`)
 > **Live Production Release:** `nugaom-workspace-web:20261130-line-mobile`
 > **Live Domain:** `https://nugaom.io`
@@ -210,4 +210,8 @@ npm run build
 - คำแตง push โค้ดขึ้นสาขา `fix/cloudflare-login-demo-scanner-ai` และตรวจปลายทางแล้วที่ `a0afc09` รวม 69 ไฟล์โค้ด ไฟล์ประกอบและไฟล์ตั้งค่าตัวอย่าง ครอบคลุมลานนักเทรด สิทธิ์ GM ประกาศและกิจกรรม คลิปหน้าแรก ป้ายสิทธิ์ LINE/VIP บนมือถือ และตารางส่ง Telegram
 - เทียบ SHA-256 ของไฟล์โค้ด ทรัพยากร และไฟล์ deploy ที่เปลี่ยนกับ VPS รุ่น `20261130-line-mobile` ตรง 66/66 และคอนเทนเนอร์ healthy เทสต์รอบนี้ผ่าน 696 ล้มเหลว 0 ข้าม 3 ไม่ได้ปล่อยรุ่นใหม่ในรอบ Git
 - สำหรับรันในเครื่อง ให้ใช้ `.env.example` เป็นแม่แบบสร้าง `.env.local` ใส่ค่าจากที่เก็บข้อมูลลับของทีม ตั้ง `APP_ORIGIN=http://127.0.0.1:3099` สำหรับทดสอบคำขอเขียน แล้วรัน `npm ci` และ `npm run dev -- --hostname 127.0.0.1 --port 3099` ค่าจริงใน `.env.local` ฐานข้อมูลใน `data/` การตั้งค่าใน `conf/` และไฟล์ที่สร้างตอน build ไม่อยู่ใน Git
-- งานค้างที่ตรวจ ณ เวลาส่งต่อ ยืนยัน Telegram หลังรอบ 17:30 น. จาก `/var/log/nugaom-daily-scan.log` ควรเห็น `SENT` แยกตามตลาด ส่วน Stripe ยังเป็นโหมดทดสอบ และ LINE MINI App ยังไม่ได้เปิด
+- งานค้างที่ตรวจ ณ เวลาส่งต่อคือยืนยัน Telegram รอบ 17:30 น. ซึ่งตรวจผลเสร็จแล้วตามบันทึกด้านล่าง ส่วน Stripe ยังเป็นโหมดทดสอบ และ LINE MINI App ยังไม่ได้เปิด
+
+- 2026-11-30 16:37 ICT · เริ่มตรวจตารางงานและติดตามผลส่งแผนสแกน Telegram รอบ 17:30 น. สำหรับหุ้นไทย DR และ US จากบันทึกบน VPS
+- 2026-11-30 20:22 ICT · ยืนยัน Telegram รอบ 17:30 น. จากรุ่น `20261130-line-mobile` แล้ว cron เริ่มครั้งเดียวเวลา 17:30:01 น. และ `/var/log/nugaom-daily-scan.log` บันทึก `SENT` ครบหุ้นไทย DR และ US เวลา 17:30:43 น. ตลาดละ 5 แผน รวม 15 แผน ตรวจ `telegram_delivery_log` แบบอ่านอย่างเดียว พบ 3 รายการจาก `system-cron` สถานะ `SENT` พร้อมเลขข้อความจาก Telegram ครบทุกรายการ
+- ไฟล์ cron และสคริปต์บน VPS ตรงกับไฟล์ในสาขาทั้งสองไฟล์ เทสต์ API สแกนและการส่ง Telegram ในเครื่องผ่าน 6/6 ผลรอบจริงมาจาก cron ตามตาราง
