@@ -1,4 +1,6 @@
 'use client';
+import AccessNotice from '../account/access-notice.jsx';
+import { lineLoginHref } from '../../membership/return-path.mjs';
 import {readApiJson} from '../../security/api-response.mjs';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {pollAfterCompletion} from '../../monitor/poll.mjs';
@@ -115,7 +117,7 @@ export function ThaiScreenerTable({rows,favorites=[],selectedSymbol,onSelect,onT
  </tr>)}</tbody></table></div>;
 }
 
-export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',ownerPreview=false,signalAccess=null,voiceAccess=null,telegramVipAccess=null,favorites=[],onToggleFavorite,onSelect,selectedSymbol,favoritesRequest=0,onOpenStyleScanner,onResults,compact=false,visible=true,onRowsLoaded=null,onOpenXray=null,onSendToSizing=null}){
+export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',ownerPreview=false,signalAccess=null,authenticated=false,voiceAccess=null,telegramVipAccess=null,favorites=[],onToggleFavorite,onSelect,selectedSymbol,favoritesRequest=0,onOpenStyleScanner,onResults,compact=false,visible=true,onRowsLoaded=null,onOpenXray=null,onSendToSizing=null}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0),[fetchCycle,setFetchCycle]=useState(0);
  const [preset,setPreset]=useState('all'),[query,setQuery]=useState(''),[savedOnly,setSavedOnly]=useState(false),[sector,setSector]=useState('all'),[peMax,setPeMax]=useState(80),[rsiMin,setRsiMin]=useState(0),[rsiMax,setRsiMax]=useState(100),[sort,setSort]=useState('quality'),[page,setPage]=useState(1);
  const [showMetrics,setShowMetrics]=useState(!compact);
@@ -491,22 +493,9 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
     </button>
    </div>
 
-   {!isUnlocked&&(retailTab==='morning'||retailTab==='evening')&&(
-    <div style={{ padding: '24px 20px', borderRadius: '16px', background: 'linear-gradient(135deg, rgba(15,23,42,0.92), rgba(30,41,59,0.78))', border: '1px solid rgba(56,189,248,0.28)', textAlign: 'center', margin: '14px 0' }}>
-     <div style={{ fontSize: '28px', marginBottom: '6px' }}>🔒</div>
-     <strong style={{ fontSize: '16px', color: '#f8fafc', display: 'block' }}>โพยหุ้นเด่น &amp; แผนจุดเข้า / Stop Loss / เป้า 2R สงวนสิทธิ์เฉพาะสมาชิก VIP และทดลองใช้งาน</strong>
-     <p style={{ color: '#94a3b8', fontSize: '13px', margin: '8px auto 16px', maxWidth: '580px', lineHeight: 1.6 }}>
-      เข้าสู่ระบบ LINE เพื่อทดลองใช้งานฟรี 7 วันเต็มสิทธิ์บนเว็บ (ครบ 5 ตลาด) หรือเปิดพอร์ตพาร์ทเนอร์รับสิทธิ์ PRO VIP + ห้อง Telegram VIP
-     </p>
-     <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-      <a href="/account" style={{ background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)', color: '#fff', padding: '9px 18px', borderRadius: '10px', fontWeight: 600, fontSize: '13px', textDecoration: 'none' }}>
-       🔑 เข้าสู่ระบบ LINE / ทดลองฟรี 7 วัน ↗
-      </a>
-      <a href="/open-account" style={{ background: 'rgba(16,185,129,0.16)', color: '#6ee7b7', border: '1px solid rgba(16,185,129,0.35)', padding: '9px 18px', borderRadius: '10px', fontWeight: 600, fontSize: '13px', textDecoration: 'none' }}>
-       📈 เปิดพอร์ตพาร์ทเนอร์ (รับ PRO VIP + Telegram VIP) ↗
-      </a>
-     </div>
-    </div>
+   {!isUnlocked && signalAccess !== null && (retailTab === 'morning' || retailTab === 'evening') && (
+    <AccessNotice kind={authenticated ? 'member' : 'line'} feature="โพยและแผน 2R"
+      returnTo={`/thai${selectedSymbol ? `?symbol=${encodeURIComponent(selectedSymbol)}` : ''}#section-auto-pick`} />
    )}
 
    {isUnlocked&&retailTab==='morning'&&(
@@ -869,7 +858,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    </div>
   </aside>
 
-  {(signalAccess===false||error==='MEMBERSHIP_REQUIRED')&&<div role="status" className={styles.message}><b>โหมดผู้เยี่ยมชม (ล็อกราคาและแผนเข้า-ออก 2R)</b><p>เข้าสู่ระบบสมาชิกหรือเปิดพอร์ตพาร์ทเนอร์เพื่อปลดล็อกตารางสแกน SET100 และแผน 2R ครบทุกตัว</p><a href="/account">เข้าสู่ระบบ / สมัครสมาชิก ↗</a></div>}
+  {(signalAccess===false||error==='MEMBERSHIP_REQUIRED')&&<div role="status" className={styles.message}><b>ตัวอย่างตารางสแกนและแผน 2R</b><p>ตารางเต็มใช้สิทธิ์ทดลองหรือแพ็กเกจสมาชิก</p><a href={authenticated ? '/account' : lineLoginHref('/thai')}>{authenticated ? 'ตรวจสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'} ↗</a></div>}
   <>
    {isUnlocked&&topFocus.length>0&&<section className={styles.focusSection} aria-label="Top 3 High Conviction Stage 2 Focus Picks">
     <div className={styles.focusHeader}>

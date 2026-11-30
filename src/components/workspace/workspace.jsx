@@ -1,4 +1,7 @@
 'use client';
+import AccessNotice from '../account/access-notice.jsx';
+import { requiredAccess } from '../account/access-state.mjs';
+import { lineLoginHref } from '../../membership/return-path.mjs';
 import { useMemberFavorites } from './use-member-favorites.jsx';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -222,7 +225,12 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   const searchResults = useMemo(()=>ALL_ASSETS.filter(item => (symbolCategory === 'all' || item.id === symbolCategory || item.sectionId===symbolCategory)
     && (!symbolQuery.trim() || `${item.symbol} ${item.name} ${item.sectionId}`.toLowerCase().includes(symbolQuery.trim().toLowerCase()))),[symbolCategory,symbolQuery]);
   const sourceLabel = hasRealBars ? String(liveSeries.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live').trim() : hasCandleConnection ? liveState === 'loading' ? `กำลังเชื่อม ${hasSettradeConnection ? 'Settrade' : hasTfexConnection ? 'TFEX Open API' : asset.id === 'forex' ? 'Yahoo History' : 'Nugaom Live Engine'}` : 'ฟีดแท่งราคาไม่พร้อม' : hasQuoteConnection ? hasRealQuote ? String(marketQuote.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live').trim() : quoteState === 'loading' ? 'กำลังอ่านราคา' : 'ฟีดราคาไม่พร้อม' : 'ยังไม่เชื่อมฟีด';
-  const loginHref = !rights?.authenticated && accountConfigured ? '/api/auth/line/start' : '/account';
+  const authReturn = `/${marketId}?symbol=${encodeURIComponent(asset.symbol)}`;
+  const loginHref = !rights?.authenticated && accountConfigured ? lineLoginHref(authReturn) : '/account';
+  const marketLocked = accountReady && !ownerPreview && !memberAccount?.admin && !memberAccount?.brokerStaff
+    && ['us', 'tfex', 'forex'].includes(marketId) && Array.isArray(rights?.markets) && !rights.markets.includes(marketId);
+  const marketAccess = !rights?.authenticated ? 'line' : rights.planId === 'starter' ? 'vip' : 'member';
+  const chartAccess = requiredAccess(liveError, rights?.authenticated);
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/membership', { cache: 'no-store', signal: controller.signal })
@@ -793,17 +801,8 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           </section>}
 
           {ownerPreview&&<OwnerDataPreview market={marketId} onSelect={selectLedgerSymbol}/>}
-          {accountReady && !ownerPreview && !memberAccount?.admin && !memberAccount?.brokerStaff && ['us','tfex','forex'].includes(marketId) && Array.isArray(rights?.markets) && !rights.markets.includes(marketId) && (
-            <section className="scanner-member-lock" style={{margin:'16px 0',padding:'22px',borderRadius:'16px',background:'rgba(15,23,42,0.88)',border:'1px solid rgba(56,189,248,0.32)'}}>
-              <h3>🔒 ตลาด {marketId.toUpperCase()} เฉพาะสมาชิก PRO VIP (฿399/ด.) หรือสมาชิกพอร์ตพันธมิตร</h3>
-              <p>สิทธิ์ปัจจุบัน ({rights?.planId==='starter'?'BASIC ฿159/ด.':rights?.tier==='expired'?'หมดระยะทดลอง 7 วัน':'Guest'}) ใช้งานได้เฉพาะตลาดหุ้นไทยและ DR80 เท่านั้น</p>
-              <div style={{display:'flex',gap:'12px',flexWrap:'wrap',marginTop:'12px'}}>
-                <a href="/account#membership-plans" className="account-primary">อัปเกรดเป็น PRO VIP ↗</a>
-                <a href="/open-account" className="account-secondary">เปิดพอร์ตพันธมิตรรับ VIP ฟรี ↗</a>
-              </div>
-            </section>
-          )}
-          {marketId==='thai'&&<div id="section-overview" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='stage2'}><ThaiScreenerDashboard apiUrl={ownerPreview?'/api/owner-preview?market=thai&view=thai':'/api/thai-screener'} ownerPreview={ownerPreview} compact visible={thaiView==='stage2'} signalAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.autoPickFeed):null} voiceAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.voiceAlerts):null} telegramVipAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.telegramVip):null} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={symbol=>selectLedgerSymbol(symbol,'thai')} onOpenStyleScanner={()=>navigateTo('scanner')} onResults={()=>navigateTo('results')} selectedSymbol={asset.symbol} favoritesRequest={favoritesOpenRequest} onRowsLoaded={setThaiRows} onOpenXray={setThaiXrayRow} onSendToSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}}/></div>}
+          {marketLocked && <AccessNotice kind={marketAccess} feature={`ตลาด ${market.label}`} returnTo={authReturn} loginHref={loginHref} />}
+          {marketId==='thai'&&<div id="section-overview" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='stage2'}><ThaiScreenerDashboard apiUrl={ownerPreview?'/api/owner-preview?market=thai&view=thai':'/api/thai-screener'} ownerPreview={ownerPreview} authenticated={rights?.authenticated} compact visible={thaiView==='stage2'} signalAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.autoPickFeed):null} voiceAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.voiceAlerts):null} telegramVipAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.telegramVip):null} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={symbol=>selectLedgerSymbol(symbol,'thai')} onOpenStyleScanner={()=>navigateTo('scanner')} onResults={()=>navigateTo('results')} selectedSymbol={asset.symbol} favoritesRequest={favoritesOpenRequest} onRowsLoaded={setThaiRows} onOpenXray={setThaiXrayRow} onSendToSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}}/></div>}
           {marketId==='thai'&&thaiView==='heatmap'&&<MarketSectorHeatmap market="thai" rows={thaiRows} onOpenXray={setThaiXrayRow} onSelectChart={selectAsset}/>}
           {marketId==='thai'&&thaiView==='compare'&&<MarketCompareLab market="thai" seedRows={thaiRows} initialSymbols={thaiCompareSymbols} onOpenXray={setThaiXrayRow} onSelectSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}} onSelectChart={selectAsset}/>}
           {marketId==='thai'&&thaiView==='weekly'&&<WeeklyWrapupHub initialMarket="thai" fixedMarket onSelect={selectAsset}/>}
@@ -835,12 +834,12 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
             />
             </div>
           )}
-          {marketId==='tfex' && !(accountReady && !ownerPreview && !memberAccount?.admin && !memberAccount?.brokerStaff && Array.isArray(rights?.markets) && !rights.markets.includes('tfex')) && (
+          {marketId==='tfex' && (ownerPreview || accountReady) && !marketLocked && (
             <div id="section-overview">
               <TfexTerminal key={`tfex-${Boolean(rights?.authenticated)}`} selectedSymbol={asset.symbol} onSelect={selectAsset} />
             </div>
           )}
-          {marketId==='us' && !(accountReady && !ownerPreview && !memberAccount?.admin && !memberAccount?.brokerStaff && Array.isArray(rights?.markets) && !rights.markets.includes('us')) && (
+          {marketId==='us' && (ownerPreview || accountReady) && !marketLocked && (
             <div id="section-overview">
               {usTab !== 'chart' && (
                 <UsStage2Desk
@@ -1004,16 +1003,10 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                 </div>
               </div>
               <div className="indicator-strip"><span>CHART</span><button className={chartStyle === 'candles' ? 'selected' : ''} aria-pressed={chartStyle === 'candles'} onClick={() => setChartStyle('candles')}>Candles</button><button className={chartStyle === 'line' ? 'selected' : ''} aria-pressed={chartStyle === 'line'} onClick={() => setChartStyle('line')}>Line</button><span>OVERLAYS</span>{[['ema20', 'EMA 20'], ['ema50', 'EMA 50'], ['sma20', 'SMA 20'], ['bollinger', 'Bollinger'], ['donchian', 'Donchian 20'], ['vwap', 'VWAP*'], ['volume', 'Volume'], ['levels', 'แนวรับ / ต้าน']].map(([key, label]) => <button key={key} className={chartIndicators[key] ? 'selected' : ''} disabled={!analysis || key === 'volume' && asset.id==='forex' || key === 'vwap' && !analysis?.vwapSeries?.length} aria-pressed={Boolean(chartIndicators[key])} title={key === 'vwap' ? 'VWAP สะสมเฉพาะแท่งที่โหลดและมี Volume' : undefined} onClick={() => toggleIndicator(key)}>{label}</button>)}<button onClick={() => setIndicators(Object.fromEntries(Object.keys(DEFAULT_INDICATORS).map(key => [key, false])))}>ล้าง</button><button onClick={() => { setIndicators(DEFAULT_INDICATORS); setChartStyle('candles'); }}>ค่าเริ่มต้น</button></div>
-              {liveState === 'unavailable' && (
-                <p role="alert" className="chart-data-note">
-                  {liveError === 'MEMBERSHIP_REQUIRED' ? (
-                    <span>
-                      🔒 <b>ต้องใช้สิทธิสมาชิกเพื่อดูกราฟเต็ม</b> · กรุณา <a href="/account" style={{ color: '#38bdf8', textDecoration: 'underline', fontWeight: 700 }}>เข้าสู่ระบบหรือเปิด Demo สมาชิกที่นี่ ↗</a>
-                    </span>
-                  ) : (
-                    <>DATA UNAVAILABLE · {liveError || 'SOURCE_UNAVAILABLE'}{liveError === 'DISPLAY_RIGHTS_NOT_CONFIRMED' ? ' · ยังไม่ยืนยันสิทธิแสดงข้อมูลใน environment นี้' : ''}</>
-                  )}
-                </p>
+              {liveState === 'unavailable' && !marketLocked && (chartAccess
+                ? <AccessNotice kind={chartAccess} feature="กราฟราคา" returnTo={`${authReturn}#chart-panel`} />
+                : <p role="status" className="chart-data-note">{liveError === 'DISPLAY_RIGHTS_NOT_CONFIRMED'
+                  ? 'แหล่งข้อมูลนี้ยังไม่เปิดสิทธิ์เผยแพร่' : 'ข้อมูลแท่งราคายังไม่พร้อม กรุณาลองรีเฟรชกราฟ'}</p>
               )}
               <CandlestickChart symbol={asset.symbol} timeframe={timeframe} bars={displayBars} analysis={analysis} indicators={chartIndicators} chartStyle={chartStyle} chartRange={chartRange} loading={hasCandleConnection && liveState === 'loading'} scanning={aiScanning} scanMessage={aiScanStepText} unavailable={hasCandleConnection && liveState === 'unavailable'} source={sourceLabel} />
               {hasTfexConnection && <div className="tfex-quote-note">กราฟใช้แท่ง OHLCV ที่มีเวลาแท่งจาก TFEX Open API · เวลา quote ล่าสุดอาจไม่ระบุ · AutoPick ยังรอยืนยันสัญญานำ วันหมดอายุ และความเสี่ยงต่อสัญญา</div>}
@@ -1084,7 +1077,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           )}
 
           {!['dr','thai','us'].includes(marketId)&&<div id="section-results" className="workspace-results-wrap" style={{marginTop:'24px'}}>
-            <BacktestPerformanceHub initialMarket="thai" onSelect={selectLedgerSymbol} loginHref={loginHref} sectionId="section-results" />
+            <BacktestPerformanceHub initialMarket="thai" onSelect={selectLedgerSymbol} authenticated={rights?.authenticated} returnTo={`${authReturn}#section-results`} sectionId="section-results" />
           </div>}
           <footer className="page-footer"><span>Nugaom AI Pick · MARKET SIGNAL WORKSPACE</span><span>Settrade · FMP / Yahoo EOD สำหรับหุ้นสหรัฐฯ · ผลสัญญาณอ้างอิงราคาแท่ง ไม่ใช่ fill</span></footer>
         </div>
@@ -1113,12 +1106,9 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
               }}
             />
           )}
-          {popup === 'results' && <BacktestPerformanceHub initialMarket={['thai','dr','us'].includes(marketId)?marketId:'thai'} sectionId="modal-results" onSelect={selectLedgerSymbol} loginHref={loginHref} />}
-          {popup === 'scanner' && (rights?.capabilities?.manualDailyScan ? <MarketScanner asset={asset} market={market} favorites={favorites} timeframe={timeframe} onSelect={selectAsset} /> : (
-            <div className="scanner-member-lock">
-              <h3>Market Scanner (Swing / EOD)</h3>
-              <p>เข้าสู่ระบบ LINE เพื่อปลดล็อกสแกนเนอร์เชิงลึก หรือสลับไปใช้ตัวสแกนหลักประจำตลาดได้ทันที</p>
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '12px' }}>
+          {popup === 'results' && <BacktestPerformanceHub initialMarket={['thai','dr','us'].includes(marketId)?marketId:'thai'} sectionId="modal-results" onSelect={selectLedgerSymbol} authenticated={rights?.authenticated} returnTo={authReturn} />}
+          {popup === 'scanner' && (rights?.capabilities?.manualDailyScan && !marketLocked ? <MarketScanner asset={asset} market={market} favorites={favorites} timeframe={timeframe} onSelect={selectAsset} /> : (
+            <AccessNotice kind={marketAccess} feature="สแกนเชิงลึก (Swing / EOD)" returnTo={authReturn} loginHref={loginHref}>
                 {['thai', 'dr', 'us'].includes(marketId) && (
                   <button
                     type="button"
@@ -1133,9 +1123,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                     ไปที่เรดาร์คัดหุ้น {market.label} ↗
                   </button>
                 )}
-                <a href="/account" className="account-secondary">เปิดบัญชี LINE / ทดลองฟรี 7 วัน ↗</a>
-              </div>
-            </div>
+            </AccessNotice>
           ))}
           {popup === 'multi-tf' && <MultiTimeframe asset={asset} onSelectFrame={selectFrame} />}
           {popup === 'volume' && <VolumePulse asset={asset} bars={displayBars} timeframe={timeframe} onOpenScanner={() => setPopup('scanner')} />}

@@ -74,3 +74,22 @@ export async function resolveGmIdentity(member, env = process.env) {
 
   return { isGm: false, kind: null, badge: null, label: null, affiliateCode: null, canModerate: false };
 }
+
+// Project public role markers for a whole page together; line IDs stay on the server.
+export const plazaRoleColumns = `m.line_id,
+  EXISTS(SELECT 1 FROM community_staff st WHERE st.member_id=m.id) AS has_staff,
+  EXISTS(SELECT 1 FROM affiliate_partners ap WHERE ap.member_id=m.id AND ap.status='active') AS has_partner`;
+
+export function plazaGmKind(memberId, row) {
+  if (!row) return null;
+  const member = { id: memberId, line_id: row.line_id };
+  if (isDemoIdentity(member)) return null;
+  const broker = getBrokerStaffRole(member);
+  if (broker) return broker.isSuper ? 'super_admin' : 'broker_staff';
+  if (row.has_staff) return 'community_staff';
+  return row.has_partner ? 'affiliate_gm' : null;
+}
+
+export function isPlazaGm(memberId, row) {
+  return Boolean(plazaGmKind(memberId, row));
+}

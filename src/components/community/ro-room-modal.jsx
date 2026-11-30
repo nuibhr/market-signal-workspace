@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { PlazaName } from './plaza-nameplate.jsx';
 import TickerMessageBody from './ticker-message.jsx';
 import styles from './plaza.module.css';
 
@@ -397,8 +398,8 @@ export default function RoRoomModal({
                 <div className={styles.chatBody}>
                   <div className={styles.chatMeta}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <strong style={{ color: m.senderRole === 'gm' ? '#fde68a' : '#f8fafc' }}>{m.senderName}</strong>
-                      <span className={styles.optionBadge}>{m.senderBadge}</span>
+                      <strong><PlazaName name={m.senderName} isGm={m.senderRole === 'gm' && m.senderBadge !== '🤖 น้องออม AI'} /></strong>
+                      <span className={styles.optionBadge}>{m.senderRole === 'gm' && m.senderBadge !== '🤖 น้องออม AI' ? m.senderTitle : m.senderBadge}</span>
                     </div>
                     <time style={{ color: '#94a3b8', fontSize: 11 }}>{fmtTime(m.createdAt)}</time>
                   </div>

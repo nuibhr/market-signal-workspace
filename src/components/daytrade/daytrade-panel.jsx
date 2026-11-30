@@ -6,6 +6,8 @@ import OpportunityCards from '../monitor/opportunity-cards.jsx';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import {topOpportunities} from '../../daytrade/ranking.mjs';
 import {monitorRow,filterRows,MARKET_LABELS} from '../../monitor/view.mjs';
+import AccessNotice from '../account/access-notice.jsx';
+import { apiIssueCode, requiredAccess } from '../account/access-state.mjs';
 import Link from 'next/link';
 import SignalWorkflow from '../dr/signal-workflow.jsx';
 import {pageRows,SCAN_PAGE_SIZE} from '../../monitor/workflow.mjs';
@@ -39,7 +41,7 @@ export default function DaytradePanel({market='us',initialSymbol=null,onSelect,i
         const params=new URLSearchParams({market:selectedMarket,...(symbol?{symbol}:{})});
         const res=await fetch(`/api/daytrade?${params}`,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
         const value=await res.json();
-        if(!res.ok)throw Error(value.error||'SCANNER_UNAVAILABLE');
+        if(!res.ok)throw Error(apiIssueCode(value, res.status));
         if(!disposed){setData(value);setError(null);}
       }catch(e){if(!disposed){setError(e.message);setData(null);}}
       if(!disposed)timer=setTimeout(poll,15000);
@@ -60,6 +62,7 @@ export default function DaytradePanel({market='us',initialSymbol=null,onSelect,i
     setHighlights(added);if(added.size){const t=setTimeout(()=>setHighlights(new Set()),20000);return()=>clearTimeout(t);}
   },[monitor?.snapshots]);
   const chosen=data?.market===selectedMarket&&(!symbol||data?.selected?.symbol===symbol)?data?.selected:null,latestTrade=chosen?.forward.find(t=>['WAITING','OPEN'].includes(t.status));
+  const access = requiredAccess(error, true);
   const plan=latestTrade?.plan||(latestTrade?{entry:latestTrade.trigger,stop:latestTrade.stop,target:null}:chosen?.replay?.open?.plan);
   return <section className={styles.panel} id={id} aria-label={`Daytrade scanner ${market}`}>
     {data?.policy?.status==='research-paused'&&<div className={styles.notice} role="status"><strong>Daytrade หุ้นไทย / DR อยู่ระหว่างทบทวน</strong><p>{data.policy.message}</p><Link href={`/${data.market}`}>เปิดแผนเฝ้า Swing และคำนวณงบเสี่ยง ↗</Link></div>}
@@ -69,16 +72,17 @@ export default function DaytradePanel({market='us',initialSymbol=null,onSelect,i
       {legacyScanner&&<button onClick={()=>setView(v=>v==='legacy'?'mvp':'legacy')} aria-pressed={view==='legacy'}>Swing Strategy Desk ↗</button>}
     </nav>
     {view==='legacy'?legacyScanner:<>
-    {error&&<div className={styles.notice} role="status">{error==='SIGN_IN_REQUIRED'?<>เข้าสู่ระบบ LINE เพื่อดูข้อมูลและประวัติของคุณ <Link href="/account">เข้าสู่ระบบ ↗</Link></>:error==='NODE_RECEIVER_REQUIRED'?'ตัวสแกนชุดนี้ต้องใช้ Node server ที่เก็บข้อมูลถาวร':'โหลดข้อมูลสแกนไม่ได้ กำลังลองใหม่'}</div>}
+    {access ? <AccessNotice kind={access} feature="แผน Daytrade" returnTo={`/daytrade?market=${selectedMarket}`} />
+      : error && <div className={styles.notice} role="status">โหลดข้อมูลสแกนไม่ได้ กำลังลองใหม่</div>}
+    {data && !data.signalAccess && <div className={styles.notice} role="status">ตลาดนี้ยังไม่มีข้อมูล 15 นาทีที่ผ่านการตรวจสำหรับออกแผน</div>}
     {!data&&!error&&<p role="status">กำลังอ่านสถานะการสแกน…</p>}
     <section id={`${id}-picks`} tabIndex={-1} className={styles.anchor} aria-label="ผลสแกนสูงสุด 5 ตัว">
       <div className={styles.shortlistMeta}><span>{MARKET_LABELS[market]}</span><span>{picks.length} / 5 ตัวผ่านเกณฑ์ล่าสุด</span></div>
-      <OpportunityCards rows={picks} selected={{symbol,market:selectedMarket}} onSelect={r=>{choose(r);navigate('chart');}} loading={!data&&!error&&!allRows.length} locked={error==='SIGN_IN_REQUIRED'||Boolean(data&&!data.signalAccess)} unavailable={Boolean(error)||allRows.filter(r=>r.market===market).every(r=>r.abnormal)}/>
+      <OpportunityCards rows={picks} selected={{symbol,market:selectedMarket}} onSelect={r=>{choose(r);navigate('chart');}} loading={!data&&!error&&!allRows.length} locked={Boolean(access)} unavailable={Boolean(error)||allRows.filter(r=>r.market===market).every(r=>r.abnormal)}/>
       <p className={styles.caption}>คะแนนใช้จัดอันดับตัวที่ผ่านกติกา ไม่ใช่โอกาสชนะ · ราคาหุ้นไทย / DR / TFEX หน่วงตามแหล่งข้อมูล</p>
     </section>
     {data&&<>
       {data.marketCalendar?.closedReason&&<div className={styles.notice}>วันนี้ตลาดหยุด{data.marketCalendar.closedReason==='WEEKEND'?'สุดสัปดาห์':'ตามปฏิทินตลาด'} · ใช้ประวัติที่มีทดสอบย้อนหลัง รอแท่งใหม่เมื่อเปิดตลาด · <a href={data.market==='tfex'?'https://www.tfex.co.th/en/about/holiday':'https://www.set.or.th/th/about/event-calendar/holiday'} target="_blank" rel="noreferrer">ปฏิทินวันหยุด ↗</a></div>}
-      {!data.signalAccess&&<div className={styles.notice}>ดูสถานะข้อมูลและกราฟได้ · จุดเข้า ผลสแกน และสถิติใช้สิทธิสมาชิกเดิม <Link href="/account">ตรวจสิทธิ / แจ้งเลขพอร์ต ↗</Link></div>}
       <section id={`${id}-chart`} tabIndex={-1} className={styles.anchor}>{chosen?<div className={styles.detail}><div className={styles.heading}><div><span className={styles.eyebrow}>PRICE / {chosen.symbol} · {MARKET_LABELS[data.market]}</span><div className={styles.chartIdentity}><InstrumentLogo asset={{...chosen,market:data.market}}/><h3>{chosen.name}</h3></div></div><span>แท่งปิด 15m · เวลาในกราฟ UTC</span></div>
         <div className={styles.levels}>{[['Entry',plan?.entry],['Stop loss',plan?.stop],['Take profit',plan?.target]].map(([k,v])=><div key={k}><span>{k}</span><strong>{n(v,chosen.digits)}</strong></div>)}</div>
         <p className={styles.caption}>{latestTrade?'แผนที่ระบบบันทึกจริง':plan?'ระดับของไม้ทดสอบย้อนหลังที่ยังเปิด':'ยังไม่มีแผนเข้า ไม่ไล่ราคาเมื่อแท่งยืนยันยังไม่ครบ'}</p>

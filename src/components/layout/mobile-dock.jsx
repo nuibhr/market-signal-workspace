@@ -2,13 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CandlestickChart, Globe2, Home, ShieldCheck, User } from 'lucide-react';
+import { CandlestickChart, Globe2, Home, Users, User } from 'lucide-react';
 
 const DOCK_ITEMS = [
   { label: 'หน้าหลัก', href: '/', icon: Home },
+  { label: 'ลานคอมมู', href: '/community', icon: Users },
   { label: 'หุ้นไทย', href: '/thai', icon: CandlestickChart },
   { label: 'DR', href: '/dr', icon: Globe2 },
-  { label: 'เปิดพอร์ต VIP', href: '/open-account', icon: ShieldCheck },
   { label: 'บัญชี', href: '/account', icon: User },
 ];
 

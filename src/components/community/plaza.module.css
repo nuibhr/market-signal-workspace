@@ -737,6 +737,7 @@
   pointer-events: none;
 }
 
+.walkMode .actorPinGm,
 .walkMode .roSignBoard,
 .walkMode .roSignPin .spriteGroup,
 .walkMode .roSignPin .nameplate,
@@ -1958,3 +1959,90 @@
   gap: 10px;
   margin-top: 10px;
 }
+
+.worldCanvas[data-zooming] { transition: none; }
+.mapFullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: #0b101d;
+}
+.mapFullscreen .viewportWrap { height: 100%; }
+.mapFullscreen .walkHint { max-width: calc(100% - 170px); }
+.leaveFullscreen {
+  position: absolute;
+  z-index: 38;
+  right: max(12px, env(safe-area-inset-right));
+  top: max(12px, env(safe-area-inset-top));
+  padding: 10px 14px;
+  border: 1px solid #cbac71;
+  border-radius: 12px;
+  background: #101929;
+  color: #fff4d0;
+  cursor: pointer;
+}
+
+.mobileDock, .mobileToolbarToggle { display: none; }
+@media (max-width: 820px) {
+  .mobileToolbarToggle, .mobileDock button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 5px 10px;
+    border: 1px solid #516077;
+    border-radius: 10px;
+    background: #101b2b;
+    color: #fff4db;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .hudControls[data-expanded='false'] > :not(.mobileToolbarToggle):not([data-fullscreen]) { display: none; }
+  .mobileDock {
+    position: absolute;
+    display: flex;
+    gap: 4px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: 8px;
+    z-index: 37;
+  }
+  .mobileDock button[aria-expanded=true], .mobileDock button[aria-pressed=true] { background: #604b27; }
+  .mapShell .walkHint { display: none; }
+  .mapShell .miniMap, .mapShell .plazaChatLog, .mapShell .emoteOverlay {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 46px);
+    left: 8px;
+    right: auto;
+  }
+  .mapShell .plazaChatLog, .mapShell .emoteOverlay { width: min(300px, 90%); max-width: 90%; }
+  .mapShell:not([data-panel='map']) .miniMap,
+  .mapShell:not([data-panel='emotes']) .emoteOverlay,
+  .mapShell:not([data-panel='chat']) .plazaChatLog,
+  .mapShell[data-labels='false'] :is(.speechBubble, .eventBoardLabel, .nameplate, .propCaption, .roSignTop) { display: none; }
+  .mapShell[data-labels='false'] .propHotspot { min-width: 36px; min-height: 36px; justify-content: center; font-size: 18px; padding: 2px; }
+  .mapShell[data-labels='false'] .roSignTitle { max-width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .mapShell[data-labels='false'] .actorPinSelf::after { content: 'คุณ'; padding: 0 7px; border-radius: 20px; background: #184b42; color: white; font-size: 14px; pointer-events: none; }
+}
+
+.broadcastComposer { padding: 8px 14px; display: grid; justify-items: start; gap: 8px; }
+.broadcastComposer form { width: 100%; }
+.broadcastRibbon {
+  position: fixed;
+  inset: max(56px, env(safe-area-inset-top)) 0 auto;
+  z-index: 960;
+  overflow: hidden;
+  pointer-events: none;
+  background: #122032ed;
+  border-block: 1px solid #9f8146;
+  color: #ffe3a3;
+}
+.broadcastRibbon > span { display: block; width: max-content; padding: 5px 0; white-space: nowrap; transform: translateX(100vw); }
+
+@media (prefers-reduced-motion: reduce) {
+  .broadcastRibbon > span { width: auto; white-space: normal; overflow-wrap: anywhere; text-align: center; transform: none; padding-inline: 8px; }
+}
+.nameplate > span:last-child { max-width: 14ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.nameplate.gmPlate { flex-direction: column; gap: 0; border-radius: 9px; }
+.gmName { color: #ffe8ad; text-shadow: 0 0 3px #d79235, 0 0 7px #efac55; }
+.gmPlate > .gmName, .gmTitle { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gmTitle { font-size: .9em; color: #d8dce3; font-weight: 500; }

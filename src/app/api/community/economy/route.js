@@ -1,3 +1,4 @@
+import { publishBroadcast } from '../../../../community/broadcasts.mjs';
 import { redeemGear } from '../../../../community/gear-store.mjs';
 import { currentMember, privateHeaders, sameOrigin } from '../../../../membership/server.mjs';
 import { claimPlazaReward, purchasePlazaItem, submitWeekly2RPlan } from '../../../../community/economy.mjs';
@@ -19,6 +20,9 @@ export async function POST(request) {
     if (limited) return limited;
     const body = await readJsonBody(request, 4096);
     const action = body?.action;
+    if (action === 'broadcast') {
+      return Response.json(await publishBroadcast(member, body), { headers: privateHeaders });
+    }
     if (action === 'claim') {
       return Response.json(await claimPlazaReward(member, body?.rewardId), { headers: privateHeaders });
     }

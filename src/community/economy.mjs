@@ -6,7 +6,7 @@ import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
 import { costumes, defaultAppearance, pets, readAppearance, spritePath } from './appearance.mjs';
 import { withBilling } from '../billing/store.mjs';
 import { membershipFor } from '../membership/rights.mjs';
-import { resolveGmIdentity } from './gm.mjs';
+import { plazaGmKind, plazaRoleColumns, resolveGmIdentity } from './gm.mjs';
 import { WEEKLY_2R_TITLE_PREFIX, WEEKLY_2R_MIN_RANKED_PLANS, weekly2RAsset, weekly2RSourceAllowed } from './weekly-2r-rules.mjs';
 
 const fail = (code, status = 400) => {
@@ -103,7 +103,7 @@ export async function getWeekly2RLeaderboard(now = Date.now(), { authorId = null
   const rows = await storage.all(
     `SELECT i.id, i.symbol, i.market, i.direction, i.entry_price, i.stop_loss, i.target_price,
        i.title, i.status, i.created_at, p.data_state, p.evidence_json IS NOT NULL AS verified,
-       m.display_name, a.appearance
+       i.author_id, m.display_name, a.appearance, ${plazaRoleColumns}
      FROM community_weekly_2r_plans p
      JOIN community_trade_ideas i ON i.id=p.idea_id
      JOIN members m ON m.id=i.author_id
@@ -117,7 +117,7 @@ export async function getWeekly2RLeaderboard(now = Date.now(), { authorId = null
     const sign = row.direction === 'SHORT' ? -1 : 1;
     const risk = sign * (row.entry_price - row.stop_loss);
     const reward = sign * (row.target_price - row.entry_price);
-    const appearance = readAppearance(row.appearance);
+    const appearance = readAppearance(row.appearance, plazaGmKind(row.author_id, row));
     return {
       id: row.id,
       symbol: row.symbol,
@@ -135,10 +135,14 @@ export async function getWeekly2RLeaderboard(now = Date.now(), { authorId = null
   });
 }
 
-export async function getWeekly2RAccuracy(now = Date.now()) {
+function bangkokWeekStart(now) {
   const start = new Date(`${bangkokDayKey(now)}T00:00:00+07:00`);
   const weekday = new Date(`${bangkokDayKey(now)}T00:00:00Z`).getUTCDay() || 7;
-  const weekStart = start.valueOf() - (weekday - 1) * 86400_000;
+  return start.valueOf() - (weekday - 1) * 86400_000;
+}
+
+export async function getWeekly2RAccuracy(now = Date.now()) {
+  const weekStart = bangkokWeekStart(now);
   const rows = await storage.all(`
     WITH verified AS (
       SELECT i.author_id, p.result,
@@ -159,7 +163,7 @@ export async function getWeekly2RAccuracy(now = Date.now()) {
     minPlans: WEEKLY_2R_MIN_RANKED_PLANS,
     week: bangkokWeekKey(now),
     rows: rows.map(row => ({
-      name: readAppearance(row.appearance).alias || row.display_name,
+      name: readAppearance(row.appearance, plazaGmKind(row.author_id, row)).alias || row.display_name,
       wins: Number(row.wins),
       decided: Number(row.decided),
     })),
@@ -169,7 +173,10 @@ export async function getWeekly2RAccuracy(now = Date.now()) {
 export async function getMemberEconomyState(memberId, now = Date.now()) {
   const today = bangkokDayKey(now);
   const week = bangkokWeekKey(now);
-  const weekSince = new Date(now - 7 * 86400_000).toISOString();
+  const weekSince = new Date(bangkokWeekStart(now)).toISOString();
+  const midnight = Date.parse(today + 'T00:00:00+07:00');
+  const startOfDay = new Date(midnight).toISOString();
+  const endOfDay = new Date(midnight + 86400_000).toISOString();
 
   if (!memberId) {
     return {
@@ -197,11 +204,12 @@ export async function getMemberEconomyState(memberId, now = Date.now()) {
     storage.first('SELECT vote FROM community_daily_polls WHERE day_key=? AND member_id=?', today, memberId).catch(() => null),
     storage.first(
       `SELECT
-         EXISTS(SELECT 1 FROM community_messages WHERE sender_id=? AND substr(created_at,1,10)=?) AS chatted,
-         EXISTS(SELECT 1 FROM community_plaza_rooms WHERE owner_id=? AND substr(created_at,1,10)=?) AS ro_opened,
-         EXISTS(SELECT 1 FROM community_plaza_room_messages WHERE sender_id=? AND substr(created_at,1,10)=?) AS ro_replied,
-         EXISTS(SELECT 1 FROM community_trade_ideas WHERE author_id=? AND substr(created_at,1,10)=?) AS posted`,
-      memberId, today, memberId, today, memberId, today, memberId, today
+         EXISTS(SELECT 1 FROM community_messages WHERE sender_id=? AND created_at>=? AND created_at<?) AS chatted,
+         EXISTS(SELECT 1 FROM community_plaza_rooms WHERE owner_id=? AND created_at>=? AND created_at<?) AS ro_opened,
+         EXISTS(SELECT 1 FROM community_plaza_room_messages WHERE sender_id=? AND created_at>=? AND created_at<?) AS ro_replied,
+         EXISTS(SELECT 1 FROM community_trade_ideas WHERE author_id=? AND created_at>=? AND created_at<?) AS posted`,
+      memberId, startOfDay, endOfDay, memberId, startOfDay, endOfDay,
+      memberId, startOfDay, endOfDay, memberId, startOfDay, endOfDay
     ).catch(() => null),
     storage.first(
       `SELECT COUNT(*) AS n,

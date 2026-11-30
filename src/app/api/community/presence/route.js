@@ -1,3 +1,4 @@
+import { recentBroadcasts } from '../../../../community/broadcasts.mjs';
 import { currentMember, privateHeaders, sameOrigin } from '../../../../membership/server.mjs';
 import { withBilling } from '../../../../billing/store.mjs';
 import { membershipFor } from '../../../../membership/rights.mjs';
@@ -18,7 +19,12 @@ export async function GET(request) {
   try {
     const q = new URL(request.url).searchParams;
     const exclude = q.get('self') || null;
-    return Response.json(listWalkers({ excludeId: exclude }), { headers: privateHeaders });
+    const presence = listWalkers({ excludeId: exclude });
+    if (q.has('afterBroadcast')) {
+      const seq = Number(q.get('afterBroadcast'));
+      presence.broadcasts = await recentBroadcasts(Number.isSafeInteger(seq) && seq >= 0 ? seq : 0);
+    }
+    return Response.json(presence, { headers: privateHeaders });
   } catch (error) {
     return requestErrorResponse(error);
   }
@@ -62,11 +68,12 @@ export async function POST(request) {
       const rights = membershipFor(fullMember);
       const gm = await resolveGmIdentity(fullMember);
       const isVip = gm.isGm || isAdmin(fullMember) || (rights.tier === 'subscriber' && (rights.planId === 'pro' || !rights.planId));
-      const appearance = readAppearance(profile?.appearance);
+      const appearance = readAppearance(profile?.appearance, gm.kind);
       const lvl = levelFromDays(profile?.days || 0);
       payload = {
         ...payload,
-        alias: gm.isGm ? (gm.label || appearance.alias || fullMember.display_name) : (appearance.alias || fullMember.display_name),
+        alias: appearance.alias || fullMember.display_name,
+        isGm: gm.isGm,
         level: lvl.level,
         isVip,
         isGuest: false,

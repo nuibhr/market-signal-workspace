@@ -1,11 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import PlazaNameplate from './plaza-nameplate.jsx';
 import EquippedSprite from './equipped-sprite.jsx';
 import GearMenu from './gear-menu.jsx';
 import { gearSlots } from '../../community/gear.mjs';
 import Link from 'next/link';
 import {
+  canWearGear,
+  restrictGmLook,
   characters,
   costumes,
   earnedTitles,
@@ -34,14 +37,14 @@ export default function WardrobeModal({
   onCoinUnlocked,
   onOpenEventBoard,
 }) {
-  const [draft, setDraft] = useState({ job: 'novice', ...initialAppearance });
+  const [draft, setDraft] = useState(() => restrictGmLook({ job: 'novice', ...initialAppearance }, viewer.gmKind));
   const [gearOpen, setGearOpen] = useState(startWithGear);
   const [saving, setSaving] = useState(false);
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState('');
 
   const ownedItems = viewer.ownedItems || [];
-  const gearLocked = gearSlots.some(slot => draft[slot] && draft[slot] !== 'none' && !ownedItems.includes(slot + ':' + draft[slot]));
+  const gearLocked = gearSlots.some(slot => !canWearGear(slot, draft[slot], viewer));
   const coins = viewer.coins || 0;
   const metrics = viewer.metrics || { days: viewer.days || 0, ideasCount: 0, tpHits: 0, reactionsCount: 0 };
   const charMeta = characters.find(c => c.id === draft.character) || characters[0];
@@ -52,13 +55,8 @@ export default function WardrobeModal({
     isGm: viewer.isGm,
   });
   const selectedJobMeta = jobMeta(draft.job || 'novice');
-  const costumeUnlocked = isCostumeUnlocked(draft.costume, { level: viewer.level, isVip: viewer.isVip, ownedItems });
-  const petUnlocked = isPetUnlocked(draft.pet, {
-    level: viewer.level,
-    isVip: viewer.isVip,
-    authenticated: viewer.authenticated,
-    ownedItems,
-  });
+  const costumeUnlocked = isCostumeUnlocked(draft.costume, viewer);
+  const petUnlocked = isPetUnlocked(draft.pet, viewer);
   const titleUnlocked = isTitleUnlocked(draft.title, {
     ...metrics,
     isVip: viewer.isVip,
@@ -190,14 +188,14 @@ export default function WardrobeModal({
                 />
               )}
             </div>
-            <div className={`${styles.nameplate} ${viewer.isGm ? styles.nameplateGm : draft.costume === 'commander' || viewer.isVip ? styles.nameplateVip : styles.nameplateSelf}`}>
+            <PlazaNameplate name={draft.alias.trim() || viewer.displayName || 'นักเดินทาง'} isGm={viewer.isGm} title={draft.title}
+              tone={draft.costume === 'commander' || viewer.isVip ? styles.nameplateVip : styles.nameplateSelf}>
               <span>{viewer.rank?.emblem || '🌱'}</span>
               <span className={styles.lvTag}>Lv.{viewer.level}</span>
-              <span>{draft.alias.trim() || 'นักเดินทาง'}</span>
-            </div>
+            </PlazaNameplate>
             <small style={{ color: '#6ee7b7', fontSize: 12, fontWeight: 700 }}>{selectedJobMeta.icon} {selectedJobMeta.name}</small>
             <small style={{ color: '#94a3b8', fontSize: 10.5 }}>{selectedJobMeta.tierLabel}</small>
-            <small style={{ color: '#fde68a', fontSize: 11.5 }}>« {draft.title} »</small>
+            {!viewer.isGm && <small style={{ color: '#fde68a', fontSize: 11.5 }}>« {draft.title} »</small>}
             <small style={{ color: '#94a3b8', fontSize: 11 }}>
               {selectedCostume.name}
               {draft.pet !== 'none' ? ` + ${selectedPet.name}` : ''}
@@ -226,6 +224,9 @@ export default function WardrobeModal({
               <button type="button" aria-pressed={!gearOpen} className={gearOpen ? styles.btnGhost : styles.btnPrimary} onClick={() => setGearOpen(false)}>ตัวละครและชุด</button>
               <button type="button" aria-pressed={gearOpen} className={gearOpen ? styles.btnPrimary : styles.btnGhost} onClick={() => setGearOpen(true)}>หมวกและของถือ</button>
             </div>
+            {viewer.gmKind && <small>{viewer.gmKind === 'super_admin'
+              ? 'GM สูงสุดสวมของได้ทุกชิ้นโดยไม่ใช้เหรียญ'
+              : 'GM สวมหมวกและของถือสามัญ ชุดนักเดินทาง และพาแมวกวักได้ฟรี'}</small>}
             {gearOpen ? <GearMenu draft={draft} setDraft={setDraft} viewer={viewer} onUnlocked={onCoinUnlocked} /> : <>
             <div className={styles.formRow2}>
               <label className={styles.field}>
@@ -337,8 +338,8 @@ export default function WardrobeModal({
                 2. ชุด &amp; ร้านเหรียญ (4 ระดับ · ปลดล็อกด้วยเลเวล / VIP / เหรียญในอนาคต)
               </div>
               <div className={styles.optionGrid}>
-                {costumes.map(c => {
-                  const unlocked = isCostumeUnlocked(c.id, { level: viewer.level, isVip: viewer.isVip, ownedItems });
+                {costumes.filter(c => !viewer.gmKind || isCostumeUnlocked(c.id, viewer)).map(c => {
+                  const unlocked = isCostumeUnlocked(c.id, viewer);
                   return (
                     <button
                       key={c.id}
@@ -372,13 +373,8 @@ export default function WardrobeModal({
                 3. สัตว์เลี้ยงคู่ใจเดินข้างตัวละคร
               </div>
               <div className={styles.optionGrid}>
-                {pets.map(p => {
-                  const unlocked = isPetUnlocked(p.id, {
-                    level: viewer.level,
-                    isVip: viewer.isVip,
-                    authenticated: viewer.authenticated,
-                    ownedItems,
-                  });
+                {pets.filter(p => !viewer.gmKind || isPetUnlocked(p.id, viewer)).map(p => {
+                  const unlocked = isPetUnlocked(p.id, viewer);
                   const img = petSpritePath(p.id);
                   return (
                     <button

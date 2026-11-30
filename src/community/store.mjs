@@ -2,12 +2,13 @@ import {withBilling} from '../billing/store.mjs';
 import {configuredPlans,stripeMode} from '../billing/plans.mjs';
 import { createHash } from 'node:crypto';
 import { storage, operation as op } from '../storage/database.mjs';
+import { isDemoIdentity } from '../membership/demo-policy.mjs';
 import { isAdmin } from '../membership/store.mjs';
 import { membershipFor } from '../membership/rights.mjs';
 import { RequestError } from '../security/request-guard.mjs';
 import { defaultAppearance, readAppearance, spritePath, petSpritePath } from './appearance.mjs';
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
-import { resolveGmIdentity } from './gm.mjs';
+import { plazaGmKind, plazaRoleColumns, resolveGmIdentity } from './gm.mjs';
 const fail=(code,status=400)=>{throw new RequestError(code,status);};
 const validId=value=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 const validMemberId=value=>typeof value==='string'&&/^[-_a-zA-Z0-9]{16,100}$/.test(value);
@@ -71,7 +72,7 @@ export async function channelMessages(actor,{kind,id,page=1}) {
   const column=kind==='room'?'room_id':'thread_id';
   const total=(await storage.first(`SELECT COUNT(*) AS n FROM community_messages WHERE ${column}=?`,id)).n;
   const current=Math.min(pageNumber(page),Math.ceil(total/7)||1);
-  const rows=await storage.all(`SELECT x.id,x.seq,x.body,x.hidden,x.created_at,x.sender_kind,x.sender_id,m.display_name,
+  const rows=await storage.all(`SELECT x.id,x.seq,x.body,x.hidden,x.created_at,x.sender_kind,x.sender_id,m.display_name,${plazaRoleColumns},
     (SELECT a.appearance FROM community_avatars a WHERE a.member_id=x.sender_id) AS sender_appearance,
     (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id=x.sender_id) AS sender_days,
     (SELECT COUNT(*) FROM community_message_reactions r WHERE r.message_id=x.id) AS likes,
@@ -80,7 +81,7 @@ export async function channelMessages(actor,{kind,id,page=1}) {
   // Recheck rights before returning a private inbox if a transfer/revocation raced the read.
   if(kind==='thread')await threadAccess(await communityAccess(actor),id);
   else requireRoom(await communityAccess(actor));
-  return {channel:kind==='room'?{id:channel.id,name:channel.name,locked:!!channel.locked}:safeThread(channel),messages:rows.map(r=>{const av=readAppearance(r.sender_appearance);const lvl=levelFromDays(r.sender_days);return {id:r.id,seq:r.seq,body:r.hidden?null:r.body,hidden:!!r.hidden,createdAt:r.created_at,author:r.hidden?'ข้อความถูกซ่อน':(av.alias||r.display_name),authorSprite:r.hidden?null:spritePath(av),authorPetSprite:r.hidden?null:petSpritePath(av.pet),authorLevel:lvl.level,authorCostume:av.costume,fromTeam:r.sender_kind==='team',own:r.sender_id===a.member.id,likes:Number(r.likes||0),liked:Boolean(r.liked)};}),total,page:current,pageSize:7,canManage:kind==='thread'&&teamAccess(a,channel.team),admin:a.admin};
+  return {channel:kind==='room'?{id:channel.id,name:channel.name,locked:!!channel.locked}:safeThread(channel),messages:rows.map(r=>{const av=readAppearance(r.sender_appearance, plazaGmKind(r.sender_id, r));const lvl=levelFromDays(r.sender_days);return {id:r.id,seq:r.seq,body:r.hidden?null:r.body,hidden:!!r.hidden,createdAt:r.created_at,author:r.hidden?'ข้อความถูกซ่อน':(av.alias||r.display_name),authorSprite:r.hidden?null:spritePath(av),authorPetSprite:r.hidden?null:petSpritePath(av.pet),authorLevel:lvl.level,authorCostume:av.costume,fromTeam:r.sender_kind==='team',own:r.sender_id===a.member.id,likes:Number(r.likes||0),liked:Boolean(r.liked)};}),total,page:current,pageSize:7,canManage:kind==='thread'&&teamAccess(a,channel.team),admin:a.admin};
 }
 async function replay(a,id,payloadHash){const previous=await storage.first('SELECT actor_id,payload_hash,result_json FROM community_operations WHERE id=?',id);if(!previous)return null;if(previous.actor_id!==a.member.id||previous.payload_hash!==payloadHash)fail('OPERATION_CONFLICT',409);return {...JSON.parse(previous.result_json),replayed:true};}
 function operationRecord(a,body,digest,result,gate,params,normalized) {
@@ -89,6 +90,7 @@ function operationRecord(a,body,digest,result,gate,params,normalized) {
 }
 export async function mutateCommunity(actor,body) {
   const a=await communityAccess(actor),actorId=a.member.id;
+  if(body.action!=='read' && (actor.demo || isDemoIdentity(a.member)))fail('DEMO_READ_ONLY',403);
   if(!validId(body.operationId))fail('INVALID_REQUEST_ID');
   const now=new Date().toISOString();
   let normalized,channel,message,result,queries=[];

@@ -1,3 +1,4 @@
+import { currentMember } from '../../membership/server.mjs';
 import { Suspense } from 'react';
 import MarketNavigation from '../../components/layout/market-navigation.jsx';
 import ProToolsNav from '../../components/layout/pro-tools-nav.jsx';
@@ -14,7 +15,7 @@ export const metadata = {
 };
 
 export default async function BacktestPage({ searchParams }) {
-  const params = await searchParams;
+  const [params, member] = await Promise.all([searchParams, currentMember()]);
   const initialMarket = ['thai', 'dr', 'us'].includes(params?.market) ? params.market : 'thai';
 
   return (
@@ -31,6 +32,7 @@ export default async function BacktestPage({ searchParams }) {
         >
           <BacktestPerformanceHub
             initialMarket={initialMarket}
+            authenticated={Boolean(member)}
             sectionId="backtest-hub"
             standalone
           />

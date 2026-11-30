@@ -97,3 +97,22 @@ Before cutover, verify cookie continuity, LINE start, Test Checkout, D1-backed
 membership, charts, daily read-only behaviour, isolation between two members,
 origin access rejection and all old containers. Save the previous Cloudflare
 deployment ID for rollback. A successful build alone does not certify these.
+
+### Telegram playbook schedule
+
+The VPS uses UTC. The versioned cron file keeps weekday broadcasts at 09:30,
+13:30, and 17:30 Bangkok time. After syncing the source to the VPS, install the
+cron file from the release root with:
+
+```sh
+install -o root -g root -m 0644 deploy/web-vps/nugaom-daily-playbook.cron /etc/cron.d/nugaom-daily-playbook
+```
+
+Verify the request through the running app without posting to Telegram:
+
+```sh
+docker exec -i nugaom-workspace-app-1 node - afternoon_1330 --dry-run < deploy/web-vps/send-daily-playbook.mjs
+```
+
+Look for `SENT`, `NO_VALID_PICKS`, or a failure in
+`/var/log/nugaom-daily-scan.log` after the next scheduled round.

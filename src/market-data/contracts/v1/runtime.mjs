@@ -1,3 +1,4 @@
+import {isIP} from 'node:net';
 import {rateLimit} from '../../../security/request-guard.mjs';
 import {createSettradeClient,createTfexClient} from '../../settrade.mjs';
 import {getUsDailyBars} from '../../us-eod.mjs';
@@ -80,7 +81,14 @@ async function loadInputs(market,{now,evidence,universe}){
  }
  return nativeSource(market,{universe});
 }
-export function marketHandler(market=null,legacyView=null){return createCanonicalHandler({currentMember,membershipFor,loadInputs,evidence:rightsEvidence,calendar,market,legacyView,rateLimit});}
+function guestIdentity(request) {
+ // The VPS entry point authenticates the proxy, then replaces this header with the edge IP.
+ const ip = process.env.VPS_ORIGIN_SECRET ? request.headers.get('x-forwarded-for')?.trim() : null;
+ return ip && isIP(ip) ? `guest:${ip}` : 'public';
+}
+export function marketHandler(market=null,legacyView=null){
+ return createCanonicalHandler({currentMember,membershipFor,loadInputs,evidence:rightsEvidence,calendar,market,legacyView,rateLimit,guestIdentity});
+}
 
 async function loadForex({now,evidence}) {
  if(displayRights(evidence,'forex','owner-ingest',now)!=='CONFIRMED')return unavailable('forex');

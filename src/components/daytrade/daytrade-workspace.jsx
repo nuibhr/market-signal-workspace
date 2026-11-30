@@ -1,4 +1,6 @@
 'use client';
+import AccessNotice from '../account/access-notice.jsx';
+import { lineLoginHref } from '../../membership/return-path.mjs';
 import Link from 'next/link';
 import MarketNavigation from '../layout/market-navigation.jsx';
 import MemberAvatar from '../account/member-avatar.jsx';
@@ -8,7 +10,9 @@ import ProToolsNav from '../layout/pro-tools-nav.jsx';
 import {SoundControl} from '../monitor/monitor-provider.jsx';
 import styles from './daytrade.module.css';
 const markets=[['forex','Forex / Metals']];
-export default function DaytradeWorkspace({ market = 'thai', initialSymbol = null, viewer = null }) {
+export default function DaytradeWorkspace({ market = 'thai', initialSymbol = null, viewer = null, access = null }) {
+  const params = new URLSearchParams({ market, ...(initialSymbol ? { symbol: initialSymbol } : {}) });
+  const returnTo = `/daytrade?${params}`;
   const isRadar = ['thai', 'dr'].includes(market);
 
   return (
@@ -26,7 +30,7 @@ export default function DaytradeWorkspace({ market = 'thai', initialSymbol = nul
         </div>
         <div className="monitor-header-actions">
           <SoundControl />
-          <Link href="/account">{viewer ? <MemberAvatar account={viewer} /> : 'เข้าสู่ระบบ LINE ↗'}</Link>
+          <a href={viewer ? "/account" : lineLoginHref(returnTo)}>{viewer ? <MemberAvatar account={viewer} /> : 'เข้าสู่ระบบ LINE ↗'}</a>
         </div>
       </header>
       <ProToolsNav current="daytrade" />
@@ -37,7 +41,7 @@ export default function DaytradeWorkspace({ market = 'thai', initialSymbol = nul
           </Link>
         ))}
       </nav>
-      {isRadar ? (
+      {access ? <AccessNotice kind={access} feature="แผน Daytrade" returnTo={returnTo} /> : isRadar ? (
         <div style={{ maxWidth: '1440px', margin: '0 auto', width: '100%', padding: '0 1rem 3rem' }}>
           <DrStrategyRadar
             currentMarket={market}

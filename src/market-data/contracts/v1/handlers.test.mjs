@@ -56,3 +56,24 @@ test('legacy Thai empty-state arrays and Radar rows remain safe for existing ren
  const radar=await(await createCanonicalHandler({...common,legacyView:'radar'})(req('/api/dr-strategy/feed?market=thai'))).json();
  assert.deepEqual(radar.scoredThaiStocks,[]);assert.equal(radar.unavailable.length,1);
 });
+
+test('canonical rate limiting uses the trusted guest bucket or the signed-in member', async () => {
+  const calls = [];
+  const GET = createCanonicalHandler({
+    market: 'thai',
+    currentMember: async request => request.headers.has('x-fixture-member') ? { id: 'fixture-member' } : null,
+    membershipFor: () => ({ tier: 'guest' }),
+    loadInputs: async () => [],
+    guestIdentity: request => request.headers.get('x-fixture-edge'),
+    rateLimit: async (scope, identity) => { calls.push({ scope, identity }); },
+  });
+
+  await GET(new Request('https://nugaom.io/api/thai-screener', { headers: { 'x-fixture-edge': 'guest:one' } }));
+  await GET(new Request('https://nugaom.io/api/thai-screener', { headers: { 'x-fixture-edge': 'guest:two' } }));
+  await GET(new Request('https://nugaom.io/api/thai-screener', { headers: { 'x-fixture-edge': 'guest:one', 'x-fixture-member': '1' } }));
+  assert.deepEqual(calls, [
+    { scope: 'canonical-read', identity: 'guest:one' },
+    { scope: 'canonical-read', identity: 'guest:two' },
+    { scope: 'canonical-read', identity: 'fixture-member' },
+  ]);
+});

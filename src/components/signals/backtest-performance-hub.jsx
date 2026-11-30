@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { BarChart3, CheckCircle2, FileSpreadsheet, RefreshCw, ShieldCheck, TrendingUp } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import SignalResults from './signal-results.jsx';
+import { lineLoginHref } from '../../membership/return-path.mjs';
+import AccessNotice from '../account/access-notice.jsx';
+import { apiIssueCode, requiredAccess } from '../account/access-state.mjs';
 import styles from './backtest-performance-hub.module.css';
 
 const BACKTEST_MARKETS = [
@@ -114,7 +117,8 @@ export default function BacktestPerformanceHub({
   initialMarket = 'thai',
   initialTrackRecord = null,
   onSelect = null,
-  loginHref = '/account',
+  authenticated = false,
+  returnTo = null,
   sectionId = 'section-results',
   viewRequest = null,
   onSnapshot = null,
@@ -128,6 +132,7 @@ export default function BacktestPerformanceHub({
   const [trackRecord, setTrackRecord] = useState(initialTrackRecord);
   const [loading, setLoading] = useState(!initialTrackRecord);
   const [errorCode, setErrorCode] = useState('');
+  const accessKind = requiredAccess(errorCode, authenticated);
   const [revision, setRevision] = useState(0);
 
   // Table filters
@@ -164,7 +169,7 @@ export default function BacktestPerformanceHub({
       .then(async (res) => {
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(body?.code || body?.error || (res.status === 403 ? 'MEMBERSHIP_REQUIRED' : 'SOURCE_UNAVAILABLE'));
+          throw new Error(apiIssueCode(body, res.status));
         }
         const extracted = body?.trackRecord ?? (market === 'thai' ? body?.stats?.trackRecord : null);
         if (!controller.signal.aborted) {
@@ -346,27 +351,16 @@ export default function BacktestPerformanceHub({
             </div>
           )}
 
-          {!loading && errorCode === 'MEMBERSHIP_REQUIRED' && (
-            <div className={styles.stateBox} role="status">
-              <strong>🔒 Backtest เต็มรูปแบบสำหรับสมาชิก</strong>
-              <p>เข้าสู่ระบบ LINE (หรือทดลองใช้งานฟรี 7 วันเต็มสิทธิ์บนเว็บ) เพื่อดูสถิติ Backtest กฎ 2R, Equity Curve และรายการตรวจสอบทุกไม้ครบทุกตลาด</p>
-              <a href={loginHref} className={styles.primaryLink}>เข้าสู่ระบบ LINE / ตรวจสิทธิ์สมาชิก ↗</a>
-            </div>
+          {!loading && accessKind && (
+            <AccessNotice kind={accessKind} feature="ผลทดสอบย้อนหลัง"
+              returnTo={returnTo || `/backtest?market=${market}#backtest-hub`} />
           )}
 
-          {!loading && errorCode === 'PRO_REQUIRED' && (
+          {!loading && errorCode && !accessKind && (
             <div className={styles.stateBox} role="status">
-              <strong>👑 Backtest ตลาดหุ้นสหรัฐฯ สงวนสิทธิ์สำหรับสมาชิก PRO VIP หรือช่วงทดลอง 7 วัน</strong>
-              <p>แพ็กเกจ BASIC สามารถดู Backtest หุ้นไทย (SET100+mai) และ DR80 หุ้นโลกได้ครบทุกตัว — อัปเกรดเป็น PRO VIP เพื่อปลดล็อกตลาดสหรัฐฯ</p>
-              <a href={`${loginHref}#membership-plans`} className={styles.primaryLink}>ดูแพ็กเกจ PRO VIP ↗</a>
-            </div>
-          )}
-
-          {!loading && errorCode && !['MEMBERSHIP_REQUIRED', 'PRO_REQUIRED'].includes(errorCode) && (
-            <div className={styles.stateBox} role="status">
-              <strong>ยังโหลดข้อมูลแท่งปิดเพื่อคำนวณ Backtest ไม่ได้ ({errorCode})</strong>
-              <p>ข้อมูล EOD ของตลาดนี้อาจอยู่ระหว่างซิงก์หรือต้องใช้สิทธิ์ระดับ PRO VIP (สำหรับตลาดหุ้นสหรัฐฯ)</p>
-              <a href={loginHref} className={styles.primaryLink}>ตรวจสอบสิทธิ์สมาชิก ↗</a>
+              <strong>ยังโหลดผลทดสอบย้อนหลังไม่ได้</strong>
+              <p>ลองโหลดใหม่เมื่อข้อมูลตลาดพร้อม</p>
+              <button type="button" className={styles.primaryLink} onClick={() => setRevision(v => v + 1)}>ลองใหม่</button>
             </div>
           )}
 
@@ -583,7 +577,7 @@ export default function BacktestPerformanceHub({
         <SignalResults
           fixedMarket={market}
           onSelect={(symbol, targetMarket) => handleSymbolClick(symbol, targetMarket || market)}
-          loginHref={loginHref}
+          loginHref={lineLoginHref(returnTo || `/backtest?market=${market}#backtest-hub`)}
           sectionId={`${sectionId}-forward`}
           initialScope="closed"
           viewRequest={viewRequest}

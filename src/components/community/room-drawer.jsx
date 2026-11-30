@@ -11,6 +11,7 @@ import styles from './plaza.module.css';
 const TEAMS = { marketing: 'บัญชีและแพ็กเกจ', analyst: 'ข้อมูลและแผนเทรด' };
 const STATUS = { pending: 'รับเรื่องแล้ว', review: 'กำลังตรวจ', answered: 'ตอบแล้ว', closed: 'ปิดเรื่อง' };
 const ERRORS = {
+  DEMO_READ_ONLY: 'บัญชีทดลองสาธิตอ่านแชตได้ กรุณาเข้า LINE เพื่อส่งข้อความ',
   LOGIN_REQUIRED: 'กรุณาเข้าสู่ระบบด้วย LINE เพื่อร่วมพูดคุย',
   MEMBERSHIP_REQUIRED: 'ซุ้มแชทสดเปิดให้สมาชิกทดลองฟรี 7 วัน, PRO VIP และผู้เปิดพอร์ต 3 โบรก',
   ROOM_LOCKED: 'ซุ้มนี้พักการส่งข้อความชั่วคราว',
@@ -38,6 +39,7 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
 
   const writer = useRef(null);
   const acked = useRef(0);
+  const canSend = mode === 'support' ? viewer.canContactCoach : viewer.canPost;
 
   const overview = useAdminResource(
     `/api/community?team=0&page=1&revision=${revision}`,
@@ -55,7 +57,7 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
 
   if (!writer.current) {
     writer.current = createCommunityWriter({
-      onChange: state => setWriteState({ busy: state.busy || state.uncertain, error: state.error || '' }),
+      onChange: state => setWriteState(state),
       onConfirmed: () => {
         setRevision(n => n + 1);
         setNotice('บันทึกข้อความแล้ว ✓');
@@ -87,6 +89,7 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
     }).then(() => onActivity?.());
   }, [channel.data, channelUrl, mode, stall?.id, selectedThreadId, onActivity]);
 
+  const pending = writeState.busy || writeState.uncertain;
   const data = channel.data;
   const messages = data?.messages || [];
   const totalPages = Math.ceil((data?.total || 0) / 7) || 1;
@@ -127,9 +130,16 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
         </div>
       )}
       {writeState.error && (
-        <div className={styles.errorBanner}>{ERRORS[writeState.error] || 'ทำรายการไม่สำเร็จ กรุณาลองใหม่'}</div>
+        <div className={styles.errorBanner}>{ERRORS[writeState.error] || 'ยังยืนยันผลไม่ได้ กรุณาลองอีกครั้ง'}
+          {writeState.uncertain && <button type="button" className={styles.btnGhost} disabled={writeState.busy}
+            onClick={() => writer.current.retry()}>ตรวจและส่งข้อความเดิมอีกครั้ง</button>}
+        </div>
       )}
 
+      {(channel.error || overview.error) && <div role="alert" className={styles.errorBanner}>
+        โหลดบทสนทนาไม่สำเร็จ <button type="button" className={styles.btnGhost}
+          onClick={() => { if (overview.error) overview.reload(); if (channel.error) channel.reload(); }}>ลองโหลดอีกครั้ง</button>
+      </div>}
       {/* Guest or Locked Member Conversion Gate */}
       {!viewer.authenticated ? (
         <div style={{ padding: 20, borderRadius: 16, background: 'rgba(6, 199, 85, 0.08)', border: '1px solid rgba(6, 199, 85, 0.35)', display: 'grid', gap: 12 }}>
@@ -140,7 +150,7 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
             สมาชิกทดลองฟรี 7 วันเข้าคุยได้ครบทั้ง 6 ซุ้มตลาด สแกนหุ้นได้ 5 ตลาด และถาม AI ได้วันละ 10 ครั้ง โดยไม่ต้องใส่บัตรเครดิต
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <a href="/api/auth/line/start" className={styles.btnLine}>
+            <a href="/api/auth/line/start?returnTo=%2Fcommunity" className={styles.btnLine}>
               เข้าสู่ระบบด้วย LINE (ฟรี 7 วัน) →
             </a>
             <Link href="/open-account" className={styles.btnVip}>
@@ -204,7 +214,8 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
                   );
                 }}
               >
-                <strong style={{ fontSize: 14, color: '#fef3c7' }}>เปิดหัวข้อใหม่ถึงทีมงาน</strong>
+                <strong style={{ fontSize: 14, color: '#fef3c7' }}>เปิดหัวข้อใหม่ถึงทีมงาน / โค้ช</strong>
+                {!canSend && <p className={styles.sectionSub}>{ERRORS.DEMO_READ_ONLY}</p>}
                 <label className={styles.field}>
                   เรื่องที่ต้องการคุย
                   <select value={newTeam} onChange={e => setNewTeam(e.target.value)}>
@@ -219,7 +230,7 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
                   รายละเอียด
                   <textarea required maxLength={2000} value={newBody} onChange={e => setNewBody(e.target.value)} placeholder="พิมพ์คำถามของคุณที่นี่..." />
                 </label>
-                <button type="submit" className={styles.btnPrimary} disabled={writeState.busy || !newSubject.trim() || !newBody.trim()}>
+                <button type="submit" className={styles.btnPrimary} disabled={!canSend || pending || !newSubject.trim() || !newBody.trim()}>
                   ส่งเรื่องถึงทีมงาน
                 </button>
               </form>
@@ -351,14 +362,14 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
                 }}
               >
                 <label className={styles.field}>
-                  {isLocked ? 'ช่องทางนี้ปิดรับข้อความชั่วคราว' : 'ส่งข้อความในซุ้ม (ส่งข้อความแล้วรับ EXP ประจำวันอัตโนมัติ!)'}
+                  {isLocked ? 'ช่องทางนี้ปิดรับข้อความชั่วคราว' : mode === 'support' ? 'ตอบกลับโค้ชเป็นการส่วนตัว' : 'ส่งข้อความในซุ้ม'}
                   <textarea
                     rows={2}
                     maxLength={2000}
-                    disabled={writeState.busy || isLocked || !viewer.canPost}
+                    disabled={pending || isLocked || !canSend}
                     value={body}
                     onChange={e => setBody(e.target.value)}
-                    placeholder={viewer.canPost ? 'พิมพ์มุมมองหุ้น คำถาม หรือทักทายเพื่อนในลาน...' : 'โหมด Demo อ่านได้อย่างเดียว'}
+                    placeholder={canSend ? 'พิมพ์มุมมองหุ้น คำถาม หรือทักทายเพื่อนในลาน...' : 'โหมด Demo อ่านได้อย่างเดียว'}
                   />
                 </label>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -366,7 +377,7 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
                   <button
                     type="submit"
                     className={styles.btnPrimary}
-                    disabled={writeState.busy || isLocked || !viewer.canPost || !body.trim()}
+                    disabled={pending || isLocked || !canSend || !body.trim()}
                   >
                     {writeState.busy ? 'กำลังส่ง…' : 'ส่งข้อความ →'}
                   </button>

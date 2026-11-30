@@ -23,6 +23,7 @@ import {
   Video,
 } from 'lucide-react';
 import LandingRobot from './landing-robot.jsx';
+import CommunityShowcase from './community-showcase.jsx';
 import HydrogenWorkbench from './hydrogen-workbench.jsx';
 import ProductsShowcase from './products-showcase.jsx';
 import MobileDock from '../layout/mobile-dock.jsx';
@@ -269,7 +270,7 @@ export default function HomeLanding() {
               LIVE ECOSYSTEM
             </span>
             <p className="ng-spotlight-text">
-              พร้อมใช้งานเต็มรูปแบบ: <b>ลานคอมมู · หุ้นไทย · DR · US</b> · <b>เปิดพอร์ต 3 โบรกเกอร์ (ASL 050 · Trinity 022 · Pi 003) รับสิทธิ์ VIP &amp; สัญญาณ Telegram ฟรี</b>
+              ดูตัวอย่างสแกนหุ้นหรือเดินชมลานได้ทันที สมาชิกใหม่ที่เข้า LINE รับสิทธิ์ทดลอง 7 วัน
             </p>
           </div>
           <div className="ng-spotlight-actions">
@@ -294,8 +295,7 @@ export default function HomeLanding() {
         <span><Globe size={16} /> หุ้นไทย · DR · TFEX · US</span>
       </div>
 
-      {/* Hydrogen Interactive Multi-Agent Workbench & Dual-View Simulator */}
-      <HydrogenWorkbench />
+      <CommunityShowcase />
 
       {/* Section 01: Flagship Markets Bento Grid */}
       <section id="discover" className="ng-section ng-markets" tabIndex={-1} aria-labelledby="ng-markets-title">
@@ -515,110 +515,6 @@ export default function HomeLanding() {
           })}
         </div>
 
-        {/* Live Trader Plaza Acquisition Showcase */}
-        <div
-          style={{
-            marginTop: 28,
-            borderRadius: 24,
-            overflow: 'hidden',
-            border: '1px solid rgba(245, 194, 107, 0.38)',
-            background:
-              'linear-gradient(125deg, rgba(10,16,30,0.92) 0%, rgba(16,24,42,0.82) 55%, rgba(10,16,30,0.92) 100%), url(/community/scenes/plaza-night.webp) center/cover no-repeat',
-            padding: 'clamp(22px, 3.5vw, 36px)',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
-            gap: 24,
-            alignItems: 'center',
-            boxShadow: '0 22px 54px rgba(0,0,0,0.45)',
-          }}
-        >
-          <div style={{ display: 'grid', gap: 12 }}>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                width: 'fit-content',
-                padding: '5px 12px',
-                borderRadius: 999,
-                background: 'rgba(245, 194, 107, 0.16)',
-                border: '1px solid rgba(245, 194, 107, 0.42)',
-                color: '#fde68a',
-                fontSize: 12,
-                fontWeight: 700,
-              }}
-            >
-              🏮 NEW · NUGAOM TRADER PLAZA
-            </span>
-            <h3 style={{ margin: 0, fontSize: 'clamp(22px, 3vw, 32px)', color: '#fff7e6', lineHeight: 1.25 }}>
-              ลานนักเทรด Nugaom<br />
-              <span style={{ color: '#34d399' }}>เดินเล่นในเมืองนักเทรด แต่งตัวละคร &amp; เช็กสัญญาณหุ้นสด</span>
-            </h3>
-            <p style={{ margin: 0, color: '#cbd5e1', fontSize: 14.5, lineHeight: 1.7 }}>
-              เดินชมลานนักเทรด 2.5D ได้ฟรีทันทีไม่ต้องสมัครก่อน! ลองแต่งตัวละคร 4 สไตล์ + กระทิงทอง Stage 2 ดูแผนเทรดจากเพื่อนในลาน และรับชุดแม่ทัพทองคำ VIP ฟรีเมื่อเปิดพอร์ต 3 โบรกพันธมิตร
-            </p>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', paddingTop: 4 }}>
-              <Link
-                href="/community"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '12px 20px',
-                  borderRadius: 13,
-                  background: 'linear-gradient(135deg, #f5c26b, #d97706)',
-                  color: '#140d04',
-                  fontWeight: 800,
-                  fontSize: 14.5,
-                  textDecoration: 'none',
-                }}
-              >
-                ✨ ลองแต่งตัวละครเข้าลานฟรี <ArrowUpRight size={17} />
-              </Link>
-              <Link
-                href="/open-account"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '12px 18px',
-                  borderRadius: 13,
-                  border: '1px solid rgba(245, 194, 107, 0.45)',
-                  background: 'rgba(15, 23, 42, 0.78)',
-                  color: '#fde68a',
-                  fontWeight: 700,
-                  fontSize: 14,
-                  textDecoration: 'none',
-                }}
-              >
-                👑 รับชุดแม่ทัพทอง VIP ฟรี
-              </Link>
-            </div>
-          </div>
-
-          <div
-            style={{
-              position: 'relative',
-              overflow: 'hidden',
-              display: 'flex',
-              alignItems: 'flex-end',
-              justifyContent: 'center',
-              gap: 4,
-              padding: '22px 10px 8px',
-              borderRadius: 20,
-              backgroundImage: 'linear-gradient(180deg, rgba(7,12,20,0.22) 0%, rgba(7,12,20,0.72) 100%), url(/community/scenes/plaza-world-night.webp)',
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              border: '1px solid rgba(245, 194, 107, 0.35)',
-            }}
-          >
-            <img src="/community/costumes/braid-knight-standing.webp" alt="สาวผมเปียชุดอัศวิน" style={{ position: 'relative', zIndex: 2, width: '24%', maxWidth: 112, height: 'auto', filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.65))' }} />
-            <img src="/community/costumes/npc-gm-nui.webp" alt="GM หนุ่ย" style={{ position: 'relative', zIndex: 2, width: '28%', maxWidth: 132, height: 'auto', filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.65))' }} />
-            <img src="/community/costumes/veteran-commander-standing.webp" alt="เซียนกราฟชุดแม่ทัพทอง" style={{ position: 'relative', zIndex: 2, width: '25%', maxWidth: 118, height: 'auto', filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.65))' }} />
-            <img src="/community/pets/pet-bull.webp" alt="กระทิงทอง Stage 2" style={{ position: 'relative', zIndex: 2, width: '18%', maxWidth: 84, height: 'auto', marginLeft: -10, filter: 'drop-shadow(0 6px 10px rgba(0,0,0,0.65))' }} />
-          </div>
-        </div>
-
         {/* Partner Broker & VIP Concierge Strip */}
         <div className="ng-concierge-strip">
           <div className="ng-concierge-info">
@@ -638,6 +534,8 @@ export default function HomeLanding() {
           </div>
         </div>
       </section>
+
+      <HydrogenWorkbench />
 
       {/* Section 05: CTA Banner */}
       <section className="ng-section ng-start" aria-labelledby="ng-start-title">

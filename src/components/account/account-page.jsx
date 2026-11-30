@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import { ArrowLeft, ArrowRight, BadgeCheck, BarChart3, CalendarClock, Check, CircleAlert, Clock3, Fingerprint, Globe2, LayoutDashboard, LockKeyhole, LogOut, Radio, ShieldCheck, Sparkles, TrendingUp, UserRound, Users, ExternalLink, Copy } from 'lucide-react';
+import { lineLoginHref } from '../../membership/return-path.mjs';
 import BillingPanel from './billing-panel.jsx';
 import MemberAvatar from './member-avatar.jsx';
 import AmbientLiquidGlass from '../landing/ambient-liquid-glass.jsx';
@@ -36,7 +37,7 @@ function date(value) { return value ? new Date(value).toLocaleString('th-TH', { 
 function daysLeft(value) { return value ? Math.max(0, Math.ceil((Date.parse(value) - Date.now()) / 86_400_000)) : 0; }
 function notice(error) { return MESSAGES[error] || 'ดำเนินการไม่สำเร็จ กรุณาลองใหม่'; }
 
-export default function AccountPage({initialData=null}) {
+export default function AccountPage({initialData=null, returnTo=null}) {
   const [section, setSection] = useState('overview');
   const [data, setData] = useState(initialData);
   const [loading, setLoading] = useState(!initialData);
@@ -85,6 +86,7 @@ export default function AccountPage({initialData=null}) {
   useEffect(() => {
     const status = new URLSearchParams(window.location.search).get('auth');
     if (status === 'cancelled') setError('ยกเลิกการเข้าสู่ระบบ LINE แล้ว');
+    if (status === 'unavailable') setError('การเข้าสู่ระบบ LINE ยังไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง');
     if (status === 'failed') setError('เข้าสู่ระบบ LINE ไม่สำเร็จ กรุณาลองใหม่');
     if (status === 'ok' && data?.account) setMessage('เข้าสู่ระบบ LINE สำเร็จ');
   }, [data?.account?.id]);
@@ -97,6 +99,9 @@ export default function AccountPage({initialData=null}) {
       setData(payload);
       setMessage(success);
       if (body.action === 'redeem') setCode('');
+      if (body.action === 'start-trial' && payload.rights?.tier === 'trial' && returnTo) {
+        window.location.assign(returnTo);
+      }
     } catch { setError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้'); }
     finally { setBusy(false); }
   }
@@ -109,6 +114,7 @@ export default function AccountPage({initialData=null}) {
     } catch { setError('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่'); setBusy(false); }
   }
   const account = data?.account;
+  const loginHref = lineLoginHref(returnTo);
   async function changeDemo(role){
     setBusy(true);setError('');
     try{
@@ -172,14 +178,14 @@ export default function AccountPage({initialData=null}) {
             {rights?.expiresAt && (
               <span className="account-expiry-pill">สิ้นสุด {date(rights.expiresAt)}</span>
             )}
-            <a className="account-primary account-hero-cta" href={account ? '/thai' : data?.configured ? '/api/auth/line/start' : '#membership-plans'}>
-              {account ? <>เปิดหน้าตลาด <ArrowRight size={15} /></> : <>เข้าสู่ระบบ LINE <ArrowRight size={15} /></>}
+            <a className="account-primary account-hero-cta" href={account ? trial?.canStart ? '#start-trial' : returnTo || '/thai' : data?.configured ? loginHref : '#membership-plans'}>
+              {account ? <>{trial?.canStart ? 'เริ่มทดลอง 7 วัน' : returnTo ? 'กลับไปยังหน้าที่เปิดไว้' : 'เปิดหน้าตลาด'} <ArrowRight size={15} /></> : <>เข้าสู่ระบบ LINE <ArrowRight size={15} /></>}
             </a>
           </div>
         </div>
       </div>
     </div>
-    <div className="account-layout"><aside className="account-nav"><span className="account-nav-label">บัญชีของคุณ</span>{nav.map(([id, label, Icon]) => <button key={id} className={section === id ? 'selected' : ''} onClick={() => { setSection(id); setError(''); setMessage(''); }}><Icon size={17} />{label}{id === 'renewal' && rights?.tier === 'expired' && <i>!</i>}</button>)}<span className="account-nav-divider" aria-hidden="true" /><span className="account-nav-label">ทางลัดสมาชิก</span><a className="account-admin-link" href="/community"><Users size={17} />ห้องสมาชิกและคุยกับทีม</a><a className="account-admin-link" href="/open-account"><BadgeCheck size={17} />เปิดพอร์ต VIP ฟรี (3 โบรก)</a>{(account?.admin || account?.brokerStaff || account?.affiliate) && <a className="account-admin-link account-admin-highlight" href="/admin"><ShieldCheck size={17} />{account?.admin ? 'หลังบ้านผู้ดูแล' : account?.brokerStaff ? 'พอร์ทัลเจ้าหน้าที่ บล.' : 'พาร์ทเนอร์ Affiliate 30%'}</a>}{account && <button className="account-logout-btn" onClick={logout} disabled={busy}><LogOut size={17} />ออกจากระบบ</button>}<div className="account-nav-help"><LockKeyhole size={15} /><span>เชื่อมต่อ LINE ปลอดภัย · ไม่เข้าถึงเงินในพอร์ต</span></div></aside>
+    <div className={`account-layout ${account ? '' : 'account-layout-guest'}`}>{account && <aside className="account-nav"><span className="account-nav-label">บัญชีของคุณ</span>{nav.map(([id, label, Icon]) => <button key={id} className={section === id ? 'selected' : ''} onClick={() => { setSection(id); setError(''); setMessage(''); }}><Icon size={17} />{label}{id === 'renewal' && rights?.tier === 'expired' && <i>!</i>}</button>)}<span className="account-nav-divider" aria-hidden="true" /><span className="account-nav-label">ทางลัดสมาชิก</span><a className="account-admin-link" href="/community"><Users size={17} />ห้องสมาชิกและคุยกับทีม</a><a className="account-admin-link" href="/open-account"><BadgeCheck size={17} />เปิดพอร์ต VIP ฟรี (3 โบรก)</a>{(account?.admin || account?.brokerStaff || account?.affiliate) && <a className="account-admin-link account-admin-highlight" href="/admin"><ShieldCheck size={17} />{account?.admin ? 'หลังบ้านผู้ดูแล' : account?.brokerStaff ? 'พอร์ทัลเจ้าหน้าที่ บล.' : 'พาร์ทเนอร์ Affiliate 30%'}</a>}{account && <button className="account-logout-btn" onClick={logout} disabled={busy}><LogOut size={17} />ออกจากระบบ</button>}<div className="account-nav-help"><LockKeyhole size={15} /><span>เชื่อมต่อ LINE ปลอดภัย · ไม่เข้าถึงเงินในพอร์ต</span></div></aside>}
     <main className="account-main" aria-live="polite">
       {loading ? <div className="account-card account-skeleton"><span /><span /><span /></div> : <>
         {error && <div className="account-alert error" role="alert"><CircleAlert size={17} />{error}</div>}
@@ -274,8 +280,8 @@ export default function AccountPage({initialData=null}) {
                   <h2>เข้าสู่ระบบด้วยบัญชี LINE</h2>
                 </div>
               </div>
-              <p>เข้าสู่ระบบครั้งเดียวเพื่อเปิดสิทธิทดลองฟรี 7 วันเต็มสิทธิ์บนเว็บ (ครบ 5 ตลาด + สแกน 8 หุ้น + AI 10 ครั้ง/วัน)</p>
-              <a className={data?.configured ? 'account-primary line' : 'account-primary disabled'} href={data?.configured ? '/api/auth/line/start' : undefined}>เข้าสู่ระบบด้วย LINE <ArrowRight size={16} /></a>
+              <p>บัญชีใหม่เริ่มทดลองใช้เครื่องมือบนเว็บฟรี 7 วัน ไม่ต้องกรอกข้อมูลพอร์ตหรือบัตร</p>
+              <a className={data?.configured ? 'account-primary line' : 'account-primary disabled'} href={data?.configured ? loginHref : undefined}>เริ่มด้วย LINE <ArrowRight size={16} /></a>
               <small>ปลอดภัยผ่าน LINE Official · ไม่ขอรหัสผ่านและไม่เข้าถึงเงินในพอร์ต</small>
             </div>
             <div className="account-card account-login-highlights">
@@ -314,7 +320,7 @@ export default function AccountPage({initialData=null}) {
               </div>
 
               {trial?.canStart && (
-                <div className="account-trial-banner">
+                <div className="account-trial-banner" id="start-trial">
                   <div>
                     <strong>🎁 เริ่มทดลองใช้ฟรี 7 วันเต็มสิทธิ์บนเว็บทันที</strong>
                     <span>เปิดครบ 5 ตลาด (Thai · DR · US · TFEX · Forex) · สแกนสูงสุด 8 หุ้น/รอบ · เสียงเตือน · AI 10 ครั้ง/วัน (ยกเว้น Telegram VIP) · ไม่ต้องผูกบัตรเครดิต</span>

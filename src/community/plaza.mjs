@@ -3,17 +3,20 @@ import { ownedPlazaItems } from './gear-store.mjs';
 import { storage } from '../storage/database.mjs';
 import { withBilling } from '../billing/store.mjs';
 import { membershipFor } from '../membership/rights.mjs';
+import { isDemoIdentity } from '../membership/demo-policy.mjs';
 import { isAdmin } from '../membership/store.mjs';
 import { RequestError } from '../security/request-guard.mjs';
 import { COMMUNITY_ROOM_SEEDS } from './rooms.mjs';
 import {
   computePrestigeRank,
   defaultAppearance,
+  canWearGear,
   isCostumeUnlocked,
   isJobUnlocked,
   isPetUnlocked,
   isTitleUnlocked,
   normalizeAppearance,
+  plazaGmName,
   petSpritePath,
   readAppearance,
   spritePath,
@@ -21,7 +24,7 @@ import {
 } from './appearance.mjs';
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
 import { listWalkers } from './presence.mjs';
-import { resolveGmIdentity } from './gm.mjs';
+import { plazaGmKind, isPlazaGm, plazaRoleColumns, resolveGmIdentity } from './gm.mjs';
 import { listRoRooms } from './ro-rooms.mjs';
 import { getMemberEconomyState, getWeekly2RLeaderboard, SHOP_PERKS } from './economy.mjs';
 
@@ -43,10 +46,9 @@ const DEFAULT_EVENTS = [
   {
     id: 'ev-2r-weekly',
     title: '🏆 ศึกวางแผนเทรด 2R ประจำสัปดาห์',
-    summary: 'แชร์แผนเทรดพร้อมจุด Entry / SL / TP ลงกระดานลาน หากราคาวิ่งถึงเป้า TP รับตราระดับทอง/เพชรและปลดล็อกฉายา "นักแม่นเป้า 2R"',
+    summary: 'ส่งแผนแล้วกดรับ 30 เหรียญ หากระบบยืนยันว่าถึงเป้า รับโบนัส 100 เหรียญและ 2 เครดิต AI สัปดาห์ละครั้ง',
     category: 'challenge',
-    badgeReward: '💎 ตราเพชร / ฉายา นักแม่นเป้า 2R',
-    coinReward: 100,
+    coinReward: 30,
   },
   {
     id: 'ev-vip-broker',
@@ -54,15 +56,14 @@ const DEFAULT_EVENTS = [
     summary: 'เปิดพอร์ตหรือแจ้งเลขพอร์ตกับ บล.เอเอสแอล (050), ทรีนีตี้ (022) หรือ พาย (003) รับชุดแม่ทัพทองคำ + กระทิงทอง Stage 2 + ห้อง Telegram VIP ฟรี',
     category: 'partner',
     badgeReward: '👑 ชุดแม่ทัพทองคำ + กระทิงทอง',
-    coinReward: 250,
+    coinReward: 0,
   },
   {
     id: 'ev-7day-streak',
-    title: '🔥 ภารกิจสแกนต่อเนื่อง 7 วันไม่ขาดสาย',
-    summary: 'เช็กอินเข้าลาน โหวตทิศทางตลาด หรือคุยในซุ้มให้ครบ 7 วัน ปลดล็อกฉายาหายาก "นักสแกนไม่ขาดสาย" + นกฮูก AI สแกนเนอร์',
+    title: '🔥 เช็กอินสะสมวันใช้งาน',
+    summary: 'รับ 10 เหรียญจากการเช็กอินประจำวัน เมื่อยอดวันใช้งานครบทุก 7 วัน รับโบนัสเพิ่ม 50 เหรียญ',
     category: 'streak',
-    badgeReward: '🦉 นกฮูก AI + ฉายาหายาก',
-    coinReward: 80,
+    coinReward: 10,
   },
 ];
 
@@ -141,14 +142,14 @@ export async function getMemberAvatarsMap(memberIds = []) {
   if (!unique.length) return new Map();
   const placeholders = unique.map(() => '?').join(',');
   const [avatarRows, dayRows] = await Promise.all([
-    storage.all(`SELECT member_id, appearance, seen FROM community_avatars WHERE member_id IN (${placeholders})`, ...unique),
+    storage.all(`SELECT a.member_id, a.appearance, a.seen, ${plazaRoleColumns} FROM community_avatars a JOIN members m ON m.id=a.member_id WHERE a.member_id IN (${placeholders})`, ...unique),
     storage.all(`SELECT member_id, COUNT(*) AS days FROM community_scan_days WHERE member_id IN (${placeholders}) GROUP BY member_id`, ...unique),
   ]);
   const daysMap = new Map(dayRows.map(r => [r.member_id, Number(r.days || 0)]));
   const map = new Map();
   for (const id of unique) {
     const row = avatarRows.find(a => a.member_id === id);
-    const appearance = readAppearance(row?.appearance);
+    const appearance = readAppearance(row?.appearance, plazaGmKind(id, row));
     const lvl = levelFromDays(daysMap.get(id) || 0);
     map.set(id, {
       appearance,
@@ -306,7 +307,6 @@ export async function getPlazaSnapshot(actor = null) {
     viewerProfile,
     scannerFeed,
     dailyPoll,
-    spokeTodayRow,
     roRooms,
     viewerMetricsRow,
     walletRow,
@@ -317,7 +317,7 @@ export async function getPlazaSnapshot(actor = null) {
   ] = await Promise.all([
     storage.all('SELECT id, name, description, locked FROM community_rooms'),
     storage.all(
-      `SELECT a.member_id, a.appearance, a.seen, m.display_name, m.subscription_ends_at,
+      `SELECT a.member_id, a.appearance, a.seen, m.display_name, m.subscription_ends_at, ${plazaRoleColumns},
          (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = a.member_id) AS days,
          (SELECT i.title FROM community_trade_ideas i WHERE i.author_id = a.member_id AND i.hidden = 0 ORDER BY i.created_at DESC LIMIT 1) AS latest_idea
        FROM community_avatars a
@@ -366,17 +366,6 @@ export async function getPlazaSnapshot(actor = null) {
       : Promise.resolve(null),
     loadRealScannerBillboard(),
     loadDailyPoll(today, ctx?.member?.id || null),
-    ctx
-      ? storage.first(
-          `SELECT
-             EXISTS(SELECT 1 FROM community_messages WHERE sender_id=? AND substr(created_at,1,10)=?) AS chatted,
-             EXISTS(SELECT 1 FROM community_trade_ideas WHERE author_id=? AND substr(created_at,1,10)=?) AS posted`,
-          ctx.member.id,
-          today,
-          ctx.member.id,
-          today
-        ).catch(() => null)
-      : Promise.resolve(null),
     listRoRooms(actor).catch(() => []),
     ctx
       ? storage.first(
@@ -444,7 +433,7 @@ export async function getPlazaSnapshot(actor = null) {
   });
 
   const viewerLevel = levelFromDays(viewerProfile?.days || 0);
-  const viewerAppearance = readAppearance(viewerProfile?.appearance);
+  const viewerAppearance = readAppearance(viewerProfile?.appearance, ctx?.gm.kind);
   const ownedItems = (ownedRows || []).map(r => `${r.item_type}:${r.item_id}`);
   const eventBadges = (ownedRows || []).filter(r => r.item_type === 'badge').map(r => r.item_id);
   const viewerMetrics = {
@@ -469,13 +458,14 @@ export async function getPlazaSnapshot(actor = null) {
         isVip: ctx.isVip,
         canInteract: ctx.canInteract,
         canPost: ctx.canPost,
+        canContactCoach: !actor.demo && !isDemoIdentity(ctx.member),
         scannerBriefAccess: ctx.rights.capabilities.voiceAlerts && ctx.rights.capabilities.autoPickFeed,
         isTeam: ctx.team,
         isAdmin: ctx.admin,
         isGm: Boolean(ctx.gm?.isGm),
         gmKind: ctx.gm?.kind || null,
         gmBadge: ctx.gm?.badge || null,
-        gmLabel: ctx.gm?.label || null,
+        gmLabel: ctx.gm?.isGm ? plazaGmName(viewerAppearance.alias || ctx.member.display_name || 'ทีมงาน') : null,
         rank: viewerRank,
         coins: Number(walletRow?.balance || 0),
         ownedItems,
@@ -521,12 +511,13 @@ export async function getPlazaSnapshot(actor = null) {
     .filter(r => !ctx || r.member_id !== ctx.member.id)
     .slice(0, 8)
     .map(r => {
-      const appearance = readAppearance(r.appearance);
+      const appearance = readAppearance(r.appearance, plazaGmKind(r.member_id, r));
       const lvl = levelFromDays(r.days);
       const isVip = Boolean(r.subscription_ends_at && Date.parse(r.subscription_ends_at) > Date.now());
       return {
         id: r.member_id,
         isGuide: false,
+        isGm: isPlazaGm(r.member_id, r),
         alias: appearance.alias || r.display_name,
         badge: isVip ? 'PRO VIP' : 'สมาชิก',
         level: lvl.level,
@@ -597,7 +588,7 @@ export async function getPlazaSnapshot(actor = null) {
   const dailyQuests = [
     { id: 'checkin', label: 'เช็กอินเข้าลานวันนี้ (+1 วัน EXP)', done: Boolean(viewer.checkedInToday) },
     { id: 'poll', label: 'โหวตทิศทางตลาดวันนี้ (Bull / Bear)', done: Boolean(dailyPoll.myVote) },
-    { id: 'social', label: 'ทักทายในซุ้มหรือแชร์แผนเทรด 1 ครั้ง', done: Boolean(spokeTodayRow?.chatted || spokeTodayRow?.posted) },
+    { id: 'social', label: 'ทักทายในซุ้มหรือแชร์แผนเทรด 1 ครั้ง', done: Boolean(economy.claimables?.some(q => q.id === 'daily_social' && (q.ready || q.claimed))) },
   ];
 
   const events = eventRows?.length
@@ -664,7 +655,7 @@ export async function savePlazaAppearance(actor, input) {
   const ownedItems = (ownedRows || []).map(r => `${r.item_type}:${r.item_id}`);
   const normalized = normalizeAppearance(input);
 
-  if (gearSlots.some(slot => normalized[slot] !== 'none' && !ownedItems.includes(slot + ':' + normalized[slot]))) {
+  if (gearSlots.some(slot => !canWearGear(slot, normalized[slot], { gmKind: ctx.gm.kind, ownedItems }))) {
     fail('GEAR_LOCKED', 403);
   }
   if (!isJobUnlocked(normalized.job, {
@@ -675,10 +666,10 @@ export async function savePlazaAppearance(actor, input) {
   })) {
     fail('CLASS_LOCKED', 403);
   }
-  if (!isCostumeUnlocked(normalized.costume, { level: lvl.level, isVip: ctx.isVip, ownedItems })) {
+  if (!isCostumeUnlocked(normalized.costume, { gmKind: ctx.gm.kind, level: lvl.level, isVip: ctx.isVip, ownedItems })) {
     fail(normalized.costume === 'commander' ? 'VIP_ITEM_LOCKED' : 'LEVEL_ITEM_LOCKED', 403);
   }
-  if (!isPetUnlocked(normalized.pet, { level: lvl.level, isVip: ctx.isVip, authenticated: true, ownedItems })) {
+  if (!isPetUnlocked(normalized.pet, { gmKind: ctx.gm.kind, level: lvl.level, isVip: ctx.isVip, authenticated: true, ownedItems })) {
     fail(normalized.pet === 'bull' ? 'VIP_ITEM_LOCKED' : 'LEVEL_ITEM_LOCKED', 403);
   }
   const titleUnlocked = isTitleUnlocked(normalized.title, {
@@ -694,10 +685,14 @@ export async function savePlazaAppearance(actor, input) {
     fail('TITLE_LOCKED', 403);
   }
 
+  const gmLoanedSlots = ctx.gm.isGm
+    ? gearSlots.filter(slot => !canWearGear(slot, normalized[slot], { ownedItems }))
+    : [];
+  const stored = gmLoanedSlots.length ? { ...normalized, gmLoanedSlots } : normalized;
   await storage.run(
     'INSERT INTO community_avatars(member_id, appearance, seen) VALUES(?,?,?) ON CONFLICT(member_id) DO UPDATE SET appearance=excluded.appearance, seen=excluded.seen',
     ctx.member.id,
-    JSON.stringify(normalized),
+    JSON.stringify(stored),
     Date.now()
   );
   return {

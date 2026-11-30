@@ -11,7 +11,7 @@ export async function GET(request) {
   const url = new URL(request.url);
   const market = String(url.searchParams.get('market') || 'thai').trim().toLowerCase();
   if (!BACKTEST_MARKETS.includes(market)) {
-    return apiError('INVALID_MARKET', 400);
+    return apiError('INVALID_MARKET');
   }
   const reqStrategy = String(url.searchParams.get('strategy') || 'balanced').trim().toLowerCase();
   const reqRr = String(url.searchParams.get('rr') || 'standard').trim().toLowerCase();
@@ -21,7 +21,7 @@ export async function GET(request) {
   const member = await currentMember();
   const rights = membershipFor(member);
   if (!rights.authenticated || !['subscriber', 'trial'].includes(rights.tier)) {
-    return apiError('MEMBERSHIP_REQUIRED', 403);
+    return apiError('MEMBERSHIP_REQUIRED');
   }
   if (!rights.markets.includes(market)) {
     return Response.json(

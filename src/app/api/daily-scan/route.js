@@ -7,7 +7,7 @@ import { apiError, privateHeaders } from '../../../market-data/contracts/v1/http
 import { currentMember, sameOrigin } from '../../../membership/server.mjs';
 import { isAdmin } from '../../../membership/store.mjs';
 import { readJsonBody, requestErrorResponse } from '../../../security/request-guard.mjs';
-import { broadcastMarketScanPlaybook } from '../../../notifications/scan-playbook.mjs';
+import { broadcastMarketScanPlaybook, extractPlaybookPicks } from '../../../notifications/scan-playbook.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -62,7 +62,7 @@ export async function POST(request) {
     : body?.market === 'all' || !body?.market
       ? ['thai', 'dr', 'us']
       : [body.market];
-  const markets = reqMarkets.filter((m) => ['thai', 'dr', 'us'].includes(m));
+  const markets = [...new Set(reqMarkets.filter(m => ['thai', 'dr', 'us'].includes(m)))];
   if (!markets.length) return apiError('INVALID_MARKET');
 
   const now = Date.now();
@@ -86,7 +86,7 @@ export async function POST(request) {
           actorId,
           now,
         })
-      : { sent: false, reason: 'SKIPPED_BY_REQUEST' };
+      : { sent: false, reason: 'SKIPPED_BY_REQUEST', picksCount: extractPlaybookPicks(m, compatPayload, 5, round).length };
 
     results.push({
       market: m,

@@ -3,8 +3,8 @@ import { storage } from '../storage/database.mjs';
 import { withBilling } from '../billing/store.mjs';
 import { membershipFor } from '../membership/rights.mjs';
 import { RequestError } from '../security/request-guard.mjs';
-import { resolveGmIdentity } from './gm.mjs';
-import { defaultAppearance, petSpritePath, readAppearance, spritePath } from './appearance.mjs';
+import { plazaGmKind, isPlazaGm, plazaRoleColumns, resolveGmIdentity } from './gm.mjs';
+import { plazaGmName, defaultAppearance, petSpritePath, readAppearance, spritePath } from './appearance.mjs';
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
 import { consumePriorityPass, creditCoinsOnce } from './economy.mjs';
 import { extractTickers, lookupTickers } from './ticker.mjs';
@@ -44,11 +44,13 @@ function clampCoord(val, min, max, fallback) {
 
 async function resolveActor(actor) {
   if (!actor) return null;
-  const raw = await storage.first('SELECT * FROM members WHERE id=?', actor.id);
+  const raw = await storage.first(`SELECT m.*, a.appearance AS plaza_look FROM members m
+    LEFT JOIN community_avatars a ON a.member_id=m.id WHERE m.id=?`, actor.id);
   if (!raw) return null;
   const member = await withBilling(raw);
   const rights = membershipFor(member);
   const gm = await resolveGmIdentity(member);
+  if (gm.isGm) gm.label = plazaGmName(readAppearance(raw.plaza_look).alias || member.display_name || 'ทีมงาน');
   const canCreate = !member.demo && (gm.isGm || Boolean(rights.capabilities.communityPosting) || rights.tier === 'trial' || rights.tier === 'subscriber');
   return { member, rights, gm, canCreate };
 }
@@ -60,7 +62,7 @@ export async function listRoRooms(actor = null, { includeClosed = false } = {}) 
 
   const statusClause = includeClosed ? "r.status IN ('waiting','claimed','answered','closed')" : "r.status IN ('waiting','claimed','answered')";
   const rows = await storage.all(
-    `SELECT r.*, m.display_name AS owner_name,
+    `SELECT r.*, m.display_name AS owner_name, ${plazaRoleColumns},
        (SELECT a.appearance FROM community_avatars a WHERE a.member_id = r.owner_id) AS owner_appearance,
        (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = r.owner_id) AS owner_days,
        (SELECT COUNT(*) FROM community_plaza_room_messages msg WHERE msg.room_id = r.id) AS reply_count,
@@ -78,7 +80,7 @@ export async function listRoRooms(actor = null, { includeClosed = false } = {}) 
   return rows
     .filter(r => !r.is_private || isGm || (memberId && r.owner_id === memberId))
     .map(r => {
-      const av = readAppearance(r.owner_appearance);
+      const av = readAppearance(r.owner_appearance, plazaGmKind(r.owner_id, r));
       const lvl = levelFromDays(r.owner_days);
       return {
         id: r.id,
@@ -94,8 +96,9 @@ export async function listRoRooms(actor = null, { includeClosed = false } = {}) 
         y: Number(r.y || 66),
         ownerId: r.owner_id,
         own: Boolean(memberId && r.owner_id === memberId),
+        ownerIsGm: isPlazaGm(r.owner_id, r),
         ownerName: av.alias || r.owner_name,
-        ownerAppearance: { character: av.character, pose: av.pose, hat: av.hat, hand: av.hand },
+        ownerAppearance: { title: av.title, character: av.character, pose: av.pose, hat: av.hat, hand: av.hand },
         ownerSprite: spritePath(av),
         ownerPetSprite: petSpritePath(av.pet),
         ownerLevel: lvl.level,
@@ -114,7 +117,7 @@ export async function getRoRoomDetail(actor, roomId) {
   const memberId = ctx?.member?.id || null;
 
   const row = await storage.first(
-    `SELECT r.*, m.display_name AS owner_name,
+    `SELECT r.*, m.display_name AS owner_name, ${plazaRoleColumns},
        (SELECT a.appearance FROM community_avatars a WHERE a.member_id = r.owner_id) AS owner_appearance,
        (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = r.owner_id) AS owner_days
      FROM community_plaza_rooms r
@@ -128,7 +131,7 @@ export async function getRoRoomDetail(actor, roomId) {
   }
 
   const msgRows = await storage.all(
-    `SELECT msg.*, m.display_name AS sender_name,
+    `SELECT msg.*, m.display_name AS sender_name, ${plazaRoleColumns},
        (SELECT a.appearance FROM community_avatars a WHERE a.member_id = msg.sender_id) AS sender_appearance,
        (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = msg.sender_id) AS sender_days,
        EXISTS(SELECT 1 FROM community_coin_ledger l WHERE l.kind = 'thank_tip' AND l.ref_id = msg.id) AS thanked
@@ -140,7 +143,7 @@ export async function getRoRoomDetail(actor, roomId) {
     roomId
   );
 
-  const ownerAv = readAppearance(row.owner_appearance);
+  const ownerAv = readAppearance(row.owner_appearance, plazaGmKind(row.owner_id, row));
   const ownerLvl = levelFromDays(row.owner_days);
 
   return {
@@ -164,7 +167,7 @@ export async function getRoRoomDetail(actor, roomId) {
       updatedAt: row.updated_at,
     },
     messages: msgRows.map(m => {
-      const av = readAppearance(m.sender_appearance);
+      const av = readAppearance(m.sender_appearance, plazaGmKind(m.sender_id, m));
       const lvl = levelFromDays(m.sender_days);
       const isAi = m.sender_badge === '🤖 น้องออม AI';
       return {
@@ -173,7 +176,8 @@ export async function getRoRoomDetail(actor, roomId) {
         senderRole: m.sender_role,
         senderBadge: m.sender_badge,
         senderName: isAi ? 'น้องออม AI' : (av.alias || m.sender_name),
-        senderSprite: isAi ? '/nugaom-mascot.png' : m.sender_role === 'gm' ? '/community/costumes/npc-gm-nui.webp' : spritePath(av || defaultAppearance),
+        senderSprite: isAi ? '/nugaom-mascot.png' : spritePath(av || defaultAppearance),
+        senderTitle: av.title,
         senderLevel: lvl.level,
         own: Boolean(memberId && m.sender_id === memberId && !isAi),
         canThank: Boolean(memberId && row.owner_id === memberId && m.sender_id !== memberId && !isAi && m.sender_role !== 'system' && !m.thanked),

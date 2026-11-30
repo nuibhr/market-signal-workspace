@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { sqliteDatabase } from '../storage/sqlite.mjs';
 import { defaultAppearance, readAppearance, validAppearance } from './appearance.mjs';
-import { savePlazaAppearance } from './plaza.mjs';
+import { getMemberAvatarsMap, getPlazaSnapshot, savePlazaAppearance } from './plaza.mjs';
 import { gear, gearOdds, BOX_PRICE } from './gear.mjs';
 import { redeemGear } from './gear-store.mjs';
 
@@ -56,4 +56,56 @@ test('exchange, replay, concurrent orders, equip and collection completion', asy
   } finally {
     db.prepare('DELETE FROM members WHERE id=?').run(id);
   }
+});
+
+test('GM equipment follows the server role, including existing VIP and owned items', async t => {
+  const db = sqliteDatabase();
+  const id = randomUUID();
+  const lineId = randomUUID();
+  const actor = { id };
+  const now = new Date().toISOString();
+  const oldAdmins = process.env.ADMIN_LINE_IDS;
+  const oldBrokers = process.env.BROKER_003_ADMIN_LINE_IDS;
+  t.after(() => {
+    db.prepare('DELETE FROM members WHERE id=?').run(id);
+    for (const [key, value] of [['ADMIN_LINE_IDS', oldAdmins], ['BROKER_003_ADMIN_LINE_IDS', oldBrokers]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  db.prepare('INSERT INTO members(id,line_id,display_name,created_at,updated_at) VALUES (?,?,?,?,?)')
+    .run(id, lineId, 'Fixture', now, now);
+  const full = { ...defaultAppearance, hat: 'phoenix', hand: 'solar', costume: 'commander', pet: 'bull',
+    alias: 'เจ้าลาน', job: 'portfolio_commander', title: 'ตำนานมงกุฎทอง' };
+  // Regular members cannot grant themselves an equipment role in the request.
+  await assert.rejects(savePlazaAppearance(actor, { ...full, gmKind: 'super_admin' }), /GEAR_LOCKED/);
+  process.env.ADMIN_LINE_IDS = lineId;
+  process.env.BROKER_003_ADMIN_LINE_IDS = lineId;
+  assert.deepEqual((await savePlazaAppearance(actor, full)).appearance, full);
+  assert.equal((await getPlazaSnapshot(actor)).viewer.gmKind, 'super_admin');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM community_gear_unlocks WHERE member_id=?').get(id).n, 0);
+  // After a role change, ownership of a legendary item does not override the common-only rule.
+  process.env.ADMIN_LINE_IDS = '';
+  db.prepare("INSERT INTO community_gear_unlocks VALUES (?, 'hat', 'phoenix', 'box', ?, ?)").run(id, randomUUID(), randomUUID());
+  const allowed = { ...full, costume: 'traveler', pet: 'none', hat: 'none', hand: 'none' };
+  const view = (await getPlazaSnapshot(actor)).viewer;
+  assert.equal(view.gmKind, 'broker_staff');
+  assert.deepEqual(view.appearance, allowed);
+  assert.deepEqual((await getMemberAvatarsMap([id])).get(id).appearance, allowed);
+  const stored = JSON.parse(db.prepare('SELECT appearance FROM community_avatars WHERE member_id=?').get(id).appearance);
+  assert.deepEqual(stored, { ...full, gmLoanedSlots: ['hat', 'hand'] });
+  // A legacy record written before role-based equips is filtered on display as well.
+  db.prepare('UPDATE community_avatars SET appearance=? WHERE member_id=?').run(JSON.stringify(full), id);
+  assert.deepEqual((await getMemberAvatarsMap([id])).get(id).appearance, allowed);
+  for (const [field, value, reason] of [
+    ['hat', 'phoenix', /GEAR_LOCKED/], ['hand', 'quill', /GEAR_LOCKED/],
+    ['costume', 'scholar', /LEVEL_ITEM_LOCKED/], ['pet', 'bull', /VIP_ITEM_LOCKED/],
+  ]) await assert.rejects(savePlazaAppearance(actor, { ...allowed, [field]: value }), reason);
+  const common = { ...allowed, pet: 'cat', hat: 'beanie', hand: 'journal' };
+  assert.deepEqual((await savePlazaAppearance(actor, common)).appearance, common);
+  process.env.BROKER_003_ADMIN_LINE_IDS = '';
+  const formerGm = (await getMemberAvatarsMap([id])).get(id).appearance;
+  assert.equal(formerGm.hat, 'none');
+  assert.equal(formerGm.hand, 'none');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM community_coin_ledger WHERE member_id=?').get(id).n, 0);
 });

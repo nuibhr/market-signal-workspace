@@ -204,10 +204,39 @@ export function normalizeAppearance(value) {
   };
 }
 
-export function readAppearance(json) {
+export function canWearGear(slot, id, { gmKind, ownedItems = [] } = {}) {
+  if (!id || id === 'none') return true;
+  const item = gearById.get(id);
+  if (item?.slot !== slot) return false;
+  if (gmKind) return gmKind === 'super_admin' || item.tier.id === 'common';
+  return ownedItems.includes(item.key);
+}
+
+// Keep the stored collection intact when a GM role changes.
+export function restrictGmLook(look, gmKind) {
+  if (!gmKind || gmKind === 'super_admin') return look;
+  const rights = { gmKind };
+  return {
+    ...look,
+    costume: isCostumeUnlocked(look.costume, rights) ? look.costume : defaultAppearance.costume,
+    pet: isPetUnlocked(look.pet, rights) ? look.pet : 'none',
+    hat: canWearGear('hat', look.hat, rights) ? look.hat : 'none',
+    hand: canWearGear('hand', look.hand, rights) ? look.hand : 'none',
+  };
+}
+
+export function readAppearance(json, gmKind) {
   try {
     const value = typeof json === 'string' ? JSON.parse(json) : json;
-    if (validAppearance(value)) return normalizeAppearance(value);
+    if (validAppearance(value)) {
+      const look = normalizeAppearance(value);
+      if (!gmKind && Array.isArray(value.gmLoanedSlots)) {
+        for (const slot of gearSlots) {
+          if (value.gmLoanedSlots.includes(slot)) look[slot] = 'none';
+        }
+      }
+      return restrictGmLook(look, gmKind);
+    }
     if (value && (value.body === 0 || value.body === 1)) {
       return {
         ...defaultAppearance,
@@ -220,18 +249,20 @@ export function readAppearance(json) {
   return { ...defaultAppearance };
 }
 
-export function isCostumeUnlocked(costumeId, { level = 1, isVip = false, ownedItems = [] } = {}) {
+export function isCostumeUnlocked(costumeId, { level = 1, isVip = false, gmKind, ownedItems = [] } = {}) {
   const item = costumes.find(c => c.id === costumeId);
   if (!item) return false;
+  if (gmKind) return gmKind === 'super_admin' || item.unlock === 'free';
   if (ownedItems.includes(`costume:${item.id}`)) return true;
   if (isVip) return true;
   if (item.vipOnly) return false;
   return level >= item.minLevel;
 }
 
-export function isPetUnlocked(petId, { level = 1, isVip = false, authenticated = false, ownedItems = [] } = {}) {
+export function isPetUnlocked(petId, { level = 1, isVip = false, gmKind, authenticated = false, ownedItems = [] } = {}) {
   const item = pets.find(p => p.id === petId);
   if (!item) return false;
+  if (gmKind) return gmKind === 'super_admin' || item.coinPrice === 0;
   if (item.id === 'none') return true;
   if (ownedItems.includes(`pet:${item.id}`)) return true;
   if (isVip) return true;
@@ -270,4 +301,8 @@ export function petSpritePath(petId) {
   if (!petId || petId === 'none') return null;
   if (!pets.some(p => p.id === petId)) return null;
   return `/community/pets/pet-${petId}.webp`;
+}
+
+export function plazaGmName(name) {
+  return 'GM ' + name.trim().replace(/^(?:GM\s+)+/i, '');
 }

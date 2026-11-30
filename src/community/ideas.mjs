@@ -2,6 +2,7 @@ import { WEEKLY_2R_TITLE_PREFIX } from './weekly-2r-rules.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { storage, operation as op } from '../storage/database.mjs';
 import { RequestError } from '../security/request-guard.mjs';
+import { plazaGmKind, plazaRoleColumns } from './gm.mjs';
 import { communityAccess } from './store.mjs';
 import { readAppearance, spritePath, petSpritePath } from './appearance.mjs';
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
@@ -141,7 +142,7 @@ export async function listTradeIdeas(actor, filters = {}) {
       : 'i.pinned DESC, i.created_at DESC';
 
   const rows = await storage.all(
-    `SELECT i.*, EXISTS(SELECT 1 FROM community_weekly_2r_plans p WHERE p.idea_id=i.id) AS auto_settlement, m.display_name AS author_name, m.picture_url AS author_picture, m.subscription_ends_at,
+    `SELECT i.*, EXISTS(SELECT 1 FROM community_weekly_2r_plans p WHERE p.idea_id=i.id) AS auto_settlement, m.display_name AS author_name, m.picture_url AS author_picture, m.subscription_ends_at, ${plazaRoleColumns},
        (SELECT a.appearance FROM community_avatars a WHERE a.member_id = i.author_id) AS author_appearance,
        (SELECT COUNT(*) FROM community_scan_days d WHERE d.member_id = i.author_id) AS author_days,
        (SELECT COUNT(*) FROM community_idea_comments c WHERE c.idea_id = i.id AND c.hidden = 0) AS comment_count,
@@ -186,7 +187,7 @@ export async function listTradeIdeas(actor, filters = {}) {
   }
 
   const ideas = rows.map(row => {
-    const av = readAppearance(row.author_appearance);
+    const av = readAppearance(row.author_appearance, plazaGmKind(row.author_id, row));
     const lvl = levelFromDays(row.author_days);
     return {
       id: row.id,

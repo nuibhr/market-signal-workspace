@@ -159,7 +159,7 @@ export default function MonitorProvider({children}) {
   useEffect(()=>{
     if(!active)return;
     let disposed=false,timer;const controller=new AbortController(),owner=crypto.randomUUID();
-    const request=async url=>{const r=await fetch(url,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});const d=await readApiJson(r);if(!r.ok)throw Error(d.error||d.code||`HTTP_${r.status}`);return d;};
+    const request=async url=>{const r=await fetch(url,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});const d=await readApiJson(r);if(!r.ok)throw Error(d.error?.code||d.code||d.error||`HTTP_${r.status}`);return d;};
     const boxFor=scope=>{
       if(!boxes.current.has(scope)){let storage;try{storage=window.localStorage;}catch{setDurable(false);}
         boxes.current.set(scope,createNotificationInbox({scope,owner,storage,historyLimit:1000,locks:navigator.locks,onPersistenceError:()=>setDurable(false)}));}
@@ -184,14 +184,23 @@ export default function MonitorProvider({children}) {
     };
     const poll=async()=>{
       const next={},legacy={},fail={};
+      let allowedMarkets;
+      try {
+        const {rights} = await request('/api/membership');
+        allowedMarkets = rights?.authenticated && rights.capabilities?.autoPickFeed
+          ? markets.filter(market => rights.markets?.includes(market)) : [];
+      } catch {
+        return;
+      }
+      if (disposed) return;
       await Promise.all([
-        ...markets.map(async market=>{try{const d=await request(`/api/daytrade?market=${market}&compact=1`);if(!disposed)next[market]=d;}catch(e){fail[market]=e.message;}}),
-        ...['thai','dr','us'].map(async market=>{try{const d=await request(`/api/signals?market=${market}&overview=0`);if(!disposed)legacy[market]=d;}catch(e){if(e.message!=='MEMBERSHIP_REQUIRED')fail[`swing-${market}`]=e.message;}})
+        ...allowedMarkets.map(async market=>{try{const d=await request(`/api/daytrade?market=${market}&compact=1`);if(!disposed)next[market]=d;}catch(e){fail[market]=e.message;}}),
+        ...allowedMarkets.filter(market => ['thai','dr','us'].includes(market)).map(async market=>{try{const d=await request(`/api/signals?market=${market}&overview=0`);if(!disposed)legacy[market]=d;}catch(e){if(e.message!=='MEMBERSHIP_REQUIRED')fail[`swing-${market}`]=e.message;}})
       ]);
       if(disposed)return;
       const identities=new Set([...Object.values(next),...Object.values(legacy)].map(d=>d.notificationScope.split(':')[1]));
       const clear=async()=>{await Promise.all([...boxes.current.values()].map(b=>b.release()));boxes.current.clear();setEvents([]);setRecord(null);setToast(null);adapter.current?.stop();adapter.current?.enable(sound.current);};
-      if(identities.size>1||Object.values(fail).includes('SIGN_IN_REQUIRED')){
+      if(!allowedMarkets.length||identities.size>1||Object.values(fail).includes('SIGN_IN_REQUIRED')){
         if(identity.current||boxes.current.size)await clear();setSnapshots({});setSwingSnapshots({});setErrors(fail);identity.current=null;
       }else{
         const member=[...identities][0];

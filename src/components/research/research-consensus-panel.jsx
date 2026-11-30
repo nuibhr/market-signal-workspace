@@ -1,5 +1,7 @@
 'use client';
 
+import AccessNotice from '../account/access-notice.jsx';
+import { apiIssueCode, requiredAccess } from '../account/access-state.mjs';
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -40,6 +42,7 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
   const [aiReport, setAiReport] = useState(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiElapsedSec, setAiElapsedSec] = useState(0);
+  const [accessKind, setAccessKind] = useState(null);
   const [aiError, setAiError] = useState('');
 
   useEffect(() => {
@@ -75,6 +78,7 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
   };
 
   useEffect(() => {
+    setAccessKind(null);
     setAiReport(null);
     setAiError('');
     const controller = new AbortController();
@@ -84,6 +88,7 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
 
   const runAiAnalyze = async () => {
     if (aiBusy || !symbol) return;
+    setAccessKind(null);
     setAiBusy(true);
     setAiError('');
     try {
@@ -107,7 +112,13 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
       });
       const json = await res.json();
       if (!res.ok || json.status !== 'available') {
-        throw new Error(AI_ERRORS[json.error] || json.error || 'ไม่สามารถวิเคราะห์หุ้นด้วย AI ได้');
+        const code = apiIssueCode(json, res.status);
+        const access = requiredAccess(code, true);
+        if (access) {
+          setAccessKind(access);
+          return;
+        }
+        throw new Error(AI_ERRORS[code] || 'ยังสรุปบทวิเคราะห์ด้วย AI ไม่ได้ กรุณาลองใหม่');
       }
       setAiReport(json);
     } catch (err) {
@@ -237,6 +248,8 @@ export default function ResearchConsensusPanel({ symbol, currentPrice = null, an
         </div>
       )}
 
+      {accessKind && <AccessNotice kind={accessKind} feature="ขอสรุปบทวิเคราะห์ด้วย AI"
+        returnTo={`/research?symbol=${encodeURIComponent(symbol)}#section-research`} />}
       {aiError && (
         <div
           role="alert"

@@ -2104,3 +2104,6 @@
     align-items: flex-start;
   }
 }
+
+.account-portal .account-layout-guest { grid-template-columns: minmax(0, 1fr); }
+.protected-page { width: min(100% - 32px, 620px); margin: clamp(36px, 10vh, 100px) auto; }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { canWearGear } from '../../community/appearance.mjs';
 import { BOX_PRICE, availableGear, gear, gearById, gearOdds } from '../../community/gear.mjs';
 import styles from './plaza.module.css';
 
@@ -21,6 +22,7 @@ export default function GearMenu({ draft, setDraft, viewer, onUnlocked }) {
   const owned = viewer.ownedItems || [];
   const remaining = availableGear(owned);
   const selected = gearById.get(draft[slot]);
+  const byRole = Boolean(viewer.gmKind);
   const coins = viewer.coins || 0;
 
   async function redeem(source, itemId) {
@@ -74,18 +76,18 @@ export default function GearMenu({ draft, setDraft, viewer, onUnlocked }) {
       </button>
     </div>
     <div className={styles.gearGrid}>
-      {gear.filter(item => item.slot === slot).map(item => <button type="button" key={item.id}
+      {gear.filter(item => item.slot === slot && (!byRole || canWearGear(slot, item.id, viewer))).map(item => <button type="button" key={item.id}
         className={styles.gearTile} aria-pressed={draft[slot] === item.id}
         style={{ '--rarity': item.tier.color }} onClick={() => setDraft(prev => ({ ...prev, [slot]: item.id }))}>
         <img className={styles.gearGlow} data-tier={item.tier.id} width="48" height="48" src={item.image} alt="" />
-        <strong>{item.name}</strong><small>{item.tier.name} · {owned.includes(item.key) ? 'มีแล้ว' : item.tier.price + ' 🪙'}</small>
+        <strong>{item.name}</strong><small>{item.tier.name} · {byRole ? 'สวมได้' : owned.includes(item.key) ? 'มีแล้ว' : item.tier.price + ' 🪙'}</small>
       </button>)}
     </div>
-    {selected && !owned.includes(selected.key) && <button type="button" className={styles.btnPrimary}
+    {!byRole && selected && !owned.includes(selected.key) && <button type="button" className={styles.btnPrimary}
       disabled={busy || !viewer.authenticated || coins < selected.tier.price} onClick={() => redeem('direct', selected.id)}>
       แลก{selected.name} · {selected.tier.price} เหรียญ
     </button>}
-    <div className={styles.gearBox}>
+    {!byRole && <div className={styles.gearBox}>
       <strong>กล่องนักเดินทาง</strong>
       <p>ได้หมวกหรือของถือที่ยังไม่มี 1 ชิ้น · สะสมแล้ว {gear.length - remaining.length}/{gear.length}</p>
       {remaining.length > 0 && <p>โอกาสกล่องถัดไป<br />{gearOdds(owned).map(t => t.name + ' ' + Number(t.percent.toFixed(2)) + '%').join(' · ')}</p>}
@@ -98,7 +100,7 @@ export default function GearMenu({ draft, setDraft, viewer, onUnlocked }) {
           style={{ '--rarity': reward.tier.color }} src={reward.image} width="60" height="60" alt="" />}
         {message}
       </div>
-    </div>
+    </div>}
     {!viewer.authenticated && <small>ลองสวมได้ทุกชิ้น เข้าสู่ระบบ LINE เพื่อใช้เหรียญแลกและบันทึก</small>}
   </section>;
 }

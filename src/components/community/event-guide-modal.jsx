@@ -34,6 +34,8 @@ const MARKETS = [
 
 export default function EventGuideModal({
   initialTab = 'quests',
+  initialReward,
+  onStartQuest,
   viewer,
   economy,
   weekly2R = [],
@@ -45,6 +47,13 @@ export default function EventGuideModal({
   onNotice,
 }) {
   const [tab, setTab] = useState(initialTab);
+  const [rewardToFocus, setRewardToFocus] = useState(initialReward);
+  useEffect(() => {
+    if (tab !== 'quests' || !rewardToFocus) return;
+    const row = document.getElementById('reward-' + rewardToFocus);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [tab, rewardToFocus]);
   const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
   const [okMsg, setOkMsg] = useState('');
@@ -245,8 +254,8 @@ export default function EventGuideModal({
     }
   }
 
-  const buyableCostumes = costumes.filter(c => c.coinPrice > 0);
-  const buyablePets = pets.filter(p => p.coinPrice > 0);
+  const buyableCostumes = costumes.filter(c => c.coinPrice > 0 && (!viewer.gmKind || isCostumeUnlocked(c.id, viewer)));
+  const buyablePets = pets.filter(p => p.coinPrice > 0 && (!viewer.gmKind || isPetUnlocked(p.id, viewer)));
 
   return (
     <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label="บอร์ดกิจกรรมกลางลาน ร้านเหรียญ และคู่มือ">
@@ -301,6 +310,8 @@ export default function EventGuideModal({
             {(economy?.claimables || []).map(q => (
               <div
                 key={q.id}
+                id={'reward-' + q.id}
+                tabIndex={-1}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -327,6 +338,12 @@ export default function EventGuideModal({
                     onClick={() => handleClaim(q.id)}
                   >
                     {busyId === q.id ? 'กำลังรับ…' : `🎁 กดรับ +${q.coins} 🪙`}
+                  </button>
+                ) : !viewer.authenticated ? (
+                  <a className={styles.btnGhost} href="/api/auth/line/start?returnTo=%2Fcommunity">เข้า LINE เพื่อทำภารกิจ</a>
+                ) : q.id === 'daily_poll' || q.id === 'daily_social' ? (
+                  <button type="button" className={styles.btnGhost} onClick={() => onStartQuest(q.id)}>
+                    {q.id === 'daily_poll' ? 'ไปโหวตทิศทางตลาด' : viewer.canPost ? 'ไปทักทายในซุ้ม' : 'ไปคุยกับโค้ช'} →
                   </button>
                 ) : q.id === 'weekly_2r_submit' ? (
                   <button type="button" className={styles.btnGhost} onClick={() => setTab('battle2r')}>
@@ -426,6 +443,10 @@ export default function EventGuideModal({
               </form>
             </div>
 
+            {submittedId && <button type="button" className={styles.btnPrimary}
+              onClick={() => { setRewardToFocus('weekly_2r_submit'); setTab('quests'); setOkMsg(''); }}>
+              🎁 กลับไปดูรางวัลส่งแผน
+            </button>}
             <Weekly2RResults fallbackPlans={weekly2R} authenticated={viewer.authenticated} submittedId={submittedId} />
           </div>
         )}
@@ -445,7 +466,7 @@ export default function EventGuideModal({
                 }).format(coinOffer.amount / 100)}`}
               </button>
             )}
-            <button type="button" className={styles.btnGhost} onClick={onOpenGear}>🎒 แลกหมวก ของถือ และกล่องนักเดินทาง</button>
+            <button type="button" className={styles.btnGhost} onClick={onOpenGear}>{viewer.gmKind ? '🎒 สวมหมวกและของถือ' : '🎒 แลกหมวก ของถือ และกล่องนักเดินทาง'}</button>
             {/* Practical Perks */}
             <div>
               <h4 style={{ margin: '0 0 8px', fontSize: 14.5, color: '#fde68a' }}>⚡ สิทธิประโยชน์ใช้งานจริง (แลกด้วยเหรียญนักออม)</h4>
@@ -470,11 +491,11 @@ export default function EventGuideModal({
             </div>
 
             {/* Permanent Costumes & Pets */}
-            <div>
+            {(buyableCostumes.length > 0 || buyablePets.length > 0) && <div>
               <h4 style={{ margin: '0 0 8px', fontSize: 14.5, color: '#6ee7b7' }}>🧥 ปลดล็อกชุด &amp; สัตว์เลี้ยงถาวร (สวมได้ทันทีกับตัวละครทั้ง 6 สไตล์!)</h4>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
                 {buyableCostumes.map(c => {
-                  const unlocked = isCostumeUnlocked(c.id, { level: viewer.level, isVip: viewer.isVip, ownedItems });
+                  const unlocked = isCostumeUnlocked(c.id, viewer);
                   return (
                     <div key={c.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: 12, borderRadius: 14, background: 'rgba(15,23,42,0.72)', border: '1px solid rgba(148,163,184,0.2)', textAlign: 'center' }}>
                       <img src={spritePath({ character: viewer.appearance?.character || 'short', costume: c.id, pose: 'standing' })} alt="" style={{ height: 76, width: 'auto', objectFit: 'contain' }} />
@@ -497,7 +518,7 @@ export default function EventGuideModal({
                   );
                 })}
                 {buyablePets.map(p => {
-                  const unlocked = isPetUnlocked(p.id, { level: viewer.level, isVip: viewer.isVip, authenticated: viewer.authenticated, ownedItems });
+                  const unlocked = isPetUnlocked(p.id, viewer);
                   return (
                     <div key={p.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: 12, borderRadius: 14, background: 'rgba(15,23,42,0.72)', border: '1px solid rgba(148,163,184,0.2)', textAlign: 'center' }}>
                       <img src={petSpritePath(p.id)} alt="" style={{ height: 64, width: 'auto', objectFit: 'contain', marginTop: 12 }} />
@@ -520,7 +541,7 @@ export default function EventGuideModal({
                   );
                 })}
               </div>
-            </div>
+            </div>}
           </div>
         )}
 

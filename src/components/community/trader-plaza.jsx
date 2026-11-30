@@ -7,7 +7,7 @@ import MarketNavigation from '../layout/market-navigation.jsx';
 import SmartBackLink from '../layout/smart-back-link.jsx';
 import EquippedSprite from './equipped-sprite.jsx';
 import { gear } from '../../community/gear.mjs';
-import { characters, costumes, isJobUnlocked, jobMeta, jobName, normalizeAppearance, validAppearance, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
+import { characters, costumes, isJobUnlocked, jobMeta, jobName, normalizeAppearance, restrictGmLook, validAppearance, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
 import WardrobeModal, { PLAZA_DRAFT_KEY } from './wardrobe-modal.jsx';
 import ShareCardModal from './share-card-modal.jsx';
 import RoomDrawer from './room-drawer.jsx';
@@ -19,11 +19,14 @@ import BgmPlayer from './bgm-player.jsx';
 import PlazaScannerBriefs from './plaza-scanner-briefs.jsx';
 import { SoundControl } from '../monitor/monitor-provider.jsx';
 import TickerMessageBody from './ticker-message.jsx';
+import PlazaNameplate, { PlazaName } from './plaza-nameplate.jsx';
+import BroadcastComposer, { BroadcastRibbon } from './plaza-broadcast.jsx';
+import { soundPreference } from '../../monitor/preferences.mjs';
+import useMapGestures from './use-map-gestures.js';
 import styles from './plaza.module.css';
 
 const WORLD_W = 3200;
 const WORLD_H = 2100;
-const ZOOM_LEVELS = [0.4, 0.65, 1];
 const WALK_DURATION_MS = 850;
 
 // Interactive physical landmarks aligned with the 2560x1680 v2 Day & Night Plaza maps
@@ -157,6 +160,13 @@ export default function TraderPlaza({ initialSnapshot }) {
   const [timeOfDay, setTimeOfDay] = useState(initialSnapshot.timeOfDay || 'night');
   const [appearance, setAppearance] = useState(initialSnapshot.viewer.appearance);
   const [zoom, setZoom] = useState(0.65);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const [mobileTools, setMobileTools] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState('');
+  const [mobileLabels, setMobileLabels] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenButtonRef = useRef(null);
   const [scrollLocked, setScrollLocked] = useState(true);
   const [cam, setCam] = useState({ x: 0, y: 0 });
   const [draggingCam, setDraggingCam] = useState(false);
@@ -174,6 +184,10 @@ export default function TraderPlaza({ initialSnapshot }) {
   const [walkTarget, setWalkTarget] = useState(null);
   const [activeEmote, setActiveEmote] = useState('');
   const [liveWalkers, setLiveWalkers] = useState(initialSnapshot.liveWalkers || []);
+  const broadcastSeq = useRef(0);
+  const [broadcasts, setBroadcasts] = useState([]);
+  const activeBroadcast = broadcasts[0];
+  const finishBroadcast = useCallback(() => setBroadcasts(items => items.slice(1)), []);
   const [shouts, setShouts] = useState(initialSnapshot.liveShouts || []);
   const [sayText, setSayText] = useState('');
   const [chatLogOpen, setChatLogOpen] = useState(true);
@@ -188,6 +202,18 @@ export default function TraderPlaza({ initialSnapshot }) {
   const [inspectResident, setInspectResident] = useState(null);
   const [activeStall, setActiveStall] = useState(null);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [questTarget, setQuestTarget] = useState(null);
+  const [focusReward, setFocusReward] = useState(null);
+  const [navigation, setNavigation] = useState(null);
+  useEffect(() => {
+    if (!navigation) return;
+    const target = document.getElementById(navigation.id);
+    if (!target) return;
+    const header = document.querySelector('header.' + styles.topbar);
+    const top = target.getBoundingClientRect().top + window.scrollY - (header?.offsetHeight || 0) - 12;
+    target.focus({ preventScroll: true });
+    window.scrollTo({ top, behavior: 'instant' });
+  }, [navigation]);
   const [roModal, setRoModal] = useState(null);
   const [roRooms, setRoRooms] = useState(initialSnapshot.roRooms || []);
   const [checkingIn, setCheckingIn] = useState(false);
@@ -235,7 +261,7 @@ export default function TraderPlaza({ initialSnapshot }) {
   );
 
   // Clamp camera offset so map centers cleanly at 40% and never leaves dead space when zoomed in
-  const clampCamera = useCallback((rawX, rawY, z = zoom) => {
+  const clampCamera = useCallback((rawX, rawY, z = zoomRef.current) => {
     const vp = viewportRef.current;
     if (!vp) return { x: 0, y: 0 };
     const mapW = WORLD_W * z;
@@ -249,9 +275,9 @@ export default function TraderPlaza({ initialSnapshot }) {
       ? Math.round((vpH - mapH) / 2)
       : -Math.max(0, Math.min(mapH - vpH, -rawY));
     return { x, y };
-  }, [zoom]);
+  }, []);
 
-  const centerCameraOn = useCallback((xPct, yPct, z = zoom) => {
+  const centerCameraOn = useCallback((xPct, yPct, z = zoomRef.current) => {
     const vp = viewportRef.current;
     if (!vp) return;
     const mapW = WORLD_W * z;
@@ -259,7 +285,7 @@ export default function TraderPlaza({ initialSnapshot }) {
     const rawX = vp.clientWidth / 2 - (xPct / 100) * mapW;
     const rawY = vp.clientHeight / 2 - (yPct / 100) * mapH;
     setCam(clampCamera(rawX, rawY, z));
-  }, [zoom, clampCamera]);
+  }, [clampCamera]);
 
   // Keep character visible smoothly ONLY when walking near the viewport edge (no jarring jumps!)
   const keepInView = useCallback((xPct, yPct) => {
@@ -293,13 +319,49 @@ export default function TraderPlaza({ initialSnapshot }) {
     }
   }, [zoom, clampCamera]);
 
-  // Center on current player position when zoom changes or viewport resizes
   useEffect(() => {
-    centerCameraOn(posRef.current.x, posRef.current.y, zoom);
-    const onResize = () => centerCameraOn(posRef.current.x, posRef.current.y, zoom);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [zoom, centerCameraOn]);
+    const mobile = window.matchMedia('(max-width: 820px)');
+    const adapt = () => setScrollLocked(!mobile.matches);
+    adapt();
+    mobile.addEventListener('change', adapt);
+    return () => mobile.removeEventListener('change', adapt);
+  }, []);
+
+  useMapGestures({ viewportRef, worldCanvasRef, clampCamera, setCam, setZoom, dragRef, setDraggingCam });
+
+  useEffect(() => {
+    const observer = new ResizeObserver(() => centerCameraOn(posRef.current.x, posRef.current.y));
+    observer.observe(viewportRef.current);
+    return () => observer.disconnect();
+  }, [centerCameraOn]);
+
+  function leaveFullscreen() {
+    setFullscreen(false);
+    if (document.fullscreenElement === document.documentElement) document.exitFullscreen().catch(() => {});
+    fullscreenButtonRef.current?.focus({ preventScroll: true });
+  }
+
+  function enterFullscreen() {
+    setFullscreen(true);
+    // Mobile browsers without the Fullscreen API use the same viewport-filling layout.
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function changed() { if (!document.fullscreenElement) leaveFullscreen(); }
+    function key(event) { if (event.key === 'Escape') leaveFullscreen(); }
+    document.addEventListener('fullscreenchange', changed);
+    window.addEventListener('keydown', key);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener('fullscreenchange', changed);
+      window.removeEventListener('keydown', key);
+      if (document.fullscreenElement === document.documentElement) document.exitFullscreen().catch(() => {});
+    };
+  }, [fullscreen]);
 
   useEffect(() => {
     try {
@@ -323,7 +385,7 @@ export default function TraderPlaza({ initialSnapshot }) {
       if (!savedDraft || typeof savedDraft !== 'object' || Array.isArray(savedDraft)) return;
       const restored = { ...initialSnapshot.viewer.appearance, ...savedDraft };
       if (!validAppearance(restored)) return;
-      const look = normalizeAppearance(restored);
+      const look = restrictGmLook(normalizeAppearance(restored), viewer.gmKind);
       setAppearance(look);
       setLivePose(look.pose);
       if (viewer.authenticated && !viewer.hasSavedAvatar) {
@@ -331,7 +393,12 @@ export default function TraderPlaza({ initialSnapshot }) {
         setNotice('นำตัวละครที่คุณแต่งไว้กลับมาให้แล้ว — กด "สวมชุดและบันทึกเข้าลาน" ได้เลยครับ!');
       }
     } catch {}
-  }, [viewer.authenticated, viewer.hasSavedAvatar, initialSnapshot.viewer.appearance]);
+  }, [viewer.authenticated, viewer.hasSavedAvatar, viewer.gmKind, initialSnapshot.viewer.appearance]);
+
+  useEffect(() => {
+    if (!activeBroadcast) return;
+    if (soundPreference(window.localStorage)) playPlazaChime('ding');
+  }, [activeBroadcast]);
 
   const syncPresence = useCallback(async (nextPos, nextFacing, nextEmote = '', customBubble = null, extra = {}) => {
     if (typeof window === 'undefined') return;
@@ -365,15 +432,22 @@ export default function TraderPlaza({ initialSnapshot }) {
 
   useEffect(() => {
     const selfId = viewer.authenticated ? `m:${viewer.memberId}` : (visitorIdRef.current ? `g:${visitorIdRef.current}` : '');
+    let stopped = false;
     const tick = async () => {
       if (document.hidden) return;
       try {
         const [presRes, roRes] = await Promise.all([
-          fetch(`/api/community/presence?self=${encodeURIComponent(selfId)}`, { cache: 'no-store' }),
+          fetch(`/api/community/presence?self=${encodeURIComponent(selfId)}&afterBroadcast=${broadcastSeq.current}`, { cache: 'no-store' }),
           fetch('/api/community/ro-rooms', { cache: 'no-store' }),
         ]);
         if (presRes.ok) {
           const data = await presRes.json();
+          if (stopped) return;
+          const incoming = (data.broadcasts || []).filter(item => item.seq > broadcastSeq.current);
+          if (incoming.length) {
+            broadcastSeq.current = incoming.at(-1).seq;
+            setBroadcasts(items => [...items, ...incoming]);
+          }
           setLiveWalkers(data.walkers || []);
           if (Array.isArray(data.shouts)) setShouts(data.shouts);
         }
@@ -383,8 +457,10 @@ export default function TraderPlaza({ initialSnapshot }) {
         }
       } catch {}
     };
+    tick();
     const id = setInterval(tick, 4000);
     return () => {
+      stopped = true;
       clearInterval(id);
       clearTimeout(walkTimerRef.current);
       clearTimeout(emoteTimerRef.current);
@@ -464,6 +540,7 @@ export default function TraderPlaza({ initialSnapshot }) {
       return;
     }
     if (prop.kind === 'gazebo') {
+      if (fullscreen) leaveFullscreen();
       setAppearance(prev => ({ ...prev, pose: 'seated', bubble: prop.bubble }));
       walkTo(prop.x, prop.y, { pan: 'edge', targetPose: 'seated', customBubble: prop.bubble });
       setNotice('📚 นั่งพักที่ศาลาอ่านแผน 2R — พาคุณลงไปดูแผนเทรดเพื่อนสมาชิกด้านล่างครับ');
@@ -547,16 +624,49 @@ export default function TraderPlaza({ initialSnapshot }) {
   };
 
   const handleStallClick = stall => {
+    if (fullscreen) leaveFullscreen();
     if (stall.kind === 'news_event' || stall.id === 'news_event') {
       document.getElementById('plaza-news-events')?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
     setSupportOpen(false);
     setActiveStall(stall);
-    setTimeout(() => {
-      document.getElementById('plaza-room-drawer')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 60);
+    setNavigation({ id: 'plaza-room-drawer' });
   };
+
+  function openCoach() {
+    if (fullscreen) leaveFullscreen();
+    setGmModalOpen(false);
+    setActiveStall(null);
+    setSupportOpen(true);
+    setNavigation({ id: 'plaza-room-drawer' });
+  }
+
+  function startQuest(id) {
+    setEventModalTab(null);
+    setQuestTarget(id);
+    if (id === 'daily_poll') setNavigation({ id: 'plaza-market-poll' });
+    if (id === 'daily_social') {
+      const lounge = snapshot.stalls.find(stall => stall.id === 'lounge' && !stall.locked);
+      if (viewer.canPost && lounge) handleStallClick(lounge);
+      else openCoach();
+    }
+  }
+
+  function returnToReward() {
+    setFocusReward(questTarget);
+    setQuestTarget(null);
+    setEventModalTab('quests');
+    refreshPlaza();
+  }
+
+  function returnAction(id) {
+    if (questTarget !== id) return null;
+    const ready = snapshot.economy?.claimables?.find(q => q.id === id)?.ready;
+    return <button type="button" className={ready ? styles.btnPrimary : styles.btnGhost} onClick={returnToReward}>
+      {ready ? '🎁 กลับไปรับเหรียญ' : '← กลับบอร์ดภารกิจ'}
+    </button>;
+  }
 
   const refreshRoRooms = useCallback(async () => {
     try {
@@ -653,7 +763,12 @@ export default function TraderPlaza({ initialSnapshot }) {
           dailyQuests: prev.dailyQuests.map(q => (q.id === 'poll' ? { ...q, done: true } : q)),
         }));
         setNotice('บันทึกโหวตทิศทางตลาดวันนี้แล้ว ✓');
+        await refreshPlaza();
+      } else {
+        setNotice('บันทึกโหวตไม่สำเร็จ กรุณาลองอีกครั้ง');
       }
+    } catch {
+      setNotice('เชื่อมต่อไม่สำเร็จ กรุณาลองโหวตอีกครั้ง');
     } finally {
       setVoting(false);
     }
@@ -797,8 +912,11 @@ export default function TraderPlaza({ initialSnapshot }) {
               {totalUnread > 0 && <span className={styles.optionBadge}>ข้อความใหม่ {totalUnread}</span>}
             </div>
 
-            <div className={styles.hudControls}>
+            <div className={styles.hudControls} data-expanded={mobileTools}>
+              <button type="button" className={styles.mobileToolbarToggle} aria-expanded={mobileTools}
+                onClick={() => setMobileTools(open => !open)}>เครื่องมือลาน {mobileTools ? '▴' : '▾'}</button>
               <button type="button" className={styles.btnGhost} onClick={() => setWardrobeOpen('gear')}>🎒 หมวกและของถือ</button>
+              <button type="button" className={styles.btnGhost} onClick={openCoach}>🎧 คุยกับโค้ช</button>
               <BgmPlayer timeOfDay={timeOfDay} newsSpeaking={newsSpeaking} />
               <SoundControl live />
               <PlazaScannerBriefs allowed={viewer.scannerBriefAccess} />
@@ -845,19 +963,9 @@ export default function TraderPlaza({ initialSnapshot }) {
                   className={`${styles.zoomBtn} ${selectPlayers ? styles.zoomBtnActive : ''}`}
                   onClick={() => setSelectPlayers(true)}>👤 เลือกคน</button>
               </div>
-              <div className={styles.zoomGroup} role="group" aria-label="ปรับขนาดแผนที่">
-                {ZOOM_LEVELS.map(lvl => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    aria-pressed={zoom === lvl}
-                    className={`${styles.zoomBtn} ${zoom === lvl ? styles.zoomBtnActive : ''}`}
-                    onClick={() => setZoom(lvl)}
-                  >
-                    {Math.round(lvl * 100)}%
-                  </button>
-                ))}
-              </div>
+              <button type="button" data-fullscreen ref={fullscreenButtonRef} className={styles.btnGhost} onClick={enterFullscreen}>
+                ⛶ เต็มจอ
+              </button>
               <button
                 type="button"
                 className={scrollLocked ? styles.btnGhost : styles.btnPrimary}
@@ -894,14 +1002,22 @@ export default function TraderPlaza({ initialSnapshot }) {
             </div>
           </div>
 
-          <div className={styles.mapShell}>
-            <div className={styles.walkHint}>
-              {selectPlayers ? 'แตะตัวละครเพื่อดูโปรไฟล์ · แตะพื้นเพื่อเดิน' : 'แตะผ่านคนทั่วไปเพื่อเดิน · แตะคนที่มีป้ายคำถามเพื่อเปิดห้อง'} · ใช้ปุ่มลูกศร ↑ ↓ ← → ได้ · {scrollLocked ? 'ล็อกแมพกันเลื่อนอยู่ (สกรอลล์หน้าเว็บได้ลื่นไม่ติดแมพ)' : 'โหมดลากดูแมพ: กดค้างแล้วลากเพื่อเลื่อนมุมกล้อง'}
+          <div className={`${styles.mapShell} ${fullscreen ? styles.mapFullscreen : ''}`}
+            data-panel={mobilePanel} data-labels={mobileLabels}>
+            <div className={styles.mobileDock} aria-label="ตัวเลือกแผนที่">
+              {[['chat', 'แชต'], ['emotes', 'อีโมต'], ['map', 'แผนที่ย่อ']].map(([key, label]) => (
+                <button key={key} type="button" aria-expanded={mobilePanel === key}
+                  onClick={() => setMobilePanel(value => value === key ? '' : key)}>{label}</button>
+              ))}
+              <button type="button" aria-pressed={mobileLabels}
+                onClick={() => setMobileLabels(show => !show)}>ป้ายชื่อ</button>
             </div>
+            {fullscreen && <button type="button" autoFocus className={styles.leaveFullscreen} onClick={leaveFullscreen}>✕ ออกจากเต็มจอ</button>}
+            {activeBroadcast && <BroadcastRibbon key={activeBroadcast.seq} announcement={activeBroadcast} onFinished={finishBroadcast} />}
 
             <div className={styles.emoteOverlay} role="toolbar" aria-label="อีโมตด่วน">
               {EMOTES.map(em => (
-                <button key={em.id} type="button" className={styles.emoteBtn} onClick={() => triggerEmote(em.id)}>
+                <button key={em.id} type="button" className={styles.emoteBtn} onClick={() => { triggerEmote(em.id); setMobilePanel(''); }}>
                   {em.label}
                 </button>
               ))}
@@ -961,11 +1077,13 @@ export default function TraderPlaza({ initialSnapshot }) {
 
             <div
               ref={viewportRef}
+              tabIndex={0}
+              aria-label="แผนที่ลานนักเทรด ใช้บวกหรือลบเพื่อซูม และลูกศรเพื่อเดิน"
               style={{ '--walk-duration': `${WALK_DURATION_MS}ms` }}
               className={`${styles.viewportWrap} ${!scrollLocked ? styles.viewportPanMode : ''} ${draggingCam ? styles.viewportPanDragging : ''}`}
               onPointerDown={e => {
                 if (scrollLocked || !e.isPrimary || e.button !== 0) return;
-                if (e.target.closest('button') || e.target.closest('[data-interactive="1"]')) return;
+                if (e.pointerType !== 'touch' && e.target.closest('button, [data-interactive="1"]')) return;
                 dragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, moved: false };
               }}
               onPointerMove={e => {
@@ -985,6 +1103,12 @@ export default function TraderPlaza({ initialSnapshot }) {
                   setDraggingCam(true);
                 }
                 setCam(clampCamera(drag.camX + dx, drag.camY + dy));
+              }}
+              onClickCapture={event => {
+                if (suppressClickRef.current) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
               }}
               onPointerUp={e => {
                 if (dragRef.current?.pointerId !== e.pointerId) return;
@@ -1045,11 +1169,12 @@ export default function TraderPlaza({ initialSnapshot }) {
                   <button
                     key={prop.id}
                     type="button"
+                    aria-label={prop.label}
                     className={styles.propHotspot}
                     style={{ left: `${prop.x}%`, top: `${prop.y}%` }}
                     onClick={() => handleInteractProp(prop)}
                   >
-                    {prop.label}
+                    <span aria-hidden="true">{prop.label.split(' ')[0]}</span> <span className={styles.propCaption}>{prop.label.slice(prop.label.indexOf(' ') + 1)}</span>
                   </button>
                 ))}
                 {ambientFx && (
@@ -1103,6 +1228,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   className={styles.eventBoardPin}
                   style={{ left: '27%', top: '49%', zIndex: 66 }}
                   onClick={() => {
+                    if (fullscreen) leaveFullscreen();
                     walkTo(31, 52, { pan: false });
                     document.getElementById('plaza-scanner-board')?.scrollIntoView({ behavior: 'smooth' });
                   }}
@@ -1133,6 +1259,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   className={styles.eventBoardPin}
                   style={{ left: '74%', top: '49%', zIndex: 66 }}
                   onClick={() => {
+                    if (fullscreen) leaveFullscreen();
                     walkTo(70, 52, { pan: false });
                     document.getElementById('plaza-news-events')?.scrollIntoView({ behavior: 'smooth' });
                   }}
@@ -1224,11 +1351,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                     <span className={styles.vipAura} />
                     <img src="/community/costumes/npc-gm-nui.webp" alt="GM หนุ่ย" className={`${styles.spriteImg} ${styles.spriteImgGm}`} />
                   </span>
-                  <span className={`${styles.nameplate} ${styles.nameplateGm}`}>
-                    <span>👑</span>
-                    <span className={styles.lvTag}>GM</span>
-                    <span>GM หนุ่ย · เจ้าของลาน</span>
-                  </span>
+                  <PlazaNameplate name="หนุ่ย" isGm />
                 </button>
 
                 {/* Live Active Walkers + Residents */}
@@ -1254,11 +1377,11 @@ export default function TraderPlaza({ initialSnapshot }) {
                       />
                       {person.petSprite && <img src={person.petSprite} alt="" className={styles.petImg} />}
                     </span>
-                    <span className={`${styles.nameplate} ${person.isVip ? styles.nameplateVip : ''}`}>
+                    <PlazaNameplate name={person.alias} isGm={person.isGm} title={person.appearance?.title}
+                      tone={person.isVip ? styles.nameplateVip : ''}>
                       <span>{person.rank?.emblem || '🌱'}</span>
                       <span className={styles.lvTag}>Lv.{person.level}</span>
-                      <span>{person.alias}</span>
-                    </span>
+                    </PlazaNameplate>
                   </button>
                 ))}
 
@@ -1290,10 +1413,9 @@ export default function TraderPlaza({ initialSnapshot }) {
                         <EquippedSprite appearance={room.ownerAppearance} src={room.ownerSprite} alt={room.ownerName} className={styles.spriteImg} />
                         {room.ownerPetSprite && <img src={room.ownerPetSprite} alt="" className={styles.petImg} />}
                       </span>
-                      <span className={styles.nameplate}>
+                      <PlazaNameplate name={room.ownerName} isGm={room.ownerIsGm} title={room.ownerAppearance.title}>
                         <span className={styles.lvTag}>Lv.{room.ownerLevel}</span>
-                        <span>{room.ownerName}</span>
-                      </span>
+                      </PlazaNameplate>
                     </button>
                   );
                 })}
@@ -1357,11 +1479,10 @@ export default function TraderPlaza({ initialSnapshot }) {
                       />
                       {myPetSprite && <img src={myPetSprite} alt="" className={styles.petImg} />}
                     </span>
-                    <span className={`${styles.nameplate} ${viewer.isGm ? styles.nameplateGm : viewer.isVip || appearance.costume === 'commander' ? styles.nameplateVip : styles.nameplateSelf}`}>
-                      <span>{myRankEmblem}</span>
-                      <span className={styles.lvTag}>{viewer.isGm ? 'GM' : `Lv.${viewer.level}`}</span>
-                      <span>{viewer.isGm ? `${viewer.gmLabel || myAlias}` : myAlias}</span>
-                    </span>
+                    <PlazaNameplate name={myAlias} isGm={viewer.isGm} title={appearance.title}
+                      tone={viewer.isVip || appearance.costume === 'commander' ? styles.nameplateVip : styles.nameplateSelf}>
+                      <span>{myRankEmblem}</span><span className={styles.lvTag}>Lv.{viewer.level}</span>
+                    </PlazaNameplate>
                   </button>
                 </div>
               </div>
@@ -1382,6 +1503,10 @@ export default function TraderPlaza({ initialSnapshot }) {
               ส่งคำพูด ↵
             </button>
           </form>
+
+          <BroadcastComposer viewer={viewer} onBalance={coins => setSnapshot(prev => ({
+            ...prev, economy: { ...prev.economy, balance: coins }, viewer: { ...prev.viewer, coins },
+          }))} />
 
           {/* Progress & Action Dock */}
           <div className={styles.dock}>
@@ -1482,9 +1607,10 @@ export default function TraderPlaza({ initialSnapshot }) {
         )}
 
         {/* Active Room Chat Drawer or Support Drawer */}
-        <div id="plaza-room-drawer">
+        <div id="plaza-room-drawer" tabIndex={-1}>
+          {returnAction('daily_social')}
           {(activeStall || supportOpen) && (
-            <RoomDrawer
+            <RoomDrawer key={supportOpen ? 'support' : activeStall.id}
               mode={supportOpen ? 'support' : 'room'}
               stall={activeStall}
               viewer={viewer}
@@ -1495,7 +1621,7 @@ export default function TraderPlaza({ initialSnapshot }) {
         </div>
 
         {/* LIVE AUDIO NEWS + EVENT BILLBOARD + PRESTIGE RANK GUIDE */}
-        <NewsEventBoard events={snapshot.events || []} onShoutNews={shoutNewsInPlaza} onSpeechChange={setNewsSpeaking} />
+        <NewsEventBoard onOpenActivity={(tab, reward) => { setFocusReward(reward); setEventModalTab(tab); }} events={snapshot.events || []} onShoutNews={shoutNewsInPlaza} onSpeechChange={setNewsSpeaking} />
 
         {/* LIVE SCANNER BILLBOARD + BULL/BEAR POLL + DAILY QUESTS */}
         <section id="plaza-scanner-board" className={styles.widgetsGrid}>
@@ -1549,7 +1675,7 @@ export default function TraderPlaza({ initialSnapshot }) {
           </div>
 
           <div style={{ display: 'grid', gap: 16 }}>
-            <div className={styles.sectionCard}>
+            <div id="plaza-market-poll" tabIndex={-1} className={styles.sectionCard}>
               <div>
                 <h3 style={{ margin: 0, fontSize: 16.5 }}>📊 โหวตมุมมองตลาดวันนี้ (Bull vs Bear)</h3>
                 <p className={styles.sectionSub}>โหวตแล้วรับ EXP ประจำวันทันที · โหวตไปแล้ว {poll.total} คนวันนี้</p>
@@ -1584,6 +1710,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   </button>
                 ))}
               </div>
+              {returnAction('daily_poll')}
             </div>
 
             <div className={styles.sectionCard}>
@@ -1595,9 +1722,14 @@ export default function TraderPlaza({ initialSnapshot }) {
                 {(snapshot.dailyQuests || []).map(q => (
                   <div key={q.id} className={`${styles.questRow} ${q.done ? styles.questDone : ''}`}>
                     <span>{q.done ? '✅' : '⬜'} {q.label}</span>
-                    <small style={{ fontWeight: 700, color: q.done ? '#34d399' : '#94a3b8' }}>
-                      {q.done ? 'สำเร็จ' : 'รอทำ'}
-                    </small>
+                    <button type="button" className={styles.btnGhost} onClick={() => {
+                      const id = 'daily_' + q.id;
+                      if (viewer.authenticated && !q.done && q.id !== 'checkin') startQuest(id);
+                      else { setFocusReward(id); setEventModalTab('quests'); }
+                    }}>
+                      {snapshot.economy?.claimables?.find(r => r.id === 'daily_' + q.id)?.claimed
+                        ? '✓ รับแล้ว' : q.done || q.id === 'checkin' ? 'ดูรางวัล' : 'ไปทำภารกิจ →'}
+                    </button>
                   </div>
                 ))}
               </div>
@@ -1665,13 +1797,15 @@ export default function TraderPlaza({ initialSnapshot }) {
         {eventModalTab && (
           <EventGuideModal
             initialTab={eventModalTab}
+            initialReward={focusReward}
+            onStartQuest={startQuest}
             viewer={{ ...viewer, coins: snapshot.economy?.balance ?? viewer.coins }}
             economy={snapshot.economy}
             weekly2R={snapshot.weekly2R || []}
             shopPerks={snapshot.shopPerks || []}
             onOpenGear={() => { setEventModalTab(null); setWardrobeOpen('gear'); }}
             coinTopupReturn={coinTopupReturn}
-            onClose={() => { setCoinTopupReturn(null); setEventModalTab(null); }}
+            onClose={() => { setCoinTopupReturn(null); setFocusReward(null); setEventModalTab(null); }}
             onNotice={setNotice}
             onEconomyUpdated={({ economy: nextEcon, balance, ownedItems, weekly2R: nextBoard }) => {
               setSnapshot(prev => ({
@@ -1765,11 +1899,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                 <button
                   type="button"
                   className={styles.btnGhost}
-                  onClick={() => {
-                    setGmModalOpen(false);
-                    setActiveStall(null);
-                    setSupportOpen(true);
-                  }}
+                  onClick={openCoach}
                 >
                   🎧 ส่งข้อความส่วนตัวคุยกับทีมงาน / โค้ช
                 </button>
@@ -1793,7 +1923,7 @@ export default function TraderPlaza({ initialSnapshot }) {
           <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label={inspectResident.alias}>
             <div className={styles.modalCard} style={{ maxWidth: 420, textAlign: 'center' }}>
               <div className={styles.modalHeader}>
-                <h3>{inspectResident.rank?.emblem || '🌱'} {inspectResident.alias}</h3>
+                <h3>{!inspectResident.isGm && (inspectResident.rank?.emblem || '🌱')} <PlazaName name={inspectResident.alias} isGm={inspectResident.isGm} /></h3>
                 <button type="button" className={styles.closeBtn} onClick={() => setInspectResident(null)}>×</button>
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-end', gap: 6 }}>

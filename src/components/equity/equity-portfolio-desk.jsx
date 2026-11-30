@@ -1,5 +1,6 @@
 'use client';
 
+import AccessNotice from '../account/access-notice.jsx';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import styles from './equity-portfolio-desk.module.css';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
@@ -452,7 +453,7 @@ function generateDemoPortfolio(brokerId = '022', appCode = 'ALGO_EQ') {
   };
 }
 
-export default function EquityPortfolioDesk({ onSelectSymbol }) {
+export default function EquityPortfolioDesk({ onSelectSymbol, portfolioAccess }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -672,7 +673,7 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
   );
 
   useEffect(() => {
-    syncPortfolio(true, '022');
+    syncPortfolio(true, '050');
   }, [syncPortfolio]);
 
   const handleInterestToggle = (interestId) => {
@@ -757,7 +758,9 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
     }
     if (typeof document !== 'undefined') {
       requestAnimationFrame(() => {
-        document.getElementById('vip-inline-studio')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const studio = document.getElementById('vip-inline-studio');
+        studio?.focus({ preventScroll: true });
+        studio?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       });
     }
   };
@@ -804,124 +807,16 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
       <section className={styles.commandDesk}>
         <div className={styles.ambientGlow} />
 
-        {/* Top Intelligence Ribbon */}
-        <header className={styles.deskHeader}>
-          <div className={styles.headerLeft}>
-            <div className={styles.liveGatewayStrip}>
-              <span className={styles.gatewayBadge}>
-                <span className={styles.livePulseDot} />
-                SETTRADE OPEN API GATEWAY
-              </span>
-              <span className={styles.enclaveBadge}>
-                🛡️ ZERO-CUSTODY CLIENT ENCLAVE
-              </span>
-              <span className={styles.latencyBadge}>⚡ {latency}ms</span>
-              <span
-                className={styles.statusBadge}
-                data-mode={data?.mode || 'DEMO'}
-              >
-                {data?.mode === 'LIVE' ? '🟢 LIVE REAL MARKET' : '🧪 DEMO SANDBOX'}
-              </span>
-            </div>
-
-            <h2 className={styles.heroTitle}>
-              ศูนย์บัญชาการพอร์ตอัจฉริยะ (Smart Equity Desk)
-            </h2>
-            <p className={styles.heroSubtitle}>
-              วิเคราะห์เทรนด์ Stage 2 อัตโนมัติ · เฝ้าระวังจุด Trailing Stop เรียลไทม์ · ตรวจสอบความคุ้มค่า DR หุ้นโลก
-            </p>
-            <div className={styles.partnerBadgeRow}>
-              <span className={styles.partnerKicker}>พันธมิตรโบรกเกอร์อย่างเป็นทางการ:</span>
-              <button
-                type="button"
-                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '050' ? styles.partnerChipActiveAsl : ''}`}
-                onClick={() => syncPortfolio(true, '050')}
-              >
-                ⚡ บล.เอเอสแอล ASL (050)
-              </button>
-              <button
-                type="button"
-                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '022' ? styles.partnerChipActiveTrinity : ''}`}
-                onClick={() => syncPortfolio(true, '022')}
-              >
-                🌟 บล.ทรีนีตี้ Trinity (022)
-              </button>
-              <button
-                type="button"
-                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '003' ? styles.partnerChipActivePi : ''}`}
-                onClick={() => syncPortfolio(true, '003')}
-              >
-                🥧 บล.พาย Pi (003)
-              </button>
-            </div>
-          </div>
-
-          <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.btnSync}
-              onClick={() => syncPortfolio(data?.mode === 'DEMO')}
-              disabled={loading}
-            >
-              {loading ? 'กำลังซิงค์...' : '🔄 ซิงค์พอร์ต'}
-            </button>
-            <button
-              type="button"
-              className={styles.btnPrimaryApi}
-              onClick={() => openApiModal()}
-            >
-              ⚡ เชื่อมต่อพอร์ต API
-            </button>
-            <button
-              type="button"
-              className={styles.btnExistingPortLead}
-              onClick={() => openLeadModal('050', 'existing_port')}
-            >
-              👤 มีพอร์ตแล้ว? แจ้งเลขพอร์ต VIP
-            </button>
-            <button
-              type="button"
-              className={styles.btnVipLead}
-              onClick={() => openLeadModal('050', 'new_account')}
-            >
-              👑 เปิดพอร์ตใหม่ VIP
-            </button>
-          </div>
-        </header>
-
-        {/* Error Notification */}
-        {error && (
-          <div className={styles.errorAlert}>
-            <span>⚠️ {error}</span>
-            <div className={styles.errorActions}>
-              <button
-                type="button"
-                className={styles.errorBtn}
-                onClick={() => syncPortfolio(true, '050')}
-              >
-                สลับกลับโหมด Sandbox
-              </button>
-              <button
-                type="button"
-                className={styles.errorBtnVip}
-                onClick={() => openLeadModal('050')}
-              >
-                👑 เปิดพอร์ตใหม่กับพาร์ทเนอร์
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ─── 1.5 PROMINENT BROKER PARTNER & VIP ONBOARDING HUB ─── */}
-        <section className={styles.partnerHubSection}>
+        {/* Broker onboarding */}
+        <section className={styles.partnerHubSection} aria-label="ขอสิทธิ์ VIP จากพอร์ตพันธมิตร">
           <div className={styles.partnerHubHeader}>
             <div className={styles.partnerHubTitleGroup}>
-              <span className={styles.partnerHubBadge}>🏛️ ศูนย์บริการบัญชีหุ้นและพันธมิตรโบรกเกอร์ (Broker Partner &amp; VIP Hub)</span>
+              <span className={styles.partnerHubBadge}>โบรกเกอร์พันธมิตร</span>
               <h3 className={styles.partnerHubHeading}>
-                เปิดพอร์ตใหม่ หรือ แจ้งเลขพอร์ตเดิม ปลดล็อกสิทธิ์ VIP ใช้งานฟรีทันที
+                เลือกวิธีขอสิทธิ์ VIP
               </h3>
               <p className={styles.partnerHubSub}>
-                ร่วมมือกับ 3 บริษัทหลักทรัพย์ชั้นนำ บล.เอเอสแอล (050), บล.ทรีนีตี้ (022) และ บล.พาย (003) เพื่อมอบสิทธิ์ใช้งาน AI Core Engine, เชื่อมต่อพอร์ตสด Settrade Open API และมีผู้เชี่ยวชาญ IC ดูแลส่วนบุคคล
+                มีพอร์ตแล้วใช้เลขพอร์ตเดิมได้ ถ้ายังไม่มีพอร์ต ส่งคำขอให้เจ้าหน้าที่ติดต่อกลับ
               </p>
             </div>
             <div className={styles.partnerHubQuickActions}>
@@ -930,14 +825,14 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                 className={styles.partnerHubQuickBtnExisting}
                 onClick={() => openLeadModal('050', 'existing_port')}
               >
-                👤 มีพอร์ตแล้ว? แจ้งเลขพอร์ต VIP
+                มีพอร์ตแล้ว · แจ้งเลขพอร์ต
               </button>
               <button
                 type="button"
                 className={styles.partnerHubQuickBtnNew}
                 onClick={() => openLeadModal('050', 'new_account')}
               >
-                ✨ ยังไม่มีพอร์ต? ขอเปิดบัญชีใหม่
+                ยังไม่มีพอร์ต · ขอเปิดบัญชี
               </button>
             </div>
           </div>
@@ -1050,7 +945,7 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
           </div>
 
           {/* ─── INLINE LIQUID GLASS VIP CONCIERGE & API STUDIO ─── */}
-          <div id="vip-inline-studio" className={styles.inlineStudioSurface}>
+          <div id="vip-inline-studio" className={styles.inlineStudioSurface} tabIndex={-1}>
             <div className={styles.suiteNav}>
               <button
                 type="button"
@@ -1395,6 +1290,8 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
 
             {studioMode === 'api' && (
               <div className={styles.tabContent}>
+                {portfolioAccess ? <AccessNotice kind={portfolioAccess} feature="เชื่อมต่อพอร์ตผ่าน API"
+                  detail="ใช้ได้กับบัญชีผู้ดูแลที่ผูกพอร์ตไว้ในระบบ" returnTo="/open-account#vip-inline-studio" /> : <>
                 <div className={styles.brokerPickGrid}>
                   <div
                     className={`${styles.brokerPickCard} ${styles.cardAsl} ${brokerId === '050' ? styles.brokerPickCardActiveAsl : ''}`}
@@ -1499,10 +1396,119 @@ export default function EquityPortfolioDesk({ onSelectSymbol }) {
                     {loading ? 'กำลังเชื่อมต่อ Settrade...' : '⚡ ยืนยันเชื่อมต่อพอร์ตจริง'}
                   </button>
                 </div>
+                </>}
               </div>
             )}
           </div>
         </section>
+
+        {/* Top Intelligence Ribbon */}
+        <header className={styles.deskHeader}>
+          <div className={styles.headerLeft}>
+            <div className={styles.liveGatewayStrip}>
+              <span className={styles.gatewayBadge}>
+                <span className={styles.livePulseDot} />
+                SETTRADE OPEN API GATEWAY
+              </span>
+              <span className={styles.enclaveBadge}>
+                🛡️ ZERO-CUSTODY CLIENT ENCLAVE
+              </span>
+              <span className={styles.latencyBadge}>⚡ {latency}ms</span>
+              <span
+                className={styles.statusBadge}
+                data-mode={data?.mode || 'DEMO'}
+              >
+                {data?.mode === 'LIVE' ? '🟢 LIVE REAL MARKET' : '🧪 DEMO SANDBOX'}
+              </span>
+            </div>
+
+            <h2 className={styles.heroTitle}>
+              ศูนย์บัญชาการพอร์ตอัจฉริยะ (Smart Equity Desk)
+            </h2>
+            <p className={styles.heroSubtitle}>
+              วิเคราะห์เทรนด์ Stage 2 อัตโนมัติ · เฝ้าระวังจุด Trailing Stop เรียลไทม์ · ตรวจสอบความคุ้มค่า DR หุ้นโลก
+            </p>
+            <div className={styles.partnerBadgeRow}>
+              <span className={styles.partnerKicker}>พันธมิตรโบรกเกอร์อย่างเป็นทางการ:</span>
+              <button
+                type="button"
+                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '050' ? styles.partnerChipActiveAsl : ''}`}
+                onClick={() => syncPortfolio(true, '050')}
+              >
+                ⚡ บล.เอเอสแอล ASL (050)
+              </button>
+              <button
+                type="button"
+                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '022' ? styles.partnerChipActiveTrinity : ''}`}
+                onClick={() => syncPortfolio(true, '022')}
+              >
+                🌟 บล.ทรีนีตี้ Trinity (022)
+              </button>
+              <button
+                type="button"
+                className={`${styles.partnerChip} ${(data?.brokerId || brokerId) === '003' ? styles.partnerChipActivePi : ''}`}
+                onClick={() => syncPortfolio(true, '003')}
+              >
+                🥧 บล.พาย Pi (003)
+              </button>
+            </div>
+          </div>
+
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.btnSync}
+              onClick={() => syncPortfolio(data?.mode === 'DEMO')}
+              disabled={loading}
+            >
+              {loading ? 'กำลังซิงค์...' : '🔄 ซิงค์พอร์ต'}
+            </button>
+            <button
+              type="button"
+              className={styles.btnPrimaryApi}
+              onClick={() => openApiModal()}
+            >
+              ⚡ เชื่อมต่อพอร์ต API
+            </button>
+            <button
+              type="button"
+              className={styles.btnExistingPortLead}
+              onClick={() => openLeadModal('050', 'existing_port')}
+            >
+              👤 มีพอร์ตแล้ว? แจ้งเลขพอร์ต VIP
+            </button>
+            <button
+              type="button"
+              className={styles.btnVipLead}
+              onClick={() => openLeadModal('050', 'new_account')}
+            >
+              👑 เปิดพอร์ตใหม่ VIP
+            </button>
+          </div>
+        </header>
+
+        {/* Error Notification */}
+        {error && (
+          <div className={styles.errorAlert}>
+            <span>⚠️ {error}</span>
+            <div className={styles.errorActions}>
+              <button
+                type="button"
+                className={styles.errorBtn}
+                onClick={() => syncPortfolio(true, '050')}
+              >
+                สลับกลับโหมด Sandbox
+              </button>
+              <button
+                type="button"
+                className={styles.errorBtnVip}
+                onClick={() => openLeadModal('050')}
+              >
+                👑 เปิดพอร์ตใหม่กับพาร์ทเนอร์
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* ─── 2. TRIO INTELLIGENCE COCKPIT (3 HIGH-IMPACT GLASS TILES) ─── */}
         <div className={styles.trioCockpitGrid}>

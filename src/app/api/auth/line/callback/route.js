@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server.js';
+import { lineReturnPath } from '../../../../../membership/return-path.mjs';
 import { createSession, isConfigured, upsertLineMember, consumeLineFlow } from '../../../../../membership/store.mjs';
 import { attributeReferralToMember, REFERRAL_COOKIE } from '../../../../../membership/affiliates.mjs';
 import { OAUTH_COOKIE, SESSION_COOKIE, authBase, secureCookie } from '../../../../../membership/server.mjs';
@@ -14,12 +15,13 @@ function equal(a, b) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 const RETURN_COOKIE = 'nugaom_auth_return';
-const SAFE_RETURN = new Set(['/community', '/thai', '/dr', '/tfex', '/us', '/open-account', '/account']);
 
 function accountRedirect(request, status) {
-  const requestedReturn = status === 'ok' ? request.cookies.get(RETURN_COOKIE)?.value : null;
-  const target = requestedReturn && SAFE_RETURN.has(requestedReturn) ? requestedReturn : '/account';
-  const response = NextResponse.redirect(new URL(`${target}?auth=${status}`, authBase(request)));
+  const requestedReturn = lineReturnPath(request.cookies.get(RETURN_COOKIE)?.value);
+  const target = new URL(status === 'ok' && requestedReturn ? requestedReturn : '/account', authBase(request));
+  if (status !== 'ok' && requestedReturn) target.searchParams.set('from', requestedReturn);
+  if (target.pathname === '/account') target.searchParams.set('auth', status);
+  const response = NextResponse.redirect(target);
   response.cookies.set(OAUTH_COOKIE, '', { path: '/api/auth/line', maxAge: 0 });
   response.cookies.set(RETURN_COOKIE, '', { path: '/api/auth/line', maxAge: 0 });
   response.headers.set('Cache-Control', 'private, no-store');

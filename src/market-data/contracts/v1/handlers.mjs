@@ -3,7 +3,7 @@ import {validateOutput} from './schema-validator.mjs';
 import {compatibility} from './adapters.mjs';
 import {MARKET_IDS} from './status-codes.mjs';
 import {apiError,privateHeaders} from './http.mjs';
-export function createCanonicalHandler({currentMember,membershipFor,loadInputs,evidence=()=>({}),calendar=()=>null,clock=Date.now,policy=null,market:fixedMarket,legacyView=null,rateLimit=async()=>null}) {
+export function createCanonicalHandler({currentMember,membershipFor,loadInputs,evidence=()=>({}),calendar=()=>null,clock=Date.now,policy=null,market:fixedMarket,legacyView=null,rateLimit=async()=>null,guestIdentity=()=> 'public'}) {
  return async request=>{
   try{
    const params=new URL(request.url).searchParams,market=params.get('market')??fixedMarket;
@@ -12,7 +12,7 @@ export function createCanonicalHandler({currentMember,membershipFor,loadInputs,e
    if(view&&!['focus','screener','rotation','diagnostic','fx'].includes(view))return apiError('INVALID_VIEW');
    if(params.has('timeframe')&&params.get('timeframe')!=='1d')return apiError('INVALID_DATA_REQUEST');
    const member=await currentMember(request),tier=canonicalTier(membershipFor(member),market),now=clock();
-   const limited=await rateLimit('canonical-read',member?.id??'public',60);if(limited)return apiError('RATE_LIMITED');
+   const limited=await rateLimit('canonical-read',member?.id ?? guestIdentity(request),60);if(limited)return apiError('RATE_LIMITED');
    const universe=market==='us'&&(view==='rotation'||params.get('universe')==='etf')?'etf':'default';
    const inputs=await loadInputs(market,{now,evidence:evidence(),member,universe});
    const symbol=params.get('symbol')?.trim().toUpperCase();
