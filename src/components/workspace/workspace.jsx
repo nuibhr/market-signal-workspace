@@ -230,6 +230,13 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   const marketLocked = accountReady && !ownerPreview && !memberAccount?.admin && !memberAccount?.brokerStaff
     && ['us', 'tfex', 'forex'].includes(marketId) && Array.isArray(rights?.markets) && !rights.markets.includes(marketId);
   const marketAccess = !rights?.authenticated ? 'line' : rights.planId === 'starter' ? 'vip' : 'member';
+  useEffect(() => {
+    if (!accountReady) return;
+    const hash = window.location.hash;
+    if (hash !== '#thai-scan-results' && hash !== '#scan-desk') return;
+    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [accountReady, marketId]);
   const chartAccess = requiredAccess(liveError, rights?.authenticated);
   useEffect(() => {
     const controller = new AbortController();
@@ -282,7 +289,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   }
   useEffect(()=>{
     if(marketId!=='thai')return;
-    const sync=()=>chooseThaiView(!window.location.hash&&initialSymbol?'chart':thaiViewForHash(window.location.hash),{history:false,scroll:Boolean(window.location.hash)});
+    const sync=()=>chooseThaiView(!window.location.hash&&initialSymbol?'chart':thaiViewForHash(window.location.hash),{history:false,scroll:Boolean(window.location.hash) && window.location.hash !== '#thai-scan-results'});
     sync();window.addEventListener('hashchange',sync);window.addEventListener('popstate',sync);
     return()=>{window.removeEventListener('hashchange',sync);window.removeEventListener('popstate',sync);};
   },[marketId,initialSymbol]);
@@ -340,7 +347,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       const explicitTarget = Boolean(tabParam || hashTab);
       chooseDrTab(tabParam || hashTab || (initialSymbol ? 'chart' : 'decision'), {
         history: false,
-        scroll: explicitTarget,
+        scroll: explicitTarget && window.location.hash !== '#scan-desk',
       });
     };
     syncDr();
@@ -801,6 +808,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           </section>}
 
           {ownerPreview&&<OwnerDataPreview market={marketId} onSelect={selectLedgerSymbol}/>}
+          {['dr','us'].includes(marketId) && <div id="scan-desk" />}
           {marketLocked && <AccessNotice kind={marketAccess} feature={`ตลาด ${market.label}`} returnTo={authReturn} loginHref={loginHref} />}
           {marketId==='thai'&&<div id="section-overview" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='stage2'}><ThaiScreenerDashboard apiUrl={ownerPreview?'/api/owner-preview?market=thai&view=thai':'/api/thai-screener'} ownerPreview={ownerPreview} authenticated={rights?.authenticated} compact visible={thaiView==='stage2'} signalAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.autoPickFeed):null} voiceAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.voiceAlerts):null} telegramVipAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.telegramVip):null} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={symbol=>selectLedgerSymbol(symbol,'thai')} onOpenStyleScanner={()=>navigateTo('scanner')} onResults={()=>navigateTo('results')} selectedSymbol={asset.symbol} favoritesRequest={favoritesOpenRequest} onRowsLoaded={setThaiRows} onOpenXray={setThaiXrayRow} onSendToSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}}/></div>}
           {marketId==='thai'&&thaiView==='heatmap'&&<MarketSectorHeatmap market="thai" rows={thaiRows} onOpenXray={setThaiXrayRow} onSelectChart={selectAsset}/>}

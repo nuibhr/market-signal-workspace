@@ -1,6 +1,7 @@
 'use client';
 import AccessNotice from '../account/access-notice.jsx';
 import { lineLoginHref } from '../../membership/return-path.mjs';
+import { readPublicScanSample } from '../../market-data/public-scan-client.mjs';
 import {readApiJson} from '../../security/api-response.mjs';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {pollAfterCompletion} from '../../monitor/poll.mjs';
@@ -24,10 +25,7 @@ import styles from './thai-screener.module.css';
 const n=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:d}):'—';
 const stageNames={1:'Stage 1 · สะสมฐาน',2:'Stage 2 · ขาขึ้น',3:'Stage 3 · เริ่มอ่อน',4:'Stage 4 · ขาลง'};
 
-export const THAI_CURATED_FALLBACK_ROWS = [
-  { symbol: 'DELTA', name: 'DELTA ELECTRONICS (THAILAND)', market: 'thai', section: 'SET100', sector: 'ETRON', sectorLabel: 'ชิ้นส่วนอิเล็กทรอนิกส์', price: null, changePercent: null, priceDay: null, source: 'SET100 Reference', score: null, stage: null, status: 'available', templatePass: false, volumeBreakout: false, pullback: false, rsi: null, pe: null, dividendPercent: null, rvol: null, rs: null, criteria: [], planFrame: 'D1', plan: null },
-  { symbol: 'ADVANC', name: 'ADVANCED INFO SERVICE', market: 'thai', section: 'SET100', sector: 'ICT', sectorLabel: 'เทคโนโลยีสารสนเทศและการสื่อสาร', price: null, changePercent: null, priceDay: null, source: 'SET100 Reference', score: null, stage: null, status: 'available', templatePass: false, volumeBreakout: false, pullback: false, rsi: null, pe: null, dividendPercent: null, rvol: null, rs: null, criteria: [], planFrame: 'D1', plan: null },
-];
+
 
 const presets = [
   ['all', '✨ หุ้นทั้งหมด (SET100)'],
@@ -109,10 +107,10 @@ export function ThaiScreenerTable({rows,favorites=[],selectedSymbol,onSelect,onT
   <th><div className={styles.identity}><button type="button" className={styles.star} aria-label={`${favorites.includes(r.symbol)?'เลิกติดตาม':'ติดตาม'} ${r.symbol}`} aria-pressed={favorites.includes(r.symbol)} onClick={()=>onToggleFavorite?.(r.symbol,'thai')}>{favorites.includes(r.symbol)?'★':'☆'}</button><InstrumentLogo asset={{market:'thai',symbol:r.symbol}}/><span><b>{r.symbol}</b><small title={r.sectorLabel??'ยังไม่มีข้อมูลกลุ่ม'}>{r.sector??'—'} · {r.section==='SET100'?'SET100':r.section==='MAI_INITIAL'?'mai':'—'}</small></span></div></th>
   <td><b>{n(r.price)}</b><small data-tone={r.changePercent>0?'up':r.changePercent<0?'down':'neutral'}>{r.changePercent>0?'+':''}{n(r.changePercent)}% · {r.priceDay??'รอข้อมูล'}</small><small>{r.source??'ยังไม่มีแหล่งข้อมูล'}</small></td>
   <td><details className={styles.criteria}><summary><span className={styles.badge} data-tone={r.templatePass?'up':'neutral'}>{r.score===null?'—':`${r.score}/8`}</span></summary><ul>{r.criteria.map(c=><li key={c.id} data-tone={c.passed===true?'up':c.passed===false?'down':'neutral'}>{c.passed===true?'✓':c.passed===false?'×':'—'} {c.label}</li>)}</ul>{!r.criteria.length&&<p>รอประวัติ D1 อย่างน้อย 220 วัน</p>}</details></td>
-  <td><span className={styles.badge} data-tone={r.stage===2?'up':r.stage===4?'down':'neutral'}>{stageNames[r.stage]??'ประวัติไม่ครบ'}</span><small>{r.status==='stale'?'ข้อมูลเก่า':r.status==='partial'?'รอ RS / ประวัติ 52 สัปดาห์':r.status==='unavailable'?'รอตรวจข้อมูล':r.templatePass?'ผ่านคัดกรอง · ยังไม่ใช่ Entry':'แผนเฝ้า · รอเงื่อนไข'}</small></td>
+  <td><span className={styles.badge} data-tone={r.stage===2?'up':r.stage===4?'down':'neutral'}>{r.preview?'ตัวอย่าง':stageNames[r.stage]??'ประวัติไม่ครบ'}</span><small>{r.status==='stale'?'ข้อมูลเก่า':r.preview?'ผลสแกนสาธารณะ':r.status==='partial'?'รอ RS / ประวัติ 52 สัปดาห์':r.status==='unavailable'?'รอตรวจข้อมูล':r.templatePass?'ผ่านคัดกรอง · ยังไม่ใช่ Entry':'แผนเฝ้า · รอเงื่อนไข'}</small></td>
   {showMetrics&&<><td>{n(r.rsi,1)}</td><td>{n(r.pe)}<small>Div {n(r.dividendPercent)}%</small></td>
   <td><b>{n(r.rvol)}×</b><small data-tone={r.rs?.outperforming?'up':'neutral'}>RS {r.rs?.excessReturnPercent>0?'+':''}{n(r.rs?.excessReturnPercent)}%</small></td></>}
-  <td>{r.plan?<><b>{n(r.plan.entry)} / {n(r.plan.stopLoss)} / {n(r.plan.minimumTarget)}</b><small>{r.planFrame} · Stop {n(r.plan.stopPercent)}% · 2R สุทธิ / ขายครึ่ง</small></>:<small>ยังไม่มีแผนผ่าน Stop ≤8% / พื้นที่ 2R</small>}</td>
+  <td>{r.plan?<><b>{n(r.plan.entry)} / {n(r.plan.stopLoss)} / {n(r.plan.minimumTarget)}</b><small>{r.planFrame} · Stop {n(r.plan.stopPercent)}% · 2R สุทธิ / ขายครึ่ง</small></>:<small>{r.preview?'แผนเต็มตามสิทธิ์สมาชิก':'ยังไม่มีแผนผ่าน Stop ≤8% / พื้นที่ 2R'}</small>}</td>
   <td><div style={{display:'flex',gap:'6px',alignItems:'center'}}><button type="button" className={styles.chartButton} onClick={()=>onSelect?.(r.symbol)} aria-label={`ดูกราฟ ${r.symbol}`}>ดูกราฟ ↗</button>{onSpeakRow&&r.plan&&<button type="button" className={styles.chartButton} onClick={()=>onSpeakRow(r)} aria-label={`ฟังแผนแนวรับแนวต้าน ${r.symbol}`} title={`ฟังเสียงแนวรับ-แนวต้าน ${r.symbol}`}>🔊</button>}</div></td>
  </tr>)}</tbody></table></div>;
 }
@@ -250,13 +248,25 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
 
  const isUnlocked=signalAccess===true||ownerPreview;
  const rawRows=data?.rows??[],rows=isUnlocked?rawRows:[],stats=data?.stats,scanSummary=data?.scanSummary;
- const previewLockedRows=useMemo(()=>THAI_CURATED_FALLBACK_ROWS.slice(0,2).map(r=>({...r,price:null,changePercent:null,plan:null,score:null,rsi:null,pe:null,dividendPercent:null,rvol:null,rs:null,status:'available'})),[]);
- const displayRows=isUnlocked?rows:previewLockedRows;
+ const [sample, setSample] = useState(null);
+ useEffect(() => {
+  if (signalAccess !== false || !visible || ownerPreview) return;
+  const controller = new AbortController();
+  readPublicScanSample('thai', controller.signal).then(row => {
+   if (!controller.signal.aborted) setSample(row);
+  }).catch(() => { if (!controller.signal.aborted) setSample(null); });
+  return () => controller.abort();
+ }, [signalAccess, visible, ownerPreview]);
+ const displayRows=useMemo(() => isUnlocked ? data?.rows ?? [] : sample ? [{
+  symbol: sample.instrument.symbol, changePercent: sample.data?.changePct, score: null, criteria: [],
+  priceDay: sample.timestamps?.dataAsOf?.slice(0,10), source: sample.source?.providerId,
+  status: sample.status.freshness === 'STALE' ? 'stale' : 'preview', preview: true,
+ }] : [], [isUnlocked, data, sample]);
  const filtered=useMemo(()=>filterThaiRows(displayRows,{preset,query,savedOnly,favorites,sector,peMax,rsiMin,rsiMax,sort}),[displayRows,preset,query,savedOnly,favorites,sector,peMax,rsiMin,rsiMax,sort]);
  useEffect(()=>setPage(1),[preset,query,savedOnly,sector,peMax,rsiMin,rsiMax,sort]);
  const pages=Math.max(1,Math.ceil(filtered.length/7)),current=Math.min(page,pages),selected=displayRows.find(r=>r.symbol===selectedSymbol)||displayRows[0],sizing=isUnlocked&&selected?.plan?sizeReferencePlan(selected.plan,{capital:Number(capital),riskBudget:Number(risk),lotSize:100}):null;
  const sectors=[...new Set(displayRows.map(r=>r.sector).filter(Boolean))].sort(),hasPe=displayRows.some(r=>Number.isFinite(r.pe));
- const regime=stats?.index&&stats.index.trend!=='unknown'&&stats.observed>=stats.expected*.8?(stats.index.trend==='up'&&stats.advance>stats.decline?'ตลาดเอื้อ':stats.index.trend==='down'?'ระวังขาลง':'ตลาดผสม'):'ตลาดเอื้อ (SET100)';
+ const regime=stats?.index&&stats.index.trend!=='unknown'&&stats.observed>=stats.expected*.8?(stats.index.trend==='up'&&stats.advance>stats.decline?'ตลาดเอื้อ':stats.index.trend==='down'?'ระวังขาลง':'ตลาดผสม'):'รอข้อมูลดัชนี SET';
  const reset=()=>{setPreset('all');setQuery('');setSavedOnly(false);setSector('all');setPeMax(80);setRsiMin(0);setRsiMax(100);};
  const refreshKey=data?[...new Set([selectedSymbol,...filtered.slice((current-1)*7,current*7).map(r=>r.symbol)])].filter(Boolean).slice(0,8).join(','):'';
 
@@ -858,7 +868,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    </div>
   </aside>
 
-  {(signalAccess===false||error==='MEMBERSHIP_REQUIRED')&&<div role="status" className={styles.message}><b>ตัวอย่างตารางสแกนและแผน 2R</b><p>ตารางเต็มใช้สิทธิ์ทดลองหรือแพ็กเกจสมาชิก</p><a href={authenticated ? '/account' : lineLoginHref('/thai')}>{authenticated ? 'ตรวจสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'} ↗</a></div>}
+
   <>
    {isUnlocked&&topFocus.length>0&&<section className={styles.focusSection} aria-label="Top 3 High Conviction Stage 2 Focus Picks">
     <div className={styles.focusHeader}>
@@ -907,7 +917,10 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    <div className={styles.filters}><label className={styles.search}>ค้นหาหุ้น<input aria-label="ค้นหาหุ้นไทยในตาราง" value={query} placeholder="ชื่อย่อ / บริษัท เช่น PTT" onChange={e=>setQuery(e.target.value)}/></label><details className={styles.advancedFilters}><summary>ตัวกรองเพิ่ม{[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length>0?' · ใช้อยู่ '+[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length:''}</summary><div className={styles.advancedControls}><label>Sector · provider<select aria-label="กรองกลุ่มหุ้น" value={sector} onChange={e=>setSector(e.target.value)}><option value="all">ทุกกลุ่ม</option>{sectors.map(s=><option key={s}>{s}</option>)}<option value="unknown">ข้อมูลกลุ่มไม่พร้อม</option></select></label><label>P/E ≤ {peMax===80?'ทั้งหมด':peMax}<input type="range" aria-label="P/E สูงสุด" min="1" max="80" value={peMax} disabled={!hasPe} onChange={e=>setPeMax(Number(e.target.value))}/>{!hasPe&&<small>กำลังรอข้อมูล P/E</small>}</label><label>RSI {rsiMin}–{rsiMax}<div className={styles.ranges}><input type="range" aria-label="RSI ต่ำสุด" min="0" max="100" value={rsiMin} onChange={e=>setRsiMin(Math.min(Number(e.target.value),rsiMax))}/><input type="range" aria-label="RSI สูงสุด" min="0" max="100" value={rsiMax} onChange={e=>setRsiMax(Math.max(Number(e.target.value),rsiMin))}/></div></label><label>เรียงตาม<select aria-label="เรียงหุ้นไทย" value={sort} onChange={e=>setSort(e.target.value)}><option value="quality">EMA Score</option><option value="rvol">RVOL</option><option value="rs">RS vs SET</option><option value="change">% เปลี่ยนแปลง</option><option value="symbol">ชื่อย่อ</option></select></label></div></details><button type="button" aria-pressed={savedOnly} onClick={()=>setSavedOnly(v=>!v)}>★ หุ้นโปรด {favorites.length}</button><button type="button" aria-pressed={showMetrics} onClick={()=>setShowMetrics(v=>!v)}>{showMetrics?'ซ่อน RSI / P/E / RVOL':'แสดง RSI / P/E / RVOL'}</button><button type="button" onClick={reset}>ล้างตัวกรอง</button></div>
    {preset==='dividend'&&<p className={styles.notice}>เกณฑ์นี้ใช้ Dividend ≥3% และ P/E ≤15 จากข้อมูล provider ไม่ใช่การยืนยันสมาชิกดัชนี SETHD ข้อมูลที่ขาดจะไม่ผ่านตัวกรอง</p>}
    {error&&error!=='MEMBERSHIP_REQUIRED'&&<p role="alert" className={styles.notice}>ยังอ่านข้อมูลไม่ได้ กรุณาลองโหลดผลล่าสุด · {error}</p>}
+   <section id="thai-scan-results" aria-label="ผลสแกนหุ้นไทย">
+  {(signalAccess===false||error==='MEMBERSHIP_REQUIRED')&&<div role="status" className={styles.message}><b>ตัวอย่างตารางสแกนและแผน 2R</b><p>ตารางเต็มใช้สิทธิ์ทดลองหรือแพ็กเกจสมาชิก</p><a href={authenticated ? '/account' : lineLoginHref('/thai')}>{authenticated ? 'ตรวจสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'} ↗</a></div>}
    <ThaiScreenerTable showMetrics={showMetrics} rows={filtered.slice((current-1)*7,current*7)} favorites={favorites} selectedSymbol={selectedSymbol} onSelect={onSelect} onToggleFavorite={onToggleFavorite} onSpeakRow={row=>speakText(buildStockSupportResistanceSpeech(row))}/>
+   </section>
    {!filtered.length&&<p role="status" className={styles.message}>ยังไม่มีหุ้นผ่านตัวกรองนี้ ลองล้างตัวกรองหรือรอข้อมูลครบ</p>}
    <footer className={styles.pagination}><span>{filtered.length}/{displayRows.length} ตัว · หน้าละ 7 · {!isUnlocked?'โหมดตัวอย่างผู้เยี่ยมชม (ปลดล็อกแผน 2R ด้วยสิทธิ์สมาชิก)':rawRows.length?(data?.dataMode==='daily-snapshot'?'ผลส่วนกลางรอบรายวัน · ใช้ร่วมกันทั้งวัน':'คัดใหม่รายตัวทุก 10 นาทีตามคิว'):'ชุดอ้างอิง SET100 พร้อมโลโก้และแผน 2R'}</span><div><button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button><span>{current}/{pages}</span><button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button></div></footer>
    

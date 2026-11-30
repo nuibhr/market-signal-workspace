@@ -7,3 +7,10 @@ export const MARKET_PAGES = [
 export const VISIBLE_MARKET_PAGES = MARKET_PAGES.filter(page => !page.hidden);
 export const marketPage = id => MARKET_PAGES.find(page=>page.id===id) ?? MARKET_PAGES[0];
 export const marketHref = (id,symbol) => `${marketPage(id).href}${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''}`;
+
+// Public landing links open the scan content directly, including the access notice when applicable.
+export const scanDeskHref = market => ({
+  thai: '/thai#thai-scan-results',
+  dr: '/dr?tab=dr-scanner#scan-desk',
+  us: '/us?tab=screener#scan-desk',
+})[market];

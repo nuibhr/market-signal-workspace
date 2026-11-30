@@ -21,10 +21,12 @@ export async function GET(request) {
   } catch {
     member = null;
   }
+  const configured = isConfigured();
   return Response.json(
     {
-      enabled: Boolean(liffId && isConfigured()),
-      liffId: isConfigured() ? liffId : null,
+      configured,
+      enabled: Boolean(liffId && configured),
+      liffId: configured ? liffId : null,
       authenticated: Boolean(member && !member.demo),
     },
     { headers: privateHeaders }

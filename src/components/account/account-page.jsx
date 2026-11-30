@@ -85,7 +85,7 @@ export default function AccountPage({initialData=null, returnTo=null}) {
   useEffect(() => { refresh().catch(() => { setError('โหลดข้อมูลบัญชีไม่ได้'); setLoading(false); }); }, [refresh]);
   useEffect(() => {
     const status = new URLSearchParams(window.location.search).get('auth');
-    if (status === 'cancelled') setError('ยกเลิกการเข้าสู่ระบบ LINE แล้ว');
+    if (status === 'cancelled') setMessage('ยกเลิกการเข้าสู่ระบบ LINE แล้ว');
     if (status === 'unavailable') setError('การเข้าสู่ระบบ LINE ยังไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง');
     if (status === 'failed') setError('เข้าสู่ระบบ LINE ไม่สำเร็จ กรุณาลองใหม่');
     if (status === 'ok' && data?.account) setMessage('เข้าสู่ระบบ LINE สำเร็จ');
@@ -178,9 +178,10 @@ export default function AccountPage({initialData=null, returnTo=null}) {
             {rights?.expiresAt && (
               <span className="account-expiry-pill">สิ้นสุด {date(rights.expiresAt)}</span>
             )}
-            <a className="account-primary account-hero-cta" href={account ? trial?.canStart ? '#start-trial' : returnTo || '/thai' : data?.configured ? loginHref : '#membership-plans'}>
-              {account ? <>{trial?.canStart ? 'เริ่มทดลอง 7 วัน' : returnTo ? 'กลับไปยังหน้าที่เปิดไว้' : 'เปิดหน้าตลาด'} <ArrowRight size={15} /></> : <>เข้าสู่ระบบ LINE <ArrowRight size={15} /></>}
+            <a className="account-primary account-hero-cta" href={account ? trial?.canStart ? '#start-trial' : returnTo || '/thai' : data?.configured ? loginHref : returnTo || '/'}>
+              {account ? <>{trial?.canStart ? 'เริ่มทดลอง 7 วัน' : returnTo ? 'กลับไปยังหน้าที่เปิดไว้' : 'เปิดหน้าตลาด'} <ArrowRight size={15} /></> : <>{data?.configured ? 'เข้าสู่ระบบ LINE' : 'กลับไปดูตลาด'} <ArrowRight size={15} /></>}
             </a>
+            {!account && returnTo && data?.configured && <a className="account-secondary" href={returnTo}>ดูต่อโดยไม่เข้าสู่ระบบ</a>}
           </div>
         </div>
       </div>

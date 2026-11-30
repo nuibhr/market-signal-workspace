@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { scanDeskHref } from '../../markets/market-pages.mjs';
+import { lineLoginHref } from '../../membership/return-path.mjs';
 import { isLineBrowser } from '../../membership/liff-client.mjs';
 import { readSavedReferralCode, saveReferralCode } from './referral-tracker.jsx';
 
@@ -31,40 +33,60 @@ export default function LiffBridge() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    if (!isLineBrowser(navigator.userAgent, window.location.search)) return undefined;
+    const url = new URL(window.location.href);
+    const marketPage = ['/thai', '/dr', '/us'].includes(url.pathname);
+    const connect = marketPage && url.searchParams.get('lineLogin') === '1';
+    if (!isLineBrowser(navigator.userAgent, url.search) && !connect) return;
+    const callback = isLineBrowser('', url.search);
+    const destination = connect ? scanDeskHref(url.pathname.slice(1)) : url.pathname;
+    const preview = marketPage || url.pathname === '/';
+    // Allow LIFF to resolve its launch URL, but keep browsing a public preview voluntary.
+    if ((preview && !connect && !callback) ||
+        (url.pathname === '/account' && ['cancelled', 'failed', 'unavailable'].includes(url.searchParams.get('auth')))) return;
 
     let cancelled = false;
+    const accountStatus = status => {
+      if (!cancelled) window.location.replace('/account?auth=' + status + '&from=' + encodeURIComponent(destination));
+    };
     (async () => {
       try {
         const res = await fetch('/api/auth/line/liff', { cache: 'no-store' });
-        if (!res.ok) return;
+        if (!res.ok) throw new Error('LINE configuration unavailable');
         const cfg = await res.json();
-        if (cancelled || !cfg?.enabled || !cfg?.liffId) return;
+        if (cancelled) return;
+        if (!cfg?.enabled || !cfg.liffId) {
+          if (connect) window.location.replace(lineLoginHref(destination));
+          return;
+        }
 
         const liff = await loadLiffSdk();
         if (cancelled || !liff) return;
-
         await liff.init({ liffId: cfg.liffId });
         if (cancelled) return;
         window.__NUGAOM_LIFF__ = liff;
-
-        if (cfg.authenticated) return;
+        if (cfg.authenticated) {
+          if (connect) window.location.replace(destination);
+          return;
+        }
+        if (preview && !connect) return;
+        if (connect && url.searchParams.has('error')) { accountStatus('cancelled'); return; }
 
         // Cooldown guard prevents reload loops if cookies are blocked.
         let lastTs = 0;
         try { lastTs = Number(window.sessionStorage.getItem(ATTEMPT_KEY) || 0); } catch {}
-        if (Date.now() - lastTs < 15_000) return;
+        if (!connect && Date.now() - lastTs < 15_000) return;
 
         if (!liff.isLoggedIn()) {
-          if (liff.isInClient()) {
+          if (connect && liff.isInClient()) { accountStatus('failed'); return; }
+          if (connect || liff.isInClient()) {
             try { window.sessionStorage.setItem(ATTEMPT_KEY, String(Date.now())); } catch {}
-            liff.login({ redirectUri: window.location.href });
+            liff.login({ redirectUri: connect ? url.origin + url.pathname + '?lineLogin=1' : url.href });
           }
           return;
         }
 
         const idToken = typeof liff.getIDToken === 'function' ? liff.getIDToken() : '';
-        if (!idToken) return;
+        if (!idToken) { if (connect) accountStatus('failed'); return; }
 
         const urlRef = new URLSearchParams(window.location.search).get('ref')?.trim();
         const refCode = (urlRef ? saveReferralCode(urlRef) : null) || readSavedReferralCode() || undefined;
@@ -77,11 +99,14 @@ export default function LiffBridge() {
           body: JSON.stringify({ idToken, ...(refCode ? { refCode } : {}) }),
         });
         if (!cancelled && authRes.ok) {
-          window.location.reload();
+          if (connect) window.location.replace(destination);
+          else window.location.reload();
         } else if (!cancelled) {
+          if (connect) accountStatus('failed');
           setSigningIn(false);
         }
       } catch {
+        if (connect) accountStatus('failed');
         if (!cancelled) setSigningIn(false);
       }
     })();

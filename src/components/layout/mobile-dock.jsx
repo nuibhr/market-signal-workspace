@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { scanDeskHref } from '../../markets/market-pages.mjs';
 import { usePathname } from 'next/navigation';
 import { CandlestickChart, Globe2, Home, Users, User } from 'lucide-react';
 
@@ -25,7 +26,7 @@ export default function MobileDock() {
           return (
             <Link
               key={item.href}
-              href={item.href}
+              href={pathname === '/' ? scanDeskHref(item.href.slice(1)) ?? item.href : item.href}
               className={`ng-dock-item ${isActive ? 'is-active' : ''}`}
               aria-current={isActive ? 'page' : undefined}
             >

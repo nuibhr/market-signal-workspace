@@ -3556,3 +3556,57 @@
     animation: none !important;
   }
 }
+
+/* A guest can read a market sample before choosing to connect their account. */
+.ng-scan-preview, .ng-mobile-menu { display: none; }
+@media (max-width: 768px) {
+  .ng-landing > :is(.ng-spotlight-wrap, .ng-robot-hero, .ng-principles),
+  .ng-header > .ng-nav-capsule, .ng-header-actions { display: none; }
+  .ng-header { gap: 8px; flex-wrap: nowrap; padding: 8px 16px; min-height: auto; }
+  .ng-brand { min-width: 0; }
+  .ng-brand small { font-size: 8px; letter-spacing: 1px; }
+  .ng-mobile-menu { display: block; margin-left: auto; }
+  .ng-mobile-menu summary { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px; color: #cde0eb; cursor: pointer; font-size: 14px; }
+  .ng-mobile-menu summary::-webkit-details-marker { display: none; }
+  .ng-mobile-menu .ng-nav-capsule {
+    position: absolute; top: 100%; right: 12px; width: min(340px, calc(100% - 24px)); max-height: 60dvh;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px; border-radius: 14px; overflow-y: auto; padding: 10px; background: #10212f;
+  }
+  .ng-mobile-menu .ng-nav-link { min-height: 44px; padding: 6px 10px; }
+  .ng-mobile-menu :is(.ng-nav-badge, .ng-nav-divider) { display: none; }
+  .ng-scan-preview {
+    display: block; padding: 22px max(16px, calc((100% - 510px) / 2)) 26px;
+    background: radial-gradient(ellipse at 100% 8%, #13353888, transparent 60%), #07121e;
+    color: #f1f7fa; font-family: 'Prompt', sans-serif;
+  }
+  .ng-scan-preview h1 { font-size: clamp(27px, 7.6vw, 37px); line-height: 1.32; letter-spacing: -.045em; }
+  .ng-scan-preview h1 span { color: #86e6ba; }
+  .ng-scan-preview .ng-scan-intro { margin: 3px 0 16px; font-size: 14px; color: #b9cad7; }
+  .ng-scan-sheet { background: #12232f; border: 1px solid #35515d; border-radius: 18px; overflow: hidden; padding: 16px; }
+  .ng-scan-preview h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 1.45; }
+  .ng-scan-sheet h2 svg { color: #8de7c0; }
+  .ng-scan-markets { display: flex; gap: 4px; margin: 12px 0 4px; padding: 3px; border-radius: 12px; background: #081522; }
+  .ng-scan-markets button {
+    flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent;
+    font: inherit; font-size: 14px; color: #c0cfdb; cursor: pointer;
+  }
+  .ng-scan-markets button[aria-pressed=true] { background: #25473f; color: #b6ffda; font-weight: 600; }
+  .ng-scan-result { display: flex; flex-direction: column; justify-content: center; min-height: 106px; gap: 9px; padding: 12px 0; }
+  .ng-scan-quote { display: flex; align-items: center; gap: 10px; }
+  .ng-scan-quote strong { font: 700 clamp(20px, 6.4vw, 29px)/1.2 'Inter', sans-serif; overflow-wrap: anywhere; }
+  .ng-scan-change { margin-left: auto; text-align: right; flex: none; }
+  .ng-scan-change b { display: block; font: 650 20px/1.2 'Inter', sans-serif; font-variant-numeric: tabular-nums; }
+  .ng-scan-change[data-direction=up] b { color: #8aebbd; }
+  .ng-scan-change[data-direction=down] b { color: #ffb1b5; }
+  .ng-scan-change small, .ng-scan-result p { font-size: 12px; color: #b5c9d4; }
+  .ng-scan-retry { align-self: flex-start; min-height: 44px; background: transparent; border: 0; color: #9aeaca; text-decoration: underline; cursor: pointer; }
+  .ng-landing .ng-scan-desk, .ng-scan-consent a, .ng-scan-member {
+    display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; border-radius: 10px; font-size: 15px; font-weight: 600;
+  }
+  .ng-landing .ng-scan-desk { background: #96ebc4; color: #0b2923; }
+  .ng-scan-consent { margin-top: 17px; }
+  .ng-scan-consent h2 svg { color: #b3cad9; }
+  .ng-scan-consent p { color: #b9cad7; margin: 4px 0 10px; font-size: 13px; line-height: 1.6; }
+  .ng-scan-consent a { color: #ccf6df; border: 1px solid #44675e; background: #132a29; }
+  .ng-scan-consent small { color: #c3d3dd; }
+}
