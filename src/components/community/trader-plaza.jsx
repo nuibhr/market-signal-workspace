@@ -850,6 +850,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   <button
                     key={lvl}
                     type="button"
+                    aria-pressed={zoom === lvl}
                     className={`${styles.zoomBtn} ${zoom === lvl ? styles.zoomBtnActive : ''}`}
                     onClick={() => setZoom(lvl)}
                   >
@@ -1012,10 +1013,9 @@ export default function TraderPlaza({ initialSnapshot }) {
                 ref={worldCanvasRef}
                 className={`${styles.worldCanvas} ${selectPlayers ? '' : styles.walkMode} ${walking ? styles.worldCanvasWalking : ''} ${draggingCam ? styles.worldCanvasDragging : ''}`}
                 style={{
-                  width: WORLD_W * zoom,
-                  height: WORLD_H * zoom,
-                  transform: `translate3d(${cam.x}px, ${cam.y}px, 0)`,
-                  '--map-scale': zoom <= 0.45 ? 0.64 : zoom <= 0.7 ? 0.85 : 1,
+                  width: WORLD_W,
+                  height: WORLD_H,
+                  transform: `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${zoom})`,
                 }}
                 onClick={e => {
                   if (suppressClickRef.current) return;
@@ -1302,7 +1302,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                 <div
                   data-interactive="1"
                   className={`${styles.actorPin} ${styles.actorPinSelf} ${styles.walkingActor}`}
-                  style={{ left: `${pos.x}%`, top: `${pos.y}%`, zIndex: Math.round(pos.y) + 12 }}
+                  style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
                 >
                   {activeEmote && EMOTE_TEXT[activeEmote] && (
                     <span className={styles.emotePop}>{EMOTE_TEXT[activeEmote]}</span>

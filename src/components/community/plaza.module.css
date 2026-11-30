@@ -765,8 +765,15 @@
   z-index: 30;
 }
 
-.actorPinSelf {
-  z-index: 20;
+/* Keep the local avatar visible even under a hovered market sign.
+   Only its action buttons take clicks; empty space still reaches the map. */
+.worldCanvas .actorPinSelf {
+  z-index: 150;
+  pointer-events: none;
+}
+
+.worldCanvas:not(.walkMode) .actorPinSelf > button {
+  pointer-events: auto;
 }
 
 .actorPinGm {
@@ -877,7 +884,7 @@
 }
 
 .eventBoardImg {
-  height: calc(154px * var(--map-scale, 1));
+  height: 154px;
   width: auto;
   object-fit: contain;
   position: relative;
@@ -886,7 +893,7 @@
 }
 
 .midKioskImg {
-  height: calc(146px * var(--map-scale, 1));
+  height: 146px;
   width: auto;
   object-fit: contain;
   position: relative;
@@ -895,7 +902,7 @@
 }
 
 .vipHouseImg {
-  height: calc(158px * var(--map-scale, 1));
+  height: 158px;
   width: auto;
   object-fit: contain;
   position: relative;
@@ -1125,9 +1132,9 @@
 
 /* Uniform, balanced RPG sprite heights across every single character & pet */
 .spriteImg {
-  height: calc(112px * var(--map-scale, 1));
+  height: 112px;
   width: auto;
-  max-width: calc(112px * var(--map-scale, 1));
+  max-width: 112px;
   object-fit: contain;
   object-position: bottom center;
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
@@ -1136,19 +1143,19 @@
 }
 
 .spriteImgSelf {
-  height: calc(116px * var(--map-scale, 1));
-  max-width: calc(116px * var(--map-scale, 1));
+  height: 116px;
+  max-width: 116px;
 }
 
 .spriteImgGm {
-  height: calc(118px * var(--map-scale, 1));
-  max-width: calc(118px * var(--map-scale, 1));
+  height: 118px;
+  max-width: 118px;
 }
 
 .petImg {
-  height: calc(46px * var(--map-scale, 1));
+  height: 46px;
   width: auto;
-  max-width: calc(52px * var(--map-scale, 1));
+  max-width: 52px;
   margin-left: -14px;
   margin-bottom: 2px;
   z-index: 3;
@@ -1913,7 +1920,7 @@
 }
 .actorCompact .equippedBody > .spriteImg {
   height: auto;
-  max-height: calc(112px * var(--map-scale, 1));
+  max-height: 112px;
 }
 .wornGear {
   position: absolute;
