@@ -293,24 +293,3 @@
     grid-template-columns: 1fr;
   }
 }
-
-.mobileTools { display: none; }
-@media (max-width: 700px) {
-  .dockGrid, .dockActionRow, .scopePill, .dockTitleMeta p, .focusChip { display: none; }
-  .dockHead { margin-bottom: 8px; }
-  .mascotFrame { width: 28px; height: 28px; }
-  .mobileTools { display: grid; gap: 4px; }
-  .quickTools, .extraTools { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0,1fr)); }
-  .mobileTools a, .mobileTools button, .mobileTools summary {
-    min-height: 44px; box-sizing: border-box; display: flex; align-items: center;
-    justify-content: center; gap: 5px; padding: 5px; font-size: 13px; line-height: 1.2;
-    text-align: center; text-decoration: none; border-radius: 10px; cursor: pointer;
-    background: #172638; color: #edf5fb; border: 1px solid #38485b;
-  }
-  .mobileTools [aria-current] { color: #111c26; background: var(--dock-accent); font-weight: 750; }
-  .mobileTools summary { justify-content: space-between; background: transparent; border: 0; color: #c6d7e3; }
-  .mobileTools summary::-webkit-details-marker { display:none; }
-  .mobileTools details[open] summary svg { transform: rotate(180deg); }
-  .extraTools { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .mobileTools :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-}

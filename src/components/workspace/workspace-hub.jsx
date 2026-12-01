@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import MarketNavigation from '../layout/market-navigation.jsx';
 import { Activity, Bell, BookOpen, CalendarDays, CandlestickChart, ChartNoAxesCombined, ChevronDown, CircleHelp, Compass, Gauge, GraduationCap, LayoutDashboard, LockKeyhole, Newspaper, Radar, RefreshCw, Search, ShieldCheck, Sparkles, Star, Wallet } from 'lucide-react';
 import MemberAvatar from '../account/member-avatar.jsx';
+import { NavEmblem } from '../layout/nav-emblems.jsx';
+import { buildReturnHref } from '../layout/return-context.mjs';
 import { ALL_ASSETS } from '../../markets/catalog.mjs';
 
 // Streamlined 2-group navigation: every shortcut opens a live view or quick modal with zero dead clicks.
@@ -36,7 +38,7 @@ const GROUPS = [
   },
 ];
 
-export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, account, loginHref = '/account', hasRealBars, favoriteCount, mobileOpen: controlledMobileOpen, onMobileOpenChange }) {
+export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, account, loginHref = '/account', hasRealBars, favoriteCount, mobileOpen: controlledMobileOpen, onMobileOpenChange, mobileScanView, mobileScanLabel = 'ผลสแกน', mobileActiveView, mobileViews = [], onMobileViewChange }) {
   const [expanded, setExpanded] = useState(['core', 'intel-tools']);
   const [internalMobileOpen, setInternalMobileOpen] = useState(false);
   const mobileOpen = typeof controlledMobileOpen === 'boolean' ? controlledMobileOpen : internalMobileOpen;
@@ -45,11 +47,29 @@ export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, acco
     const group = GROUPS.find(item => item.items.some(([id]) => id === activeNav));
     if (group) setExpanded(current => current.includes(group.id) ? current : [...current, group.id]);
   }, [activeNav]);
+  const mobileSheet = useRef(null);
   useEffect(() => {
     if (!mobileOpen) return undefined;
-    const closeOnEscape = event => { if (event.key === 'Escape') setMobileOpen(false); };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
+    const trigger = document.activeElement;
+    const sheet = mobileSheet.current;
+    if (!sheet) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    sheet.querySelector('button')?.focus();
+    const handleKey = event => {
+      if (event.key === 'Escape') { event.preventDefault(); setMobileOpen(false); return; }
+      if (event.key !== 'Tab') return;
+      const items = [...sheet.querySelectorAll('button, a[href]')];
+      const first = items[0], last = items.at(-1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      document.body.style.overflow = previousOverflow;
+      trigger?.focus({preventScroll:true});
+    };
   }, [mobileOpen, setMobileOpen]);
   const toggle = id => setExpanded(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   const mobileNavigate = id => { setMobileOpen(false); onNavigate(id); };
@@ -76,7 +96,70 @@ export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, acco
       <div className="engine-card"><div className="engine-heading">สถานะข้อมูล <span className={hasRealBars ? 'real-pill' : 'demo-pill'}>{hasRealBars ? 'OHLC จริง' : 'รอฟีด'}</span></div><p>ราคาและผลสัญญาณแสดงเฉพาะข้อมูลที่เชื่อมได้ พร้อมที่มาและเวลา</p></div>
     </div>
     <div className="sidebar-foot">NUGAOM <span>ทุกวัน เริ่มจากข้อมูล</span></div>
-  </aside><nav className="hub-mobile-dock" aria-label="เมนูมือถือ"><button type="button" className={activeNav === 'overview' ? 'active' : ''} onClick={() => onNavigate('overview')}><LayoutDashboard size={20} /><span>วันนี้</span></button><button type="button" className={activeNav === 'scanner' ? 'active' : ''} onClick={() => onNavigate('scanner')}><Radar size={20} /><span>สแกน</span></button><button type="button" className={activeNav === 'results' ? 'active' : ''} onClick={() => onNavigate('results')}><ChartNoAxesCombined size={20} /><span>ผลงาน</span></button><a className="hub-mobile-line" href={loginHref}><span className="hub-line-icon">LINE</span><span>{isGuest ? 'เข้า LINE' : 'บัญชี'}</span></a><button type="button" onClick={() => setMobileOpen(true)} aria-expanded={mobileOpen}><Compass size={20} /><span>ทั้งหมด</span></button></nav>{mobileOpen && <div className="hub-mobile-scrim" onClick={() => setMobileOpen(false)}><div className="hub-mobile-sheet" role="dialog" aria-modal="true" aria-label="เครื่องมือทั้งหมดของ Nugaom" onClick={event => event.stopPropagation()}><div className="hub-mobile-sheet-head"><strong>เครื่องมือทั้งหมด</strong><button type="button" onClick={() => setMobileOpen(false)} aria-label="ปิดเมนู">×</button></div><a className="hub-mobile-membership" href={loginHref}><span className="hub-line-icon">LINE</span><span>{isGuest ? 'เข้าสู่ระบบด้วย LINE · ทดลองฟรี 7 วัน' : `มุมสมาชิก · ${rights?.label}`}</span><span>↗</span></a><MarketNavigation current={marketId}/>{GROUPS.map((group, index) => <div key={group.id} className="hub-mobile-group"><strong>0{index + 1} / {group.label}</strong><div>{group.items.map(([id, label, Icon]) => <button type="button" key={id} className={activeNav === id ? 'active' : ''} onClick={() => mobileNavigate(id)}><Icon size={18} />{label}</button>)}</div></div>)}</div></div>}</>;
+  </aside>
+    <nav className="hub-mobile-dock" aria-label="เมนูหลักบนมือถือ">
+      {mobileScanView ? <>
+        <button type="button" className={mobileActiveView===mobileScanView ? 'hub-mobile-primary active' : 'hub-mobile-primary'}
+          aria-current={mobileActiveView===mobileScanView ? 'location' : undefined} onClick={() => onNavigate('scan-results')}>
+          <Radar size={20} /><span>{mobileScanLabel}</span>
+        </button>
+        <button type="button" className={activeNav==='chart' ? 'active' : ''} aria-current={activeNav==='chart' ? 'location' : undefined}
+          onClick={() => onNavigate('chart')}><CandlestickChart size={20} /><span>กราฟราคา</span></button>
+        <button type="button" className={activeNav==='watchlist' ? 'active' : ''} aria-current={activeNav==='watchlist' ? 'location' : undefined}
+          onClick={() => onNavigate('saved-stocks')}><Star size={20} /><span>หุ้นโปรด</span></button>
+      </> : <>
+        <button type="button" className={activeNav==='overview' ? 'active' : ''} onClick={() => onNavigate('overview')}><LayoutDashboard size={20} /><span>วันนี้</span></button>
+        <button type="button" className={activeNav==='scanner' ? 'active' : ''} onClick={() => onNavigate('scanner')}><Radar size={20} /><span>สแกน</span></button>
+        <button type="button" className={activeNav==='results' ? 'active' : ''} onClick={() => onNavigate('results')}><ChartNoAxesCombined size={20} /><span>ผลงาน</span></button>
+      </>}
+      <a className="hub-mobile-line" href={loginHref}><span className="hub-line-icon" aria-hidden="true">LINE</span><span>{isGuest ? 'เข้า LINE' : 'บัญชี'}</span></a>
+      <button type="button" onClick={() => setMobileOpen(true)} aria-expanded={mobileOpen} aria-haspopup="dialog">
+        <Compass size={20} /><span>{mobileScanView ? 'เครื่องมือ' : 'ทั้งหมด'}</span>
+      </button>
+    </nav>
+    {mobileOpen && <div className="hub-mobile-scrim" onClick={() => setMobileOpen(false)}>
+      <div className="hub-mobile-sheet" ref={mobileSheet} role="dialog" aria-modal="true" aria-labelledby="workspace-tools-title" onClick={event => event.stopPropagation()}>
+        <div className="hub-mobile-sheet-head">
+          <strong id="workspace-tools-title">{mobileScanView ? 'เครื่องมือ' : 'เครื่องมือทั้งหมด'}</strong>
+          <button type="button" onClick={() => setMobileOpen(false)} aria-label="ปิดเมนู">×</button>
+        </div>
+        {mobileScanView ? <>
+          <div className="hub-mobile-group">
+            <strong>วิเคราะห์และวางแผน</strong>
+            <div>
+              {mobileViews.filter(view => ![mobileScanView,'chart'].includes(view.id)).map(view => (
+                <button type="button" key={view.id} className={mobileActiveView===view.id ? 'active' : ''}
+                  aria-current={mobileActiveView===view.id ? 'location' : undefined}
+                  onClick={() => { setMobileOpen(false); onMobileViewChange(view.id); }}>
+                  <NavEmblem kind={view.emblem} size={18} />{view.mobileLabel ?? view.label}
+                </button>
+              ))}
+              <button type="button" onClick={() => mobileNavigate('scanner')}><Radar size={18} />ตั้งเงื่อนไขสแกน</button>
+              <button type="button" onClick={() => mobileNavigate('research')}><BookOpen size={18} />วิจัยหุ้นด้วย AI</button>
+              <button type="button" onClick={() => mobileNavigate('backtest')}><Activity size={18} />ทดสอบกลยุทธ์</button>
+              {marketId==='tfex' && <button type="button" onClick={() => mobileNavigate('risk')}><Gauge size={18} />คำนวณความเสี่ยง</button>}
+              {['us','tfex'].includes(marketId) && <button type="button" onClick={() => mobileNavigate('results')}><ChartNoAxesCombined size={18} />ผลงานย้อนหลัง</button>}
+            </div>
+          </div>
+          <div className="hub-mobile-group">
+            <strong>ข่าว ชุมชน และบริการ</strong>
+            <div>
+              <button type="button" onClick={() => mobileNavigate('news')}><Newspaper size={18} />ข่าวและปฏิทิน</button>
+              <Link href={buildReturnHref('/community',`/${marketId}`)} onClick={() => setMobileOpen(false)}><NavEmblem kind="community" size={18} />ลานคอมมู</Link>
+              <Link href="/" onClick={() => setMobileOpen(false)}><NavEmblem kind="home" size={18} />หน้าแรก</Link>
+              <button type="button" onClick={() => mobileNavigate('portfolio')}><ShieldCheck size={18} />เปิดพอร์ตพันธมิตร</button>
+            </div>
+          </div>
+        </> : <>
+          <a className="hub-mobile-membership" href={loginHref}><span className="hub-line-icon">LINE</span><span>{isGuest ? 'เข้าสู่ระบบด้วย LINE · ทดลองฟรี 7 วัน' : `มุมสมาชิก · ${rights?.label}`}</span><span>↗</span></a>
+          <MarketNavigation current={marketId}/>
+          {GROUPS.map(group => <div key={group.id} className="hub-mobile-group"><strong>{group.label}</strong>
+            <div>{group.items.map(([id, label, Icon]) => <button type="button" key={id} className={activeNav === id ? 'active' : ''} onClick={() => mobileNavigate(id)}><Icon size={18} />{label}</button>)}</div>
+          </div>)}
+        </>}
+      </div>
+    </div>}
+  </>;
 }
 
 export function WatchlistModalPanel({ market, favorites = [], onSelect, onToggleFavorite, onOpenSearch }) {

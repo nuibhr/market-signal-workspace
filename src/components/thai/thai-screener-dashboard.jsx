@@ -405,8 +405,37 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
 
  const doctorAnalysis=doctorResult&&!doctorResult.notInList?getDoctorAnalysis(doctorResult):null;
 
+ const scanControls = <>
+   <nav className={styles.presets} aria-label="รูปแบบคัดกรอง">
+    {presets.map(([id,label])=><button key={id} type="button" aria-pressed={preset===id} onClick={()=>setPreset(id)}>{label}</button>)}
+   </nav>
+
+   {PRESET_TIPS[preset]&&<div className={styles.presetGuidance}>
+    <span>💡 <strong>คำแนะนำระบบ:</strong> {PRESET_TIPS[preset]}</span>
+   </div>}
+
+   <div className={styles.filters}><label className={styles.search}>ค้นหาหุ้น<input aria-label="ค้นหาหุ้นไทยในตาราง" value={query} placeholder="ชื่อย่อ / บริษัท เช่น PTT" onChange={e=>setQuery(e.target.value)}/></label><details className={styles.advancedFilters}><summary>ตัวกรองเพิ่ม{[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length>0?' · ใช้อยู่ '+[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length:''}</summary><div className={styles.advancedControls}><label>Sector · provider<select aria-label="กรองกลุ่มหุ้น" value={sector} onChange={e=>setSector(e.target.value)}><option value="all">ทุกกลุ่ม</option>{sectors.map(s=><option key={s}>{s}</option>)}<option value="unknown">ข้อมูลกลุ่มไม่พร้อม</option></select></label><label>P/E ≤ {peMax===80?'ทั้งหมด':peMax}<input type="range" aria-label="P/E สูงสุด" min="1" max="80" value={peMax} disabled={!hasPe} onChange={e=>setPeMax(Number(e.target.value))}/>{!hasPe&&<small>กำลังรอข้อมูล P/E</small>}</label><label>RSI {rsiMin}–{rsiMax}<div className={styles.ranges}><input type="range" aria-label="RSI ต่ำสุด" min="0" max="100" value={rsiMin} onChange={e=>setRsiMin(Math.min(Number(e.target.value),rsiMax))}/><input type="range" aria-label="RSI สูงสุด" min="0" max="100" value={rsiMax} onChange={e=>setRsiMax(Math.max(Number(e.target.value),rsiMin))}/></div></label><label>เรียงตาม<select aria-label="เรียงหุ้นไทย" value={sort} onChange={e=>setSort(e.target.value)}><option value="quality">EMA Score</option><option value="rvol">RVOL</option><option value="rs">RS vs SET</option><option value="change">% เปลี่ยนแปลง</option><option value="symbol">ชื่อย่อ</option></select></label></div></details><button type="button" aria-pressed={savedOnly} onClick={()=>setSavedOnly(v=>!v)}>★ หุ้นโปรด {favorites.length}</button><button type="button" aria-pressed={showMetrics} onClick={()=>setShowMetrics(v=>!v)}>{showMetrics?'ซ่อน RSI / P/E / RVOL':'แสดง RSI / P/E / RVOL'}</button><button type="button" onClick={reset}>ล้างตัวกรอง</button></div>
+   {preset==='dividend'&&<p className={styles.notice}>เกณฑ์นี้ใช้ Dividend ≥3% และ P/E ≤15 จากข้อมูล provider ไม่ใช่การยืนยันสมาชิกดัชนี SETHD ข้อมูลที่ขาดจะไม่ผ่านตัวกรอง</p>}
+ </>;
+ const scanResults = <section id="thai-scan-results" aria-label="ผลสแกนหุ้นไทย">
+   {compact ? (
+    <details className={styles.scanControlToggle}>
+      <summary>ตัวกรองผลสแกน</summary>
+      {scanControls}
+    </details>
+   ) : scanControls}
+   {error&&error!=='MEMBERSHIP_REQUIRED'&&<p role="alert" className={styles.notice}>ยังอ่านข้อมูลไม่ได้ กรุณาลองโหลดผลล่าสุด · {error}</p>}
+  {(signalAccess===false||error==='MEMBERSHIP_REQUIRED')&&<div role="status" className={styles.message}><b>ตัวอย่างตารางสแกนและแผน 2R</b><p>ตารางเต็มใช้สิทธิ์ทดลองหรือแพ็กเกจสมาชิก</p><a href={authenticated ? '/account' : lineLoginHref('/thai')}>{authenticated ? 'ตรวจสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'} ↗</a></div>}
+   <ThaiScreenerTable showMetrics={showMetrics} rows={filtered.slice((current-1)*7,current*7)} favorites={favorites} selectedSymbol={selectedSymbol} onSelect={onSelect} onToggleFavorite={onToggleFavorite} onSpeakRow={row=>speakText(buildStockSupportResistanceSpeech(row))}/>
+
+   {!filtered.length&&<p role="status" className={styles.message}>ยังไม่มีหุ้นผ่านตัวกรองนี้ ลองล้างตัวกรองหรือรอข้อมูลครบ</p>}
+   <footer className={styles.pagination}><span>{filtered.length}/{displayRows.length} ตัว · หน้าละ 7 · {!isUnlocked?'โหมดตัวอย่างผู้เยี่ยมชม (ปลดล็อกแผน 2R ด้วยสิทธิ์สมาชิก)':rawRows.length?(data?.dataMode==='daily-snapshot'?'ผลส่วนกลางรอบรายวัน · ใช้ร่วมกันทั้งวัน':'คัดใหม่รายตัวทุก 10 นาทีตามคิว'):'ชุดอ้างอิง SET100 พร้อมโลโก้และแผน 2R'}</span><div><button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button><span>{current}/{pages}</span><button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button></div></footer>
+ </section>;
+
  return <section id="section-auto-pick" className={`${styles.dashboard} ${compact?styles.compact:''}`} aria-label="Thai Stock Screener">
-  {compact?<header className={styles.compactHeader}><div><h2>ระบบคัดหุ้นขาขึ้น &amp; เช็คแนวรับแนวต้าน</h2><p>วิเคราะห์ Trend Template · กรอบความเสี่ยง 2R · {scanSummary?`สแกนครบ ${scanSummary.evaluatedTotal}/${scanSummary.catalogTotal} หุ้น · คัดเฉพาะ ${rawRows.length} ตัวเด่นแบบไม่ซ้ำรอบก่อน`:'คัดเฉพาะหุ้นที่ความได้เปรียบสูง'}</p></div><button type="button" disabled={busy||signalAccess!==true} onClick={()=>setRevision(v=>v+1)}>{busy?'กำลังโหลด…':'↻ โหลดข้อมูลล่าสุด'}</button></header>:<>  <header className={styles.header}><div><span className={styles.eyebrow}>THAI EQUITIES / SET100 + mai</span><h1>ตลาดหุ้นไทย <span>Decision Terminal</span></h1><p>คัดหุ้น · เก็บไว้เฝ้า · เปิดกราฟ · ติดตามผล ในหน้าเดียว{scanSummary?` · สแกนครบ ${scanSummary.evaluatedTotal}/${scanSummary.catalogTotal} หุ้น คัดออก ${rawRows.length} ตัว (ไม่ซ้ำ)`:''}</p></div><div className={styles.actions}><button type="button" onClick={onOpenStyleScanner}>สแกนตามสไตล์ (Multi-Strategy) ↗</button><a href="#section-radar">Strategy Radar ↓</a><a href="#chart-panel">กราฟ {selectedSymbol} ↓</a><a href="#section-results" onClick={event=>{if(onResults){event.preventDefault();onResults();}}}>Trade Ledger (100 ไม้)</a><button type="button" disabled={busy||signalAccess!==true} onClick={()=>setRevision(v=>v+1)}>{busy?'กำลังโหลด…':'↻ โหลดผลล่าสุด'}</button></div></header></>}
+  {compact?<header className={styles.compactHeader}><div><h2>ผลสแกนหุ้นไทย</h2><p>วิเคราะห์ Trend Template · กรอบความเสี่ยง 2R · {scanSummary?`สแกนครบ ${scanSummary.evaluatedTotal}/${scanSummary.catalogTotal} หุ้น · คัดเฉพาะ ${rawRows.length} ตัวเด่นแบบไม่ซ้ำรอบก่อน`:'คัดเฉพาะหุ้นที่ความได้เปรียบสูง'}</p></div><button type="button" disabled={busy||signalAccess!==true} onClick={()=>setRevision(v=>v+1)}>{busy?'กำลังโหลด…':'↻ โหลดข้อมูลล่าสุด'}</button></header>:<>  <header className={styles.header}><div><span className={styles.eyebrow}>THAI EQUITIES / SET100 + mai</span><h1>ตลาดหุ้นไทย <span>Decision Terminal</span></h1><p>คัดหุ้น · เก็บไว้เฝ้า · เปิดกราฟ · ติดตามผล ในหน้าเดียว{scanSummary?` · สแกนครบ ${scanSummary.evaluatedTotal}/${scanSummary.catalogTotal} หุ้น คัดออก ${rawRows.length} ตัว (ไม่ซ้ำ)`:''}</p></div><div className={styles.actions}><button type="button" onClick={onOpenStyleScanner}>สแกนตามสไตล์ (Multi-Strategy) ↗</button><a href="#section-radar">Strategy Radar ↓</a><a href="#chart-panel">กราฟ {selectedSymbol} ↓</a><a href="#section-results" onClick={event=>{if(onResults){event.preventDefault();onResults();}}}>Trade Ledger (100 ไม้)</a><button type="button" disabled={busy||signalAccess!==true} onClick={()=>setRevision(v=>v+1)}>{busy?'กำลังโหลด…':'↻ โหลดผลล่าสุด'}</button></div></header></>}
+
+  {compact && scanResults}
 
   {/* ─── 0. ศูนย์ตอบโจทย์นักลงทุนไทย 3 รอบประจำวัน (09:30 / 13:30 / 17:30) + เช็คแนวรับแนวต้าน + เสียงแจ้งเตือน ─── */}
   <section className={styles.retailBriefSection} aria-label="โพยเสียงหุ้นไทย 09:30 เช้า 13:30 บ่าย และ 17:30 การบ้านหุ้นเย็นนี้">
@@ -906,24 +935,8 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
     </div>
    </section>}
 
-   <nav className={styles.presets} aria-label="รูปแบบคัดกรอง">
-    {presets.map(([id,label])=><button key={id} type="button" aria-pressed={preset===id} onClick={()=>setPreset(id)}>{label}</button>)}
-   </nav>
+   {!compact && scanResults}
 
-   {PRESET_TIPS[preset]&&<div className={styles.presetGuidance}>
-    <span>💡 <strong>คำแนะนำระบบ:</strong> {PRESET_TIPS[preset]}</span>
-   </div>}
-
-   <div className={styles.filters}><label className={styles.search}>ค้นหาหุ้น<input aria-label="ค้นหาหุ้นไทยในตาราง" value={query} placeholder="ชื่อย่อ / บริษัท เช่น PTT" onChange={e=>setQuery(e.target.value)}/></label><details className={styles.advancedFilters}><summary>ตัวกรองเพิ่ม{[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length>0?' · ใช้อยู่ '+[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length:''}</summary><div className={styles.advancedControls}><label>Sector · provider<select aria-label="กรองกลุ่มหุ้น" value={sector} onChange={e=>setSector(e.target.value)}><option value="all">ทุกกลุ่ม</option>{sectors.map(s=><option key={s}>{s}</option>)}<option value="unknown">ข้อมูลกลุ่มไม่พร้อม</option></select></label><label>P/E ≤ {peMax===80?'ทั้งหมด':peMax}<input type="range" aria-label="P/E สูงสุด" min="1" max="80" value={peMax} disabled={!hasPe} onChange={e=>setPeMax(Number(e.target.value))}/>{!hasPe&&<small>กำลังรอข้อมูล P/E</small>}</label><label>RSI {rsiMin}–{rsiMax}<div className={styles.ranges}><input type="range" aria-label="RSI ต่ำสุด" min="0" max="100" value={rsiMin} onChange={e=>setRsiMin(Math.min(Number(e.target.value),rsiMax))}/><input type="range" aria-label="RSI สูงสุด" min="0" max="100" value={rsiMax} onChange={e=>setRsiMax(Math.max(Number(e.target.value),rsiMin))}/></div></label><label>เรียงตาม<select aria-label="เรียงหุ้นไทย" value={sort} onChange={e=>setSort(e.target.value)}><option value="quality">EMA Score</option><option value="rvol">RVOL</option><option value="rs">RS vs SET</option><option value="change">% เปลี่ยนแปลง</option><option value="symbol">ชื่อย่อ</option></select></label></div></details><button type="button" aria-pressed={savedOnly} onClick={()=>setSavedOnly(v=>!v)}>★ หุ้นโปรด {favorites.length}</button><button type="button" aria-pressed={showMetrics} onClick={()=>setShowMetrics(v=>!v)}>{showMetrics?'ซ่อน RSI / P/E / RVOL':'แสดง RSI / P/E / RVOL'}</button><button type="button" onClick={reset}>ล้างตัวกรอง</button></div>
-   {preset==='dividend'&&<p className={styles.notice}>เกณฑ์นี้ใช้ Dividend ≥3% และ P/E ≤15 จากข้อมูล provider ไม่ใช่การยืนยันสมาชิกดัชนี SETHD ข้อมูลที่ขาดจะไม่ผ่านตัวกรอง</p>}
-   {error&&error!=='MEMBERSHIP_REQUIRED'&&<p role="alert" className={styles.notice}>ยังอ่านข้อมูลไม่ได้ กรุณาลองโหลดผลล่าสุด · {error}</p>}
-   <section id="thai-scan-results" aria-label="ผลสแกนหุ้นไทย">
-  {(signalAccess===false||error==='MEMBERSHIP_REQUIRED')&&<div role="status" className={styles.message}><b>ตัวอย่างตารางสแกนและแผน 2R</b><p>ตารางเต็มใช้สิทธิ์ทดลองหรือแพ็กเกจสมาชิก</p><a href={authenticated ? '/account' : lineLoginHref('/thai')}>{authenticated ? 'ตรวจสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'} ↗</a></div>}
-   <ThaiScreenerTable showMetrics={showMetrics} rows={filtered.slice((current-1)*7,current*7)} favorites={favorites} selectedSymbol={selectedSymbol} onSelect={onSelect} onToggleFavorite={onToggleFavorite} onSpeakRow={row=>speakText(buildStockSupportResistanceSpeech(row))}/>
-   </section>
-   {!filtered.length&&<p role="status" className={styles.message}>ยังไม่มีหุ้นผ่านตัวกรองนี้ ลองล้างตัวกรองหรือรอข้อมูลครบ</p>}
-   <footer className={styles.pagination}><span>{filtered.length}/{displayRows.length} ตัว · หน้าละ 7 · {!isUnlocked?'โหมดตัวอย่างผู้เยี่ยมชม (ปลดล็อกแผน 2R ด้วยสิทธิ์สมาชิก)':rawRows.length?(data?.dataMode==='daily-snapshot'?'ผลส่วนกลางรอบรายวัน · ใช้ร่วมกันทั้งวัน':'คัดใหม่รายตัวทุก 10 นาทีตามคิว'):'ชุดอ้างอิง SET100 พร้อมโลโก้และแผน 2R'}</span><div><button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button><span>{current}/{pages}</span><button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button></div></footer>
-   
    <div className={styles.elevatedSizing} aria-label="โต๊ะคำนวณขนาดไม้ 2R Position Sizing">
     <div className={styles.sizingHead}>
      <strong>🎯 โต๊ะคำนวณขนาดไม้ 2R Position Sizing · {selectedSymbol}</strong>

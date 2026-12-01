@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import {useRouter} from 'next/navigation';
 import MarketNavigation from '../layout/market-navigation.jsx';
-import {marketPage,marketHref} from '../../markets/market-pages.mjs';
+import {marketPage,marketHref,scanDeskHref} from '../../markets/market-pages.mjs';
 import SignalDesk from '../signals/signal-desk.jsx';
 import {SoundControl} from '../monitor/monitor-provider.jsx';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
@@ -40,7 +40,7 @@ import TfexTerminal from '../tfex/tfex-terminal.jsx';
 import OwnerDataPreview from '../admin/owner-data-preview.jsx';
 import UsStage2Desk from '../us/us-stage2-desk.jsx';
 import UsWorkspaceNav, { US_VIEWS } from '../us/us-workspace-nav.jsx';
-import DrWorkspaceNav, { drTabForHash } from '../dr/dr-workspace-nav.jsx';
+import DrWorkspaceNav, { DR_VIEWS, drTabForHash } from '../dr/dr-workspace-nav.jsx';
 import MarketSectorHeatmap from '../market-command/market-sector-heatmap.jsx';
 import MarketCompareLab from '../market-command/market-compare-lab.jsx';
 import NugaomSizingLab from '../market-command/nugaom-sizing-lab.jsx';
@@ -67,6 +67,10 @@ const DEFAULT_INDICATORS = { ema20: true, ema50: false, sma20: false, bollinger:
 const displaySection = value => value === 'US_STOCKS' ? 'หุ้นสหรัฐฯ' : value === 'US_ETFS' ? 'ETF' : value;
 
 const isStockDesk = market => ['thai','dr','us'].includes(market);
+const MARKET_VIEW_LISTS = {thai:THAI_VIEWS,dr:DR_VIEWS,us:US_VIEWS};
+const SCAN_VIEWS = {thai:'stage2',dr:'dr-scanner',us:'screener'};
+const MOBILE_MARKET_IDS = ['thai','dr','us','tfex'];
+const canUseMobileDesk = () => window.matchMedia('(max-width: 960px)').matches;
 const defaultChartFrame = market => isStockDesk(market) ? '15m' : '1d';
 
 function formatLatestBar(series) {
@@ -292,8 +296,9 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     if(!scroll)return;
     if(target.id==='chart')scrollToChart();
     else requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      const showRows = history && target.id==='stage2' && window.matchMedia('(max-width: 700px)').matches;
-      const section = document.getElementById(showRows?'thai-scan-results':'thai-workspace-navigation');
+      const mobile = canUseMobileDesk();
+      const anchor = mobile ? target.id==='stage2' && history ? 'thai-scan-results' : 'scan-desk' : 'thai-workspace-navigation';
+      const section = document.getElementById(anchor) ?? document.getElementById('scan-desk');
       section?.scrollIntoView({behavior:'smooth',block:'start'});
     }));
   }
@@ -314,7 +319,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       if (target === 'focus') nextUrl.searchParams.delete('tab');
       else nextUrl.searchParams.set('tab', target);
       nextUrl.hash = US_VIEWS.find(view=>view.id===target)?.hash || '';
-      window.history.pushState(null, '', nextUrl);
+      if (nextUrl.href !== window.location.href) window.history.pushState(null, '', nextUrl);
     }
   }
   useEffect(() => {
@@ -322,7 +327,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     const syncUs = () => {
       const hashTab = US_VIEWS.find(view=>view.hash===window.location.hash)?.id;
       const tabParam = new URLSearchParams(window.location.search).get('tab');
-      chooseUsTab(tabParam || hashTab || (initialSymbol ? 'chart' : 'focus'), { history: false });
+      chooseUsTab(tabParam || hashTab || (initialSymbol ? 'chart' : canUseMobileDesk() ? SCAN_VIEWS.us : 'focus'), { history: false });
     };
     syncUs();
     window.addEventListener('popstate', syncUs);
@@ -339,8 +344,8 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       const nextUrl = new URL(window.location.href);
       if (target === 'decision') nextUrl.searchParams.delete('tab');
       else nextUrl.searchParams.set('tab', target);
-      if (target !== 'chart' && nextUrl.hash.includes('chart')) nextUrl.hash = '';
-      window.history.pushState(null, '', nextUrl);
+      nextUrl.hash = DR_VIEWS.find(view=>view.id===target)?.hash || '';
+      if (nextUrl.href !== window.location.href) window.history.pushState(null, '', nextUrl);
     }
     if (!scroll) return;
     if (target === 'chart') {
@@ -348,7 +353,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     } else if (target === 'workflow') {
       requestAnimationFrame(() => document.getElementById('section-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     } else {
-      requestAnimationFrame(() => document.getElementById('dr-workspace-navigation')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      requestAnimationFrame(() => document.getElementById(canUseMobileDesk()?'scan-desk':'dr-workspace-navigation')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     }
   }
   useEffect(() => {
@@ -357,7 +362,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       const tabParam = new URLSearchParams(window.location.search).get('tab');
       const hashTab = drTabForHash(window.location.hash);
       const explicitTarget = Boolean(tabParam || hashTab);
-      chooseDrTab(tabParam || hashTab || (initialSymbol ? 'chart' : 'decision'), {
+      chooseDrTab(tabParam || hashTab || (initialSymbol ? 'chart' : canUseMobileDesk() ? SCAN_VIEWS.dr : 'decision'), {
         history: false,
         scroll: explicitTarget && window.location.hash !== '#scan-desk',
       });
@@ -370,6 +375,23 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       window.removeEventListener('hashchange', syncDr);
     };
   }, [marketId, initialSymbol]);
+
+  function chooseMobileView(view) {
+    setPopup(null);
+    if (marketId==='thai') {
+      chooseThaiView(view);
+    } else if (marketId==='dr') {
+      chooseDrTab(view);
+    } else {
+      chooseUsTab(view);
+      requestAnimationFrame(() => document.getElementById('scan-desk')?.scrollIntoView({behavior:'smooth',block:'start'}));
+    }
+  }
+
+  const stockDesk = isStockDesk(marketId);
+  const marketPicker = stockDesk || marketId==='tfex';
+  const marketView = stockDesk ? {thai:thaiView,dr:drTab,us:usTab}[marketId] : activeNav;
+  const scanView = stockDesk ? SCAN_VIEWS[marketId] : marketPicker ? 'overview' : undefined;
 
   function navigateTo(id) {
     const originPath = ['thai', 'dr', 'us', 'tfex'].includes(marketId) ? `/${marketId}` : '/thai';
@@ -390,6 +412,16 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     }
     setActiveNav(id);
     if (id === 'search') { setPopup('search'); return; }
+    if (id === 'scan-results' && marketPicker) {
+      if (stockDesk) chooseMobileView(scanView);
+      else {
+        setActiveNav('overview');
+        setPopup(null);
+        document.getElementById('scan-desk')?.scrollIntoView({behavior:'smooth',block:'start'});
+      }
+      return;
+    }
+    if (id === 'saved-stocks' && marketPicker) { setPopup('watchlist'); return; }
     if (id === 'watchlist' || id === 'favorites') {
       setFavoritesOpenRequest(value => value + 1);
       const watchEl = document.querySelector('#section-watchlist');
@@ -761,10 +793,11 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   }, [popup]);
 
   return (
-    <div className={`app-frame market-workspace monitor-workspace market-${marketId}`} data-theme="dark" style={{'--market-accent':page.accent,'--market-rgb':page.rgb}}>
+    <div className={`app-frame market-workspace monitor-workspace market-${marketId}${marketPicker?' mobile-market-workspace':''}`} data-theme="dark" style={{'--market-accent':page.accent,'--market-rgb':page.rgb}}>
       <AmbientLiquidGlass isLight={false} />
       <AmbientDepth />
-      <WorkspaceSidebar marketId={marketId} activeNav={effectiveActiveNav} onNavigate={navigateTo} rights={rights} account={memberAccount} loginHref={loginHref} hasRealBars={hasRealBars} favoriteCount={favoriteAssets.length} mobileOpen={mobileMenuOpen} onMobileOpenChange={setMobileMenuOpen} />
+      <WorkspaceSidebar marketId={marketId} activeNav={effectiveActiveNav} onNavigate={navigateTo} rights={rights} account={memberAccount} loginHref={loginHref} hasRealBars={hasRealBars} favoriteCount={favoriteAssets.length} mobileOpen={mobileMenuOpen} onMobileOpenChange={setMobileMenuOpen}
+        mobileScanView={scanView} mobileScanLabel={stockDesk?'ผลสแกน':'สัญญา'} mobileActiveView={popup ? null : marketView} mobileViews={MARKET_VIEW_LISTS[marketId]} onMobileViewChange={chooseMobileView} />
 
       <main className="main-area">
         <header className="topbar">
@@ -797,7 +830,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                 🛡️ หลังบ้าน ↗
               </a>
             )}
-            <a className="monitor-account" href={loginHref}>บัญชีสมาชิก ↗</a>
+            <a className="monitor-account topbar-membership" href={loginHref}>บัญชีสมาชิก ↗</a>
             <SoundControl/>
             <div className="market-clock"><i className={hasRealBars || hasRealQuote ? 'status-dot connected' : 'status-dot'} /> {hasRealBars ? `${liveSeries.fallback ? 'DELAYED / BACKUP' : liveSeries.chartOnly ? String(liveSeries.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live') : hasSettradeConnection ? 'SETTRADE' : String(liveSeries.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live')} · ${TIMEFRAME_LABELS[timeframe]}` : hasRealQuote ? `${hasTfexConnection ? 'TFEX' : marketQuote?.provider === 'webull' ? 'LIVE QUOTE' : 'FMP'} · QUOTE` : 'DATA · PREVIEW'}</div>
           </div>
@@ -805,6 +838,18 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
 
         <div className="page-content">
           <MarketNavigation current={marketId}/>
+          {marketPicker && <nav className="mobile-market-picker" aria-label="เลือกตลาด">
+            {MOBILE_MARKET_IDS.map(id => (
+              <Link key={id} href={scanDeskHref(id) ?? marketPage(id).href} aria-current={id===marketId?'page':undefined}
+                onClick={id===marketId ? event => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  navigateTo('scan-results');
+                } : undefined}>
+                {marketPage(id).label}
+              </Link>
+            ))}
+          </nav>}
           {marketId==='thai'&&<ThaiWorkspaceNav view={thaiView} symbol={asset.symbol} onNavigate={chooseThaiView} onOpenScanner={()=>navigateTo('scanner')}/>}
           {marketId==='dr'&&<DrWorkspaceNav activeTab={drTab} symbol={asset.symbol} drCount={drRows.length} onTabChange={chooseDrTab} onOpenStyleScanner={()=>navigateTo('scanner')}/>}
           {marketId==='us'&&<UsWorkspaceNav activeTab={usTab} symbol={asset.symbol} onTabChange={chooseUsTab} onScrollToChart={scrollToChart}/>}
@@ -823,7 +868,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           </section>}
 
           {ownerPreview&&<OwnerDataPreview market={marketId} onSelect={selectLedgerSymbol}/>}
-          {['dr','us'].includes(marketId) && <div id="scan-desk" />}
+          {marketPicker && <div id="scan-desk" />}
           {marketLocked && !chartOpen && <AccessNotice kind={marketAccess} feature={`ตลาด ${market.label}`} returnTo={authReturn} loginHref={loginHref} />}
           {marketId==='thai'&&<div id="section-overview" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='stage2'}><ThaiScreenerDashboard apiUrl={ownerPreview?'/api/owner-preview?market=thai&view=thai':'/api/thai-screener'} ownerPreview={ownerPreview} authenticated={rights?.authenticated} compact visible={thaiView==='stage2'} signalAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.autoPickFeed):null} voiceAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.voiceAlerts):null} telegramVipAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.telegramVip):null} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={symbol=>selectLedgerSymbol(symbol,'thai')} onOpenStyleScanner={()=>navigateTo('scanner')} onResults={()=>navigateTo('results')} selectedSymbol={asset.symbol} favoritesRequest={favoritesOpenRequest} onRowsLoaded={setThaiRows} onOpenXray={setThaiXrayRow} onSendToSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}}/></div>}
           {marketId==='thai'&&thaiView==='heatmap'&&<MarketSectorHeatmap market="thai" rows={thaiRows} onOpenXray={setThaiXrayRow} onSelectChart={selectAsset}/>}
@@ -1119,7 +1164,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
 
       {popup && <div className="modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPopup(null); }}>
         <section ref={modalRef} tabIndex={-1} className={`modal-card ${popup === 'chart' ? 'chart-modal' : ''} ${popup === 'results' ? 'results-modal' : ''} ${FEATURE_ITEMS.some(([key]) => key === popup) ? 'feature-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="popup-title">
-          <div className="modal-heading"><div><span className="eyebrow">{popup === 'search' ? 'NUGAOM AI PICK / SYMBOL UNIVERSE' : FEATURE_ITEMS.some(([key]) => key === popup) ? 'NUGAOM AI PICK / CONNECTED WORKSPACE' : 'NUGAOM AI PICK / WORKSPACE'}</span><h2 id="popup-title">{popup === 'search' ? 'ค้นหาสินทรัพย์ 5 ตลาด' : popup === 'watchlist' ? 'Watchlist (หุ้นโปรด)' : popup === 'chart' ? `${asset.symbol} · กราฟ` : { membership: 'สิทธิสมาชิก', financial: 'Financial Check', learn: 'เริ่มต้นใช้งาน', roadmap: 'สถานะและแผนพัฒนา', calendar: 'ปฏิทินเศรษฐกิจ', dividends: 'ปันผลหุ้นไทย · XD', results: 'ประวัติ & ผลงานสัญญาณ' }[popup] ?? FEATURE_ITEMS.find(([key]) => key === popup)?.[2] ?? 'เครื่องมือกราฟ'}</h2></div><button className="modal-close" aria-label="ปิดหน้าต่าง" onClick={() => setPopup(null)}><X size={18} /></button></div>
+          <div className="modal-heading"><div><span className="eyebrow">{popup === 'search' ? 'NUGAOM AI PICK / SYMBOL UNIVERSE' : FEATURE_ITEMS.some(([key]) => key === popup) ? 'NUGAOM AI PICK / CONNECTED WORKSPACE' : 'NUGAOM AI PICK / WORKSPACE'}</span><h2 id="popup-title">{popup === 'search' ? 'ค้นหาสินทรัพย์ 5 ตลาด' : popup === 'watchlist' ? 'หุ้นโปรด' : popup === 'chart' ? `${asset.symbol} · กราฟ` : { scanner: 'ตั้งเงื่อนไขสแกน', membership: 'สิทธิสมาชิก', financial: 'Financial Check', learn: 'เริ่มต้นใช้งาน', roadmap: 'สถานะและแผนพัฒนา', calendar: 'ปฏิทินเศรษฐกิจ', dividends: 'ปันผลหุ้นไทย · XD', results: 'ประวัติ & ผลงานสัญญาณ' }[popup] ?? FEATURE_ITEMS.find(([key]) => key === popup)?.[2] ?? 'เครื่องมือกราฟ'}</h2></div><button className="modal-close" aria-label="ปิดหน้าต่าง" onClick={() => setPopup(null)}><X size={18} /></button></div>
           {ANALYSIS_FEATURE_ITEMS.some(([key]) => key === popup) && <nav className="feature-modal-nav" aria-label="สลับเครื่องมือวิเคราะห์">{ANALYSIS_FEATURE_ITEMS.map(([key, , label]) => { const FeatureIcon = FEATURE_ICONS[key]; return <button key={key} className={popup === key ? 'selected' : ''} onClick={() => setPopup(key)}><span><FeatureIcon size={14} /></span>{label}</button>; })}</nav>}
           {popup === 'watchlist' && (
             <WatchlistModalPanel
@@ -1139,19 +1184,16 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           )}
           {popup === 'results' && <BacktestPerformanceHub initialMarket={['thai','dr','us'].includes(marketId)?marketId:'thai'} sectionId="modal-results" onSelect={selectLedgerSymbol} authenticated={rights?.authenticated} returnTo={authReturn} />}
           {popup === 'scanner' && (rights?.capabilities?.manualDailyScan && !marketLocked ? <MarketScanner asset={asset} market={market} favorites={favorites} timeframe={timeframe} onSelect={selectAsset} /> : (
-            <AccessNotice kind={marketAccess} feature="สแกนเชิงลึก (Swing / EOD)" returnTo={authReturn} loginHref={loginHref}>
+            <AccessNotice kind={marketAccess} feature="ตั้งเงื่อนไขสแกน (Swing / EOD)" returnTo={authReturn} loginHref={loginHref}>
                 {['thai', 'dr', 'us'].includes(marketId) && (
                   <button
                     type="button"
                     className="feature-primary"
                     onClick={() => {
-                      setPopup(null);
-                      if (marketId === 'dr') chooseDrTab('dr-scanner');
-                      else if (marketId === 'thai') chooseThaiView('stage2');
-                      else if (marketId === 'us') chooseUsTab('screener');
+                      navigateTo('scan-results');
                     }}
                   >
-                    ไปที่เรดาร์คัดหุ้น {market.label} ↗
+                    ดูผลสแกน {market.label}
                   </button>
                 )}
             </AccessNotice>

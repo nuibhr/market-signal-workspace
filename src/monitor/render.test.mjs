@@ -29,8 +29,8 @@ test('Thai workspace exposes stable deep links, one selected view and a reachabl
  for(const view of THAI_VIEWS){
   const html=renderToStaticMarkup(React.createElement(ThaiWorkspaceNav,{view:view.id,symbol:'PTT'}));
   const navigation=html.match(/<nav\b[\s\S]*?<\/nav>/g);
-  assert.equal(navigation.length,2);
-  for (const menu of navigation) assert.equal((menu.match(/aria-current="location"/g)??[]).length,1);
+  assert.equal(navigation.length,1);
+  assert.equal((navigation[0].match(/aria-current="location"/g)??[]).length,1);
   for(const target of THAI_VIEWS)assert.ok(html.includes(`href="${target.hash}"`));
   assert.equal(thaiViewForHash(view.hash),view.id);
   assert.ok(html.includes('สแกนตามสไตล์'));assert.ok(html.includes('PTT'));
@@ -207,8 +207,12 @@ test('Thai workspace nav omits duplicate 3-broker tab and unified Backtest hub r
 
 test('WorkspaceSidebar streamlines customer menu without dead overview label and renders working Watchlist modal',()=>{
   const {WorkspaceSidebar,WatchlistModalPanel}=component('../components/workspace/workspace-hub.jsx');
-  const sidebarHtml=renderToStaticMarkup(React.createElement(WorkspaceSidebar,{marketId:'dr',activeNav:'search',favoriteCount:2,onNavigate:()=>{}}));
+  const sidebarHtml=renderToStaticMarkup(React.createElement(WorkspaceSidebar,{marketId:'dr',activeNav:'scanner',favoriteCount:2,onNavigate:()=>{},mobileScanView:'dr-scanner',mobileActiveView:'dr-scanner',mobileViews:[]}));
   assert.ok(!sidebarHtml.includes('แดชบอร์ดภาพรวมตลาด'));
+  const dock=sidebarHtml.match(/<nav[^>]*aria-label="เมนูหลักบนมือถือ"[\s\S]*?<\/nav>/)?.[0];
+  assert.ok(dock);
+  assert.deepEqual([...dock.matchAll(/<span>([^<]+)<\/span>/g)].map(match=>match[1]),['ผลสแกน','กราฟราคา','หุ้นโปรด','เข้า LINE','เครื่องมือ']);
+  assert.match(dock,/aria-current="location"[^>]*>[\s\S]*?ผลสแกน/);
   for(const label of ['ทางลัดเครื่องมือประจำตลาด','เครื่องมือด่วนประจำวัน','ค้นหาสินทรัพย์ 5 ตลาด','Watchlist (หุ้นโปรด)','สแกน Swing / EOD','กราฟเทคนิค &amp; AI','หนุ่มนักออม 2R Risk']){
     assert.ok(sidebarHtml.includes(label),label);
   }

@@ -1924,13 +1924,37 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
       <div hidden={activeTab !== 'workflow' || (isDrTabsIsolated && drWorkflowSubView === 'picks')}>
         <SignalWorkflow market={resultsMarket} trackRecord={fullBacktest ?? null} onSelect={(symbol, market) => handleGoToChart({ symbol, market: market ?? resultsMarket })} viewRequest={resultsView} onSnapshot={receiveResults} />
       </div>
+      {isDrTabsIsolated && activeTab === 'dr-scanner' && (
+        <div className={styles.subControlStrip}>
+          <div className={styles.subSegmentGroup} role="tablist" aria-label="รูปแบบผลสแกน DR">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={drScannerSubView === 'featured'}
+              className={`${styles.subSegmentBtn} ${drScannerSubView === 'featured' ? styles.subSegmentBtnActive : ''}`}
+              onClick={() => setDrScannerSubView('featured')}
+            >
+              DR คัดเด่น
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={drScannerSubView === 'all'}
+              className={`${styles.subSegmentBtn} ${drScannerSubView === 'all' ? styles.subSegmentBtnActive : ''}`}
+              onClick={() => setDrScannerSubView('all')}
+            >
+              ผลทั้งหมด ({filteredDRs.length})
+            </button>
+          </div>
+        </div>
+      )}
       {(activeTab === 'all-scans' || (isDrTabsIsolated && activeTab === 'dr-scanner' && drScannerSubView === 'all')) && <section className={styles.workflowPanel} aria-label="สแกนรวม">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' }}>
           <div>
             <h3>ผลสแกนกลยุทธ์รวม · ทุกตัวในชุด Radar</h3>
             <p>หน้าเด่นแสดง 5 ตัว ส่วนที่เกินยังอยู่ที่นี่ · รายการเฝ้าดูไม่ใช่การยืนยัน Entry · จำนวนหุ้นที่สแกนไม่เปลี่ยนตามจำนวนที่แสดง</p>
           </div>
-          {isDrTabsIsolated && (
+          {isDrTabsIsolated && activeTab === 'all-scans' && (
             <button
               type="button"
               className={styles.subBackBtn}
@@ -1976,33 +2000,6 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
           ────────────────────────────────────────────────────────────────────────── */}
       {currentMarket !== 'thai' && activeTab === 'dr-scanner' && (!isDrTabsIsolated || drScannerSubView === 'featured') && (
         <div className={styles.tabContent}>
-          {isDrTabsIsolated && (
-            <div className={styles.subControlStrip}>
-              <div className={styles.subSegmentGroup} role="tablist" aria-label="มุมมอง DR80 Scanner">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={drScannerSubView === 'featured'}
-                  className={`${styles.subSegmentBtn} ${drScannerSubView === 'featured' ? styles.subSegmentBtnActive : ''}`}
-                  onClick={() => setDrScannerSubView('featured')}
-                >
-                  ⚡ คัดเด่น DR80 Top 5 &amp; กรอง 16-Point
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={drScannerSubView === 'all'}
-                  className={`${styles.subSegmentBtn} ${drScannerSubView === 'all' ? styles.subSegmentBtnActive : ''}`}
-                  onClick={() => { setAllScanMarket('DR80'); setDrScannerSubView('all'); }}
-                >
-                  📋 สแกนรวมทั้งหมด ({filteredDRs.length}) &amp; Whole Market
-                </button>
-              </div>
-              <button type="button" className={styles.subBackBtn} onClick={() => setActiveTab('dr-bridge')}>
-                ⚔️ เทียบ DR &amp; Arbitrage →
-              </button>
-            </div>
-          )}
           {/* Bloomberg Header Bar */}
           <div className={styles.integrationBanner}>
             <div className={styles.integrationLeft}>
@@ -2130,7 +2127,7 @@ export default function DrStrategyRadar({ onSelectSymbol, currentMarket = 'dr', 
             </div>
           </div>
 
-          <div className={styles.displayLimit}><span>แสดงเด่นสูงสุด 5 ตัว จากผลคัดกรอง {filteredDRs.length} ตัว · เป็นแผนเฝ้าดู ยังไม่ยืนยันเข้า</span><button type="button" onClick={() => isDrTabsIsolated ? (setAllScanMarket('DR80'), setDrScannerSubView('all')) : showAllScans('DR80')}>เปิดสแกนรวม DR ({filteredDRs.length})</button></div>
+          <div className={styles.displayLimit}><span>แสดงเด่นสูงสุด 5 ตัว จากผลคัดกรอง {filteredDRs.length} ตัว · เป็นแผนเฝ้าดู ยังไม่ยืนยันเข้า</span><button type="button" onClick={() => isDrTabsIsolated ? setDrScannerSubView('all') : showAllScans()}>ดูผลทั้งหมด ({filteredDRs.length})</button></div>
           {/* DR Cards Grid */}
           <div className={styles.cardsGrid}>
             {rankedRadarRows(filteredDRs).slice(0, FEATURED_LIMIT).map((item, index) => {

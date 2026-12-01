@@ -3,17 +3,16 @@ import { Radar, Sparkles } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { NavEmblem } from '../layout/nav-emblems.jsx';
 import { buildReturnHref } from '../layout/return-context.mjs';
-import MobileDeskNav from '../layout/mobile-desk-nav.jsx';
 import styles from '../layout/command-dock.module.css';
 
 export const DR_VIEWS = [
-  { id: 'decision', hash: '#dr-decision', emblem: 'decision', label: 'Smart Radar & Doctor', note: 'โพย 08:00 / เย็น & หมอเช็ค DR' },
-  { id: 'heatmap', hash: '#dr-heatmap', emblem: 'heatmap', label: 'Global DR Heatmap', note: 'US Tech, จีน/ฮ่องกง, ญี่ปุ่น', badge: 'NEW' },
-  { id: 'dr-bridge', hash: '#dr-bridge', emblem: 'bridge', label: 'Arbitrage & Compare', note: 'ราคาจริง SET vs Fair Value', badge: 'LIVE' },
+  { id: 'decision', mobileLabel: 'แผนเฝ้า DR', hash: '#dr-decision', emblem: 'decision', label: 'Smart Radar & Doctor', note: 'โพย 08:00 / เย็น & หมอเช็ค DR' },
+  { id: 'heatmap', mobileLabel: 'ผังสีกลุ่ม DR', hash: '#dr-heatmap', emblem: 'heatmap', label: 'Global DR Heatmap', note: 'US Tech, จีน/ฮ่องกง, ญี่ปุ่น', badge: 'NEW' },
+  { id: 'dr-bridge', mobileLabel: 'เทียบราคา DR กับหุ้นแม่', hash: '#dr-bridge', emblem: 'bridge', label: 'Arbitrage & Compare', note: 'ราคาจริง SET vs Fair Value', badge: 'LIVE' },
   { id: 'dr-scanner', hash: '#dr-scanner', emblem: 'screener', label: 'DR80 Scanner', note: '16-Point Confluence เต็มชุด' },
   { id: 'weekly', hash: '#dr-weekly', emblem: 'weekly', label: 'สรุปสัปดาห์ & Guidance', note: 'รีวิว DR ย้อนหลัง + หุ้นโลกเด่น', badge: 'NEW' },
-  { id: 'sizing', hash: '#dr-sizing', emblem: 'sizing', label: 'หนุ่มนักออม 2R', note: 'วางไม้ขั้นต่ำ 1 หน่วย + FX' },
-  { id: 'workflow', hash: '#section-results', emblem: 'results', label: '100 ไม้ & Backtest 2R', note: 'ทดสอบ EOD & บันทึกเดินหน้า' },
+  { id: 'sizing', mobileLabel: 'คำนวณขนาดไม้ 2R', hash: '#dr-sizing', emblem: 'sizing', label: 'หนุ่มนักออม 2R', note: 'วางไม้ขั้นต่ำ 1 หน่วย + FX' },
+  { id: 'workflow', mobileLabel: 'ผลงานย้อนหลัง', hash: '#section-results', emblem: 'results', label: '100 ไม้ & Backtest 2R', note: 'ทดสอบ EOD & บันทึกเดินหน้า' },
   { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟเทคนิค (Chart)', note: 'แท่งเทียน & AI วิเคราะห์' },
 ];
 
@@ -65,7 +64,6 @@ export default function DrWorkspaceNav({ activeTab = 'decision', symbol = 'AAPL8
         </span>
       </div>
 
-      <MobileDeskNav views={DR_VIEWS} primary={{decision:'เรดาร์ DR','dr-scanner':'สแกน DR',chart:'กราฟราคา'}} active={activeTab} onNavigate={onTabChange} actions={actions}/>
       <nav aria-label="เลือกเครื่องมือ DR หุ้นโลก" className={styles.dockGrid}>
         {DR_VIEWS.map((v) => {
           const isActive = activeTab === v.id;

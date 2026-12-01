@@ -1279,3 +1279,13 @@
   }
 }
 
+
+.scanControlToggle { margin-bottom: 10px; }
+.scanControlToggle > summary {
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--green);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}

@@ -3046,3 +3046,79 @@
   }
   .app-frame.market-workspace.monitor-workspace[data-theme] .page-content > nav.market-destinations > a { flex: 0 0 auto; width: auto !important; min-height: 44px; }
 }
+
+.mobile-market-picker { display: none; }
+
+@media (max-width: 960px) {
+  .app-frame.market-workspace.mobile-market-workspace[data-theme] .page-content > nav.market-destinations,
+  .mobile-market-workspace .page-content > section[id$="-workspace-navigation"],
+  .mobile-market-workspace .topbar .mobile-menu-trigger,
+  .mobile-market-workspace .topbar .topbar-membership {
+    display: none !important;
+  }
+
+  .mobile-market-picker {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    margin-bottom: 12px;
+    padding: 4px;
+    border: 1px solid #29364a;
+    border-radius: 14px;
+    background: #101a29;
+  }
+
+  .mobile-market-picker a {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    padding: 3px;
+    border-radius: 10px;
+    color: #b9c7d8;
+    text-align: center;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 750;
+  }
+
+  .mobile-market-picker a[aria-current] {
+    color: var(--market-accent);
+    background: rgba(var(--market-rgb), .14);
+    box-shadow: inset 0 0 0 1px rgba(var(--market-rgb), .28);
+  }
+
+  .mobile-market-workspace .hub-mobile-dock button.hub-mobile-primary {
+    background: #183a35;
+    color: #a8f4cf;
+  }
+
+  .mobile-market-workspace .hub-mobile-dock button.hub-mobile-primary.active {
+    background: #9ae9c3;
+    color: #0c2721;
+  }
+
+  .mobile-market-workspace .hub-mobile-group a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, .05);
+    color: #e2e8f0;
+    font-size: 12.5px;
+    font-weight: 750;
+    text-decoration: none;
+  }
+
+  .mobile-market-picker a:focus-visible,
+  .mobile-market-workspace .hub-mobile-dock :focus-visible,
+  .mobile-market-workspace .hub-mobile-sheet :focus-visible {
+    outline: 2px solid #c3f9df;
+    outline-offset: -2px;
+  }
+
+  .mobile-market-workspace :is(#section-overview, #thai-scan-results, #scan-desk) {
+    scroll-margin-top: 158px;
+  }
+}

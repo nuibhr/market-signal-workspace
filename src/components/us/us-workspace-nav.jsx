@@ -1,17 +1,16 @@
 'use client';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { NavEmblem } from '../layout/nav-emblems.jsx';
-import MobileDeskNav from '../layout/mobile-desk-nav.jsx';
 import styles from '../layout/command-dock.module.css';
 
 export const US_VIEWS = [
-  { id: 'focus', hash: '#section-focus', emblem: 'radar', label: 'Smart Radar', note: 'สแกนผู้นำตลาด & Bid/Ask' },
-  { id: 'heatmap', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังสี 11 กลุ่มอุตสาหกรรม' },
-  { id: 'smartmoney', hash: '#section-smartmoney', emblem: 'smartmoney', label: 'Smart Money', note: 'เงินสถาบัน & ETF Flow' },
-  { id: 'compare', hash: '#section-compare', emblem: 'compare', label: 'Compare & DR80', note: 'ชนหุ้นแม่ vs กระดานไทย' },
+  { id: 'focus', mobileLabel: 'เรดาร์หุ้นสหรัฐฯ', hash: '#section-focus', emblem: 'radar', label: 'Smart Radar', note: 'สแกนผู้นำตลาด & Bid/Ask' },
+  { id: 'heatmap', mobileLabel: 'ผังสีกลุ่มหุ้น', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังสี 11 กลุ่มอุตสาหกรรม' },
+  { id: 'smartmoney', mobileLabel: 'ติดตามเงินสถาบัน', hash: '#section-smartmoney', emblem: 'smartmoney', label: 'Smart Money', note: 'เงินสถาบัน & ETF Flow' },
+  { id: 'compare', mobileLabel: 'เทียบหุ้นสหรัฐฯ กับ DR', hash: '#section-compare', emblem: 'compare', label: 'Compare & DR80', note: 'ชนหุ้นแม่ vs กระดานไทย' },
   { id: 'screener', hash: '#section-screener', emblem: 'screener', label: 'Screener', note: 'คัดกรอง Stage 2 ลึก' },
   { id: 'weekly', hash: '#section-weekly', emblem: 'weekly', label: 'สรุปสัปดาห์', note: 'Recap & แผนสัปดาห์หน้า', badge: 'NEW' },
-  { id: 'sizing', hash: '#section-sizing', emblem: 'sizing', label: 'หนุ่มนักออม 2R', note: 'คำนวณไม้ & FX Simulator' },
+  { id: 'sizing', mobileLabel: 'คำนวณขนาดไม้ 2R', hash: '#section-sizing', emblem: 'sizing', label: 'หนุ่มนักออม 2R', note: 'คำนวณไม้ & FX Simulator' },
   { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟแท่งเทียน', note: 'Chart & AI วิเคราะห์' },
 ];
 
@@ -54,7 +53,6 @@ export default function UsWorkspaceNav({ activeTab = 'focus', symbol, onTabChang
         </span>
       </div>
 
-      <MobileDeskNav views={US_VIEWS} primary={{focus:'เรดาร์ US',screener:'สแกนหุ้น',chart:'กราฟราคา'}} active={activeTab} onNavigate={navigate}/>
       <nav aria-label="เลือกเครื่องมือหุ้นสหรัฐฯ" className={styles.dockGrid}>
         {US_VIEWS.map((v) => {
           const isActive = activeTab === v.id;

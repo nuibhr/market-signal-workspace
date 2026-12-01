@@ -3,17 +3,16 @@ import { Sparkles, Radar } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { NavEmblem } from '../layout/nav-emblems.jsx';
 import { buildReturnHref } from '../layout/return-context.mjs';
-import MobileDeskNav from '../layout/mobile-desk-nav.jsx';
 import styles from '../layout/command-dock.module.css';
 
 export const THAI_VIEWS = [
   { id: 'stage2', hash: '#section-auto-pick', emblem: 'screener', label: 'สแกน Stage 2', note: 'คัดหุ้นเด่น & หมอเช็กหุ้น' },
-  { id: 'heatmap', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังสี 8 กลุ่มอุตสาหกรรม', badge: 'NEW' },
-  { id: 'radar', hash: '#section-radar', emblem: 'radar', label: 'เรดาร์สัญญาณสด', note: 'โพยเช้า 09:30 / เย็น 17:30' },
-  { id: 'compare', hash: '#section-compare', emblem: 'compare', label: 'เทียบหุ้น & X-Ray', note: 'Peer Compare & ปันผล', badge: 'NEW' },
+  { id: 'heatmap', mobileLabel: 'ผังสีกลุ่มหุ้น', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังสี 8 กลุ่มอุตสาหกรรม', badge: 'NEW' },
+  { id: 'radar', mobileLabel: 'แผนเฝ้าหุ้นไทย', hash: '#section-radar', emblem: 'radar', label: 'เรดาร์สัญญาณสด', note: 'โพยเช้า 09:30 / เย็น 17:30' },
+  { id: 'compare', mobileLabel: 'เปรียบเทียบหุ้น', hash: '#section-compare', emblem: 'compare', label: 'เทียบหุ้น & X-Ray', note: 'Peer Compare & ปันผล', badge: 'NEW' },
   { id: 'weekly', hash: '#section-weekly', emblem: 'weekly', label: 'สรุปสัปดาห์', note: 'Recap & หุ้นน่าจับตา', badge: 'NEW' },
-  { id: 'sizing', hash: '#section-sizing', emblem: 'sizing', label: 'หนุ่มนักออม 2R', note: 'คำนวณไม้ 100 หุ้น & Tick' },
-  { id: 'results', hash: '#section-results', emblem: 'results', label: 'Backtest & ผลงาน 2R', note: 'สถิติ EOD & บันทึกจริง' },
+  { id: 'sizing', mobileLabel: 'คำนวณขนาดไม้ 2R', hash: '#section-sizing', emblem: 'sizing', label: 'หนุ่มนักออม 2R', note: 'คำนวณไม้ 100 หุ้น & Tick' },
+  { id: 'results', mobileLabel: 'ผลงานย้อนหลัง', hash: '#section-results', emblem: 'results', label: 'Backtest & ผลงาน 2R', note: 'สถิติ EOD & บันทึกจริง' },
   { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟเทคนิค', note: 'แท่งเทียน & AI วิเคราะห์' },
 ];
 
@@ -64,7 +63,6 @@ export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, 
         </span>
       </div>
 
-      <MobileDeskNav views={THAI_VIEWS} primary={{stage2:'สแกนหุ้น',radar:'เรดาร์',chart:'กราฟราคา'}} active={view} onNavigate={onNavigate} actions={actions}/>
       <nav aria-label="เลือกเครื่องมือหุ้นไทย" className={styles.dockGrid}>
         {THAI_VIEWS.map((v) => {
           const isActive = view === v.id;
