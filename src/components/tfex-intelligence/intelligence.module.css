@@ -24,20 +24,20 @@
 }
 
 .app[data-intel-theme=dark] {
-  --paper: #101c18;
-  --panel: #14231f;
-  --wash: #203831;
-  --ink: #edf8f2;
-  --muted: #aec8bd;
-  --line: #30463d;
-  --green: #a1e7c8;
-  --cta: #98edc8;
-  --on-cta: #10271d;
-  --amber: #efd18e;
-  --warm: #3d321d;
-  --red: #ffaeac;
-  --rose: #483031;
-  --bars: #29443a;
+  --paper: #070d18;
+  --panel: #0e1726;
+  --wash: #162338;
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --line: rgba(148, 163, 184, 0.18);
+  --green: #34d399;
+  --cta: #10b981;
+  --on-cta: #ffffff;
+  --amber: #fbbf24;
+  --warm: rgba(245, 158, 11, 0.16);
+  --red: #fb7185;
+  --rose: rgba(244, 63, 94, 0.16);
+  --bars: #1e293b;
   color-scheme: dark;
 }
 
@@ -669,9 +669,112 @@
   min-height: 44px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--paper) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
   padding: 5px 8px;
+}
+
+.compassBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(14, 165, 233, 0.12));
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  margin-bottom: 14px;
+}
+
+.compassCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.compassCopy strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.compassCopy small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.sessionPills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sessionPill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.sessionPillActive {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: var(--green);
+}
+
+.ecoNav {
+  display: grid;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ecoNavLabel {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  text-transform: uppercase;
+  padding: 0 8px 4px;
+}
+
+.ecoNav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ecoNav a:hover {
+  background: var(--wash);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.voiceBtn {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(14, 165, 233, 0.14);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
 }
 
 .riskNumbers dd,.report dd {

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Bell, Check, Copy, Timer } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowDownRight, ArrowUpRight, Bell, Check, Copy, Timer, Volume2 } from 'lucide-react';
 import { contractSize } from '../../tfex-intelligence/risk.mjs';
+import { createSignalSpeaker } from '../../auto-pick/speech.mjs';
 import styles from './intelligence.module.css';
 
 const thb = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 2 });
@@ -29,8 +30,8 @@ const reasons = {
 export function DataBadge({ quality }) {
   return <span className={styles.badge} data-quality={quality ?? 'STALE'}>{quality ?? 'รอตรวจข้อมูล'}</span>;
 }
-export function ModuleTitle({ children, demo }) {
-  return <div className={styles.moduleTitle}><h2>{children}</h2>{demo && <DataBadge quality="DEMO"/>}</div>;
+export function ModuleTitle({ children }) {
+  return <div className={styles.moduleTitle}><h2>{children}</h2></div>;
 }
 
 function tradeText(snapshot, setup, decision) {
@@ -49,11 +50,33 @@ function tradeText(snapshot, setup, decision) {
 
 export function SetupPanel({ snapshot, setup, decision, canCopy, quoteHint }) {
   const [copy, setCopy] = useState({ key: null, text: '', manual: false });
+  const [speaking, setSpeaking] = useState(false);
+  const speakerRef = useRef(null);
   const { scan, signal, quality } = snapshot;
   const demo = quality === 'DEMO';
   const key = (signal?.id ?? setup?.createdAt) + '/' + snapshot.contract?.symbol;
   const state = copy.key === key ? copy : { text: '', manual: false };
   const text = setup ? tradeText(snapshot, setup, decision) : '';
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    speakerRef.current = createSignalSpeaker(window, (st) => setSpeaking(st === 'speaking'));
+    return () => speakerRef.current?.stop();
+  }, []);
+
+  function speakSetup() {
+    if (!setup || !speakerRef.current) return;
+    if (speaking) {
+      speakerRef.current.stop();
+      return;
+    }
+    const sym = snapshot.contract?.symbol || 'TFEX';
+    const sideTh = setup.side === 'LONG' ? 'ฝั่งซื้อ ลอง' : 'ฝั่งขาย ชอร์ต';
+    const speech = `แผนเทรดทีเฟ็กซ์ ${sym} ${sideTh} คะแนน ${setup.score} เต็ม 100 โซนเข้า ${setup.zone.map(fmt).join(' ถึง ')} จุดตัดขาดทุน ${fmt(setup.stop)} เป้าหมายแรก ${fmt(setup.tp1)} และเป้าหมายที่สอง ${fmt(setup.tp2)} ค่ะ`;
+    speakerRef.current.unlock?.();
+    speakerRef.current.play(speech);
+  }
+
   async function copyPlan() {
     try {
       await navigator.clipboard.writeText(text);
@@ -65,7 +88,7 @@ export function SetupPanel({ snapshot, setup, decision, canCopy, quoteHint }) {
   const awards = setup?.awards ?? scan?.awards;
   const context = setup?.reasons ?? scan?.reasons;
   return <section id="tfex-setup" className={`${styles.panel} ${styles.setup}`} aria-labelledby="tfex-setup-label">
-    <div className={styles.moduleTitle}><h2 id="tfex-setup-label">แผนเทรด</h2>{demo && <DataBadge quality="DEMO"/>}</div>
+    <div className={styles.moduleTitle}><h2 id="tfex-setup-label">แผนเทรด</h2></div>
     <div className={styles.decision}><span data-side={decision}>{decision === 'LONG' ? <ArrowUpRight size={19}/> : decision === 'SHORT' ? <ArrowDownRight size={19}/> : <Timer size={17}/>} {decision}</span>
       {Number.isFinite(setup?.score ?? scan?.score) && <strong aria-label="คะแนนตรวจตามเกณฑ์">{setup?.score ?? scan.score}<small>/100</small></strong>}
     </div>
@@ -84,7 +107,10 @@ export function SetupPanel({ snapshot, setup, decision, canCopy, quoteHint }) {
       <p className={styles.small}>{quoteHint ?? 'ใช้ปลายโซนที่เสียเปรียบและต้นทุนต่อสัญญาในการคำนวณ'}</p>
       <button className={styles.primary} type="button" disabled={!canCopy} onClick={copyPlan}>
         {state.text && !state.manual ? <Check size={17}/> : <Copy size={17}/>}
-        {decision === 'WAIT' ? 'คัดลอกแผนรอ' : 'คัดลอกแผน'}
+        {decision === 'WAIT' ? 'คัดลอกแผนรอ' : 'คัดลอกแผนส่ง LINE'}
+      </button>
+      <button className={styles.voiceBtn} type="button" onClick={speakSetup}>
+        <Volume2 size={16}/> {speaking ? '⏹ หยุดเสียงน้องนักออม' : '🔊 ฟังเสียงแผน TFEX'}
       </button>
       <p className={styles.copyStatus} role="status">{state.text}</p>
       {state.manual && <textarea readOnly value={text} onFocus={event => event.target.select()} aria-label="ข้อความแผนเทรด"/>}

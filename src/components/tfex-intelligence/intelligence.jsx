@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { Activity, ArrowLeft, ArrowRight, Bell, ChartCandlestick, CircleGauge, Coins, Moon, RefreshCw, ShieldCheck, Sun, Target } from 'lucide-react';
 import { lineLoginHref } from '../../membership/return-path.mjs';
+import { NotificationBell, SoundControl } from '../monitor/monitor-provider.jsx';
 import { AlertsPanel, BacktestPanel, DataBadge, fmt, RiskPanel, SetupPanel, stamp } from './panels.jsx';
 import styles from './intelligence.module.css';
 
@@ -84,7 +85,8 @@ export default function Intelligence({ mode, initialSnapshot, initialProduct, ri
   const [product, setProduct] = useState(initialProduct);
   const [frame, setFrame] = useState('15m');
   const [section, choose] = useState('setup');
-  const [theme, setTheme] = useState('light');
+  const [theme, setTheme] = useState('dark');
+  const [activeSession, setActiveSession] = useState('morning');
   const [prefs, setPrefs] = useState(null);
   const [alertError, setAlertError] = useState('');
   const [alertLoading, setAlertLoading] = useState(false);
@@ -114,10 +116,16 @@ export default function Intelligence({ mode, initialSnapshot, initialProduct, ri
   useEffect(() => {
     try {
       const saved = localStorage.getItem('nugaom-tfex-theme');
-      if (saved === 'dark') setTheme('dark');
+      if (saved === 'light' || saved === 'dark') setTheme(saved);
       const stored = localStorage.getItem(previewPrefs);
       if (demo && stored) setPrefs({ preferences: JSON.parse(stored), events: [] });
     } catch {}
+    const bkkNow = new Date(Date.now() + 7 * 3600 * 1000);
+    const mins = bkkNow.getUTCHours() * 60 + bkkNow.getUTCMinutes();
+    if (mins >= 18 * 60 + 50 || mins < 3 * 60) setActiveSession('night');
+    else if (mins >= 14 * 60 + 15 && mins <= 17 * 60) setActiveSession('afternoon');
+    else if (mins >= 9 * 60 + 45 && mins <= 12 * 60 + 30) setActiveSession('morning');
+    else setActiveSession('standby');
     const hash = location.hash.replace('#tfex-', '');
     if (tabs.some(tab => tab.key === hash)) choose(hash);
   }, [demo]);
@@ -162,13 +170,25 @@ export default function Intelligence({ mode, initialSnapshot, initialProduct, ri
     <aside className={styles.sidebar}>
       <a href="/" className={styles.brand}><span className={styles.brandMark}>N</span><span>NUGAOM <small>TFEX Intelligence</small></span></a>
       <Menu section={section} choose={choose}/>
+      <nav className={styles.ecoNav} aria-label="สลับตลาด Nugaom">
+        <span className={styles.ecoNavLabel}>สลับตลาดอื่น</span>
+        <a href="/thai">🇹🇭 หุ้นไทย (SET100)</a>
+        <a href="/dr">🌏 DR80 หุ้นโลก</a>
+        <a href="/us">🇺🇸 หุ้นสหรัฐฯ</a>
+        <a href="/playbook">📡 โพยที่ส่งจริง</a>
+        <a href="/community">🏮 ลานนักเทรด</a>
+        <a href="/account">👤 บัญชี &amp; สิทธิ์</a>
+      </nav>
       <a href="/tfex?view=workspace" className={styles.legacy}><ArrowLeft size={16}/> Workspace เดิม</a>
     </aside>
     <div className={styles.mainCol}>
       <header className={styles.header}>
         <a href="/" className={styles.mobileBrand}><span className={styles.brandMark}>N</span>NUGAOM</a>
         <span className={styles.headerLabel}>ตลาดอนุพันธ์ <span>/</span> TFEX Intelligence</span>
-        <div><a className={styles.topLink} href={demo ? returnTo : '/tfex?view=intelligence&product=' + product}>{demo ? 'ข้อมูลจริง' : 'ดู DEMO'} <ArrowRight size={14}/></a>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <NotificationBell />
+          <SoundControl />
+          <a className={styles.topLink} href={demo ? returnTo : '/tfex?view=intelligence&product=' + product}>{demo ? 'ข้อมูลจริง' : 'ดู DEMO'} <ArrowRight size={14}/></a>
           <button className={styles.iconButton} type="button" aria-label={theme === 'dark' ? 'ใช้ธีมสว่าง' : 'ใช้ธีมมืด'} onClick={() => {
             const next = theme === 'dark' ? 'light' : 'dark';
             setTheme(next);
@@ -177,10 +197,28 @@ export default function Intelligence({ mode, initialSnapshot, initialProduct, ri
         </div>
       </header>
       <main className={styles.main}>
-        <div className={styles.heading}><div><h1>TFEX Intelligence</h1><p>สแกนแผนเทรด SET50 และทองคำ</p></div>
+        <div className={styles.heading}><div><h1>TFEX Intelligence</h1><p>สแกนแผนเทรด SET50 และทองคำ (Gold Online) พร้อมกราฟ Pro Chart v5</p></div>
           {demo ? <DataBadge quality="DEMO"/> : <DataBadge quality={quality}/>}
         </div>
-        {demo && <div className={styles.banner}><ShieldCheck size={17}/><span>DEMO ราคา ต้นทุน และสัญญาบนหน้านี้เป็นข้อมูลจำลอง</span></div>}
+        {demo && <div className={styles.banner}><ShieldCheck size={17}/><span>โหมด DEMO พรีวิว — ราคา ต้นทุน และสัญญาเป็นข้อมูลจำลองเพื่อสาธิตเครื่องมือและกราฟ Pro</span></div>}
+        <section className={styles.compassBar} aria-label="เข็มทิศตลาดและรอบเวลา TFEX">
+          <div className={styles.compassCopy}>
+            <strong>
+              🧭 เข็มทิศตลาด ({product === 'S50' ? 'SET50 Futures' : 'Gold Online'}):{' '}
+              {decision === 'LONG' ? '🟢 โมเมนตัมฝั่งซื้อ — เอื้อหุ้นใหญ่ / ฝั่ง Long' : decision === 'SHORT' ? '🔴 แรงขายกดดัน — ระวังแรงเทขาย / ฝั่ง Short' : '🟡 พักตัวรอสัญญาณชัด — เน้นเฝ้าโซนสำคัญ'}
+            </strong>
+            <small>
+              {product === 'S50'
+                ? 'สายหุ้นไทยใช้ดูทิศตลาด SET50 ก่อนเข้าซื้อหุ้นใหญ่ · สมาชิก PRO VIP ปลดล็อกโซนเข้าและแจ้งเตือนสด'
+                : 'สายทองคำเทรดได้ยาวถึง 03:00 น. เหมาะกับคนทำงานประจำที่เฝ้าจอรอบค่ำ'}
+            </small>
+          </div>
+          <div className={styles.sessionPills}>
+            <span className={`${styles.sessionPill} ${activeSession === 'morning' ? styles.sessionPillActive : ''}`}>☀️ เช้า 09:45–12:30</span>
+            <span className={`${styles.sessionPill} ${activeSession === 'afternoon' ? styles.sessionPillActive : ''}`}>🌤️ บ่าย 14:15–16:55</span>
+            <span className={`${styles.sessionPill} ${activeSession === 'night' ? styles.sessionPillActive : ''}`}>🌙 ทองคำค่ำ 18:50–03:00</span>
+          </div>
+        </section>
         {feed.offline && <div className={styles.notice} role="status">ออฟไลน์ · ระบบจะเชื่อมต่อใหม่เมื่อออนไลน์</div>}
         {feed.error && <div className={styles.notice} role="status">อ่านข้อมูลไม่สำเร็จ <button type="button" onClick={feed.retry}><RefreshCw size={15}/> ลองใหม่</button></div>}
         {!demo && !rights.market && <div className={styles.notice}>ข้อมูล TFEX ใช้สิทธิ์ทดลองหรือ PRO/พันธมิตร <a href={login}>{rights.signedIn ? 'ดูสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'}</a></div>}
@@ -189,20 +227,20 @@ export default function Intelligence({ mode, initialSnapshot, initialProduct, ri
         <div className={styles.markets} role="group" aria-label="เลือกสินค้า TFEX">{products.map(item => <button className={styles.market} type="button" key={item.key}
           aria-pressed={item.key === product} onClick={() => setProduct(item.key)}>
           <span className={styles.marketIcon}>{item.key === 'S50' ? <Activity size={20}/> : <Coins size={20}/>}</span>
-          <span><b>{item.short}</b><small>{item.name}</small></span>{demo && <span className={styles.marketDemo}>DEMO</span>}
+          <span><b>{item.short}</b><small>{item.name}</small></span>
         </button>)}</div>
         <div className={styles.topGrid} aria-busy={feed.loading}>
           <SetupPanel snapshot={snapshot} setup={setup} decision={decision} canCopy={canCopy} quoteHint={quoteHint}/>
           <section id="tfex-chart" className={`${styles.panel} ${styles.chart}`} aria-labelledby="tfex-chart-label">
-            <div className={styles.chartHead}><div><div className={styles.moduleTitle}><h2 id="tfex-chart-label">{contract?.symbol ?? 'กราฟราคา'}</h2>{demo && <DataBadge quality="DEMO"/>}</div>
+            <div className={styles.chartHead}><div><div className={styles.moduleTitle}><h2 id="tfex-chart-label">{contract?.symbol ?? 'กราฟราคา'}</h2></div>
               <p className={styles.small}>{contract?.name ?? products.find(item => item.key === product).name} · {snapshot.source ?? 'รอแหล่งข้อมูล'}</p></div>
               <div className={styles.quote}><b>{fmt(quote?.price)}</b><small>{contract?.priceUnit ?? 'ราคาล่าสุด'}</small></div></div>
             <div className={styles.chartToolbar}><div role="group" aria-label="กรอบเวลากราฟ">{['5m','15m','60m'].map(value =>
               <button type="button" key={value} aria-pressed={frame === value} onClick={() => setFrame(value)}>{value}</button>)}</div>
               <p className={styles.small}>{snapshot.observedAt ? stamp(snapshot.observedAt) : 'รอเวลาอ้างอิง'}</p></div>
-            {bars.length ? <Chart bars={bars} overlays={scan?.overlays} setup={setup} theme={theme} frame={frame}/> :
+            {bars.length ? <Chart symbol={contract?.symbol ?? product} bars={bars} overlays={scan?.overlays} setup={setup} theme={theme} frame={frame}/> :
               <div className={feed.loading ? styles.chartSkeleton : styles.emptyChart} role="status">{feed.loading ? 'กำลังโหลดแท่งราคา…' : 'ยังไม่มีแท่งราคาสำหรับกรอบนี้'}</div>}
-            <div className={styles.chartFoot}><span>EMA 20 · 50 · 200</span><span>Camarilla · Classic Pivot</span><span>โซนเข้า · เป้า · คัท</span></div>
+            <div className={styles.chartFoot}><span>Nugaom Pro Chart v5 · EMA 20/50/200 · RSI · MACD</span><span>กล่องเป้า/คัท · ตีเส้น · แคปรูป</span></div>
           </section>
         </div>
         <div className={styles.toolGrid}>
