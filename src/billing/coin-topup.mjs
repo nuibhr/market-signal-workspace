@@ -47,6 +47,7 @@ export async function createCoinTopupCheckout(member, amount, { stripe } = {}) {
   const suffix = Array.from({ length: 8 }, () => String.fromCharCode(97 + randomInt(26))).join('');
   const session = await client.checkout.sessions.create({
     mode: 'payment',
+    payment_method_types: ['promptpay', 'card'],
     adaptive_pricing: { enabled: false },
     customer,
     client_reference_id: member.id,

@@ -1,6 +1,6 @@
 import {RequestError,requestErrorResponse} from '../security/request-guard.mjs';
 import {stripeClient} from './client.mjs';
-import {applyStripeEvent} from './store.mjs';
+import {applyStripeEvent,fulfillPromptPayMembership,isPromptPayMembershipEvent} from './store.mjs';
 import {fulfillCoinTopup,isCoinTopupEvent} from './coin-topup.mjs';
 const privateHeaders={'Cache-Control':'private, no-store'};
 const failed=()=>Response.json({error:'STRIPE_NOT_CONFIGURED'},{status:503,headers:privateHeaders});
@@ -21,7 +21,11 @@ export async function webhookHandler(request,{stripe,secret=process.env.STRIPE_W
     event=await client.webhooks.constructEventAsync(body,request.headers.get('stripe-signature')??'',secret);
   }catch(error){if(error.message==='STRIPE_NOT_CONFIGURED')return failed();if(error instanceof RequestError)return requestErrorResponse(error);return Response.json({error:'INVALID_WEBHOOK_SIGNATURE'},{status:400,headers:privateHeaders});}
   try {
-    const result = isCoinTopupEvent(event) ? await fulfillCoinTopup(event, client) : await applyStripeEvent(event, {stripe:client});
+    const result = isCoinTopupEvent(event)
+      ? await fulfillCoinTopup(event, client)
+      : isPromptPayMembershipEvent(event)
+        ? await fulfillPromptPayMembership(event, { stripe: client })
+        : await applyStripeEvent(event, { stripe: client });
     return Response.json({received:true,...result},{headers:privateHeaders});
   }
   catch{return Response.json({error:'WEBHOOK_RETRY_REQUIRED'},{status:500,headers:privateHeaders});}

@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { ArrowLeft, ArrowRight, BadgeCheck, BarChart3, CalendarClock, Check, CircleAlert, Clock3, Fingerprint, Globe2, LayoutDashboard, LockKeyhole, LogOut, Radio, ShieldCheck, Sparkles, TrendingUp, UserRound, Users, ExternalLink, Copy } from 'lucide-react';
 import { lineLoginHref } from '../../membership/return-path.mjs';
 import BillingPanel from './billing-panel.jsx';
+import QuickSupportCard from './quick-support-card.jsx';
 import MemberAvatar from './member-avatar.jsx';
 import AmbientLiquidGlass from '../landing/ambient-liquid-glass.jsx';
 import { AiCreditsPanel } from '../assistant/ai-credits-panel.jsx';
@@ -488,17 +489,15 @@ export default function AccountPage({initialData=null, returnTo=null}) {
               </div>
             </section>
             <BillingPanel account={account} rights={rights} billing={data.billing} onRefresh={refresh}/>
-            <section className="account-card account-steps">
-              <div className="account-steps-head">
-                <span className="account-kicker">MEMBER JOURNEY</span>
-                <h3>3 ขั้นตอนเริ่มใช้งานระบบ</h3>
-              </div>
-              <div>
-                <article><span>01</span><strong>เข้าสู่ระบบ LINE</strong><small>ระบุตัวตนปลอดภัย ซิงก์ครบทุกอุปกรณ์</small></article>
-                <article><span>02</span><strong>เลือกสิทธิ์ใช้งาน</strong><small>ทดลอง 7 วันเต็มสิทธิ์บนเว็บ สมัคร PRO VIP หรือเปิดพอร์ตฟรี</small></article>
-                <article><span>03</span><strong>สแกน &amp; รับสัญญาณ</strong><small>เข้าห้อง Telegram VIP และวางแผน 2R</small></article>
-              </div>
-            </section>
+            <QuickSupportCard
+              account={account}
+              rights={rights}
+              trial={trial}
+              onGoBilling={() => {
+                setSection('renewal');
+                document.getElementById('membership-plans')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            />
           </>}
           {section === 'ai-credits' && <AiCreditsPanel quota={data?.aiQuota} onRefresh={refresh} />}
           {section === 'renewal' && <>

@@ -223,7 +223,7 @@ export default function AdminPayments({ onSelectMember }) {
                   <div className="admin-member-meta">
                     <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                       <Status value={inv.status === 'paid' ? 'active' : 'expired'}>
-                        {inv.status === 'paid' ? 'ชำระแล้ว' : inv.status}
+                        {inv.status === 'paid' ? (inv.invoiceNumber?.startsWith('PP-') || inv.subscriptionId?.startsWith('pp_') ? '📱 PromptPay QR' : '💳 บัตร Auto-Renew') : inv.status}
                       </Status>
                       <strong style={{ color: '#38bdf8', fontSize: '15px' }}>{formatExactThb(inv.amountThb)}</strong>
                     </div>

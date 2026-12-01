@@ -22,7 +22,7 @@ export async function billingSummary(member){
   let configured=false;try{configured=Boolean(configuredPlans().length===MEMBERSHIP_PLANS.length&&process.env.STRIPE_WEBHOOK_SECRET?.startsWith('whsec_')&&process.env.APP_ORIGIN);}catch{}
   return {configured,mode,
     hasCustomer:Boolean(member&&await storage.first('SELECT customer_id FROM billing_customers WHERE member_id=? AND mode=?',member.id,mode)),
-    subscription:b?{planId:b.plan_id,status:b.status,paidUntil:b.paid_until,cancelAtPeriodEnd:Boolean(b.cancel_at_period_end)}:null};
+    subscription:b?{planId:b.plan_id,status:b.status,paidUntil:b.paid_until,cancelAtPeriodEnd:Boolean(b.cancel_at_period_end),isPromptPayPass:Boolean(b.subscription_id?.startsWith('pp_'))}:null};
 }
 export async function listPlans({stripe=stripeClient()}={}){
   const mode=stripeMode(),plans=configuredPlans();
@@ -50,15 +50,19 @@ export async function ensureCustomer(member,stripe,mode){
   row=await storage.first('SELECT customer_id FROM billing_customers WHERE member_id=? AND mode=?',member.id,mode);
   return row.customer_id;
 }
-export async function checkout(member,planId,{stripe=stripeClient(),now=Math.floor(Date.now()/1000),interval='month'}={}){
+export async function checkout(member,planId,{stripe=stripeClient(),now=Math.floor(Date.now()/1000),interval='month',method='card'}={}){
   if(!member)throw Error('LOGIN_REQUIRED');
   if(isDemoIdentity(member)&&(!member.demo||stripeMode()!=='test'))throw Error('DEMO_BILLING_TEST_ONLY');
   if(!['month','year'].includes(interval))throw Error('INVALID_PLAN');
+  if(!['card','promptpay'].includes(method))throw Error('INVALID_PLAN');
   const plan=configuredPlans().find(p=>p.id===planId);
   if(!plan)throw Error('INVALID_PLAN');
   const targetPriceId=interval==='year'?plan.annualPriceId:plan.priceId;
-  if(!targetPriceId)throw Error('INVALID_PLAN');
-  const checkoutPlanKey=interval==='year'?`${plan.id}:year`:plan.id;
+  if(method==='card'&&!targetPriceId)throw Error('INVALID_PLAN');
+  const isPromptPay=method==='promptpay';
+  const expectedAmountSatang=(interval==='year'?plan.annualBaht:plan.monthlyBaht)*100;
+  const passDays=interval==='year'?365:30;
+  const checkoutPlanKey=isPromptPay?`${plan.id}:${interval}:promptpay`:interval==='year'?`${plan.id}:year`:plan.id;
   await listPlans({stripe});
   const mode=stripeMode(),customer=await ensureCustomer(member,stripe,mode);
   const subscriptions=await stripe.subscriptions.list({customer,status:'all',limit:100});
@@ -89,11 +93,51 @@ export async function checkout(member,planId,{stripe=stripeClient(),now=Math.flo
     const origin=billingOrigin();
     // Derive the label from the persisted attempt so idempotent retries keep identical parameters.
     const suffix=Array.from(createHash('sha256').update(attempt.request_key).digest().subarray(0,8),value=>String.fromCharCode(97+value%26)).join('');
-    const session=await stripe.checkout.sessions.create({customer,mode:'subscription',line_items:[{price:targetPriceId,quantity:1}],
-      integration_identifier:`nugaom-membership-${suffix}`,
-      client_reference_id:member.id,subscription_data:{metadata:{member_id:member.id,plan_id:plan.id,interval}},
-      success_url:`${origin}/account?billing=success`,cancel_url:`${origin}/account?billing=cancelled`,expires_at:attempt.expires_at},
-      {idempotencyKey:`nugaom-checkout-${attempt.request_key}`});
+    const sessionParams=isPromptPay
+      ? {
+          customer,
+          mode:'payment',
+          payment_method_types:['promptpay'],
+          adaptive_pricing:{enabled:false},
+          line_items:[{
+            quantity:1,
+            price_data:{
+              currency:'thb',
+              unit_amount:expectedAmountSatang,
+              product_data:{
+                name:`Nugaom AI Pick — ${plan.displayName||plan.name} (${interval==='year'?'1 ปี · 365 วัน':'30 วัน'} · QR PromptPay)`,
+                description:interval==='year'
+                  ?'สแกน QR PromptPay จ่ายครั้งเดียว ใช้งานเต็มสิทธิ์ 365 วัน (ไม่ตัดเงินอัตโนมัติ)'
+                  :'สแกน QR PromptPay จ่ายครั้งเดียว ใช้งานเต็มสิทธิ์ 30 วัน (ไม่ตัดเงินอัตโนมัติ)',
+              },
+            },
+          }],
+          integration_identifier:`nugaom-promptpay-${suffix}`,
+          client_reference_id:member.id,
+          metadata:{
+            kind:'promptpay_membership_v1',
+            member_id:member.id,
+            plan_id:plan.id,
+            interval,
+            days:String(passDays),
+            amount:String(expectedAmountSatang),
+          },
+          success_url:`${origin}/account?billing=success`,
+          cancel_url:`${origin}/account?billing=cancelled`,
+          expires_at:attempt.expires_at,
+        }
+      : {
+          customer,
+          mode:'subscription',
+          line_items:[{price:targetPriceId,quantity:1}],
+          integration_identifier:`nugaom-membership-${suffix}`,
+          client_reference_id:member.id,
+          subscription_data:{metadata:{member_id:member.id,plan_id:plan.id,interval}},
+          success_url:`${origin}/account?billing=success`,
+          cancel_url:`${origin}/account?billing=cancelled`,
+          expires_at:attempt.expires_at,
+        };
+    const session=await stripe.checkout.sessions.create(sessionParams,{idempotencyKey:`nugaom-checkout-${attempt.request_key}`});
     const url=stripeRedirect(session.url);
     await storage.run('UPDATE billing_checkouts SET session_id=?,url=?,lease_until=0 WHERE member_id=? AND mode=? AND request_key=?',session.id,url,member.id,mode,attempt.request_key);
     return {url};
@@ -242,4 +286,103 @@ export async function applyStripeEvent(event,{stripe=stripeClient()}={}){
     }catch{}
   }
   return {processed};
+}
+
+const PROMPTPAY_EVENTS=new Set(['checkout.session.completed','checkout.session.async_payment_succeeded']);
+
+export function isPromptPayMembershipEvent(event){
+  const session=event?.data?.object;
+  return PROMPTPAY_EVENTS.has(event?.type)&&session?.mode==='payment'&&session?.metadata?.kind==='promptpay_membership_v1';
+}
+
+export async function fulfillPromptPayMembership(event,{stripe=stripeClient()}={}){
+  const mode=stripeMode();
+  const eventSessionId=event?.data?.object?.id;
+  if(typeof event?.id!=='string'||!/^evt_/.test(event.id)||!Number.isInteger(event.created)||event.livemode!==(mode==='live')||!/^cs_[A-Za-z0-9_]+$/.test(eventSessionId||'')){
+    throw Error('INVALID_STRIPE_EVENT');
+  }
+  if(await storage.first('SELECT event_id FROM billing_events WHERE event_id=?',event.id))return {duplicate:true};
+
+  const session=await stripe.checkout.sessions.retrieve(eventSessionId);
+  if(session.id!==eventSessionId||session.livemode!==event.livemode||session.mode!=='payment'||session.metadata?.kind!=='promptpay_membership_v1'){
+    throw Error('INVALID_STRIPE_EVENT');
+  }
+  if(session.payment_status!=='paid')return {ignored:true};
+
+  const planId=session.metadata?.plan_id;
+  const interval=session.metadata?.interval==='year'?'year':'month';
+  const plan=configuredPlans().find(p=>p.id===planId);
+  if(!plan)throw Error('INVALID_STRIPE_EVENT');
+
+  const expectedAmount=(interval==='year'?plan.annualBaht:plan.monthlyBaht)*100;
+  const days=interval==='year'?365:30;
+  const paymentIntent=idOf(session.payment_intent);
+  if(session.status!=='complete'||!/^pi_[A-Za-z0-9_]+$/.test(paymentIntent||'')||session.currency!=='thb'||session.amount_total!==expectedAmount){
+    throw Error('INVALID_STRIPE_EVENT');
+  }
+
+  const customerId=idOf(session.customer);
+  const owner=await storage.first('SELECT member_id FROM billing_customers WHERE customer_id=? AND mode=?',customerId||'',mode);
+  if(!owner||(session.client_reference_id&&owner.member_id!==session.client_reference_id))return {ignored:true};
+
+  const nowMs=Date.now();
+  const nowIso=new Date(nowMs).toISOString();
+  const existingSub=await storage.first(
+    `SELECT paid_until FROM billing_subscriptions WHERE member_id=? AND mode=? AND status IN ('active','past_due') AND paid_until>? ORDER BY paid_until DESC LIMIT 1`,
+    owner.member_id,mode,nowIso
+  );
+  const baseMs=existingSub?.paid_until&&Date.parse(existingSub.paid_until)>nowMs?Date.parse(existingSub.paid_until):nowMs;
+  const periodStart=new Date(baseMs).toISOString();
+  const periodEnd=new Date(baseMs+days*86400_000).toISOString();
+  const syntheticSubId=`pp_${paymentIntent}`;
+  const invoiceNumber=`PP-${paymentIntent.slice(-8).toUpperCase()}`;
+  const mutation=randomUUID();
+
+  const result=await storage.batch([
+    op('INSERT OR IGNORE INTO billing_events(event_id,mode,event_created,mutation_token,received_at) VALUES(?,?,?,?,?)',event.id,mode,event.created,mutation,nowIso),
+    op(`INSERT INTO billing_subscriptions(subscription_id,member_id,mode,plan_id,status,paid_until,cancel_at_period_end,last_event_created,updated_at)
+      SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM billing_events WHERE event_id=? AND mutation_token=?)
+      ON CONFLICT(subscription_id) DO UPDATE SET plan_id=excluded.plan_id,status=excluded.status,paid_until=excluded.paid_until,cancel_at_period_end=1,last_event_created=excluded.last_event_created,updated_at=excluded.updated_at`,
+      syntheticSubId,owner.member_id,mode,plan.id,'active',periodEnd,1,event.created,nowIso,event.id,mutation),
+    op('UPDATE billing_checkouts SET expires_at=0 WHERE member_id=? AND mode=? AND session_id=? AND EXISTS(SELECT 1 FROM billing_events WHERE event_id=? AND mutation_token=?)',
+      owner.member_id,mode,session.id,event.id,mutation),
+    op(`INSERT INTO billing_payments(invoice_id,member_id,mode,subscription_id,customer_id,plan_id,interval,amount_paid_satang,currency,status,period_start,period_end,paid_at,invoice_number,hosted_invoice_url,stripe_event_id,created_at)
+      SELECT ?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM billing_events WHERE event_id=? AND mutation_token=?)
+      ON CONFLICT(invoice_id) DO NOTHING`,
+      paymentIntent,owner.member_id,mode,syntheticSubId,customerId,plan.id,interval,expectedAmount,'thb',periodStart,periodEnd,nowIso,invoiceNumber,null,event.id,nowIso,event.id,mutation),
+  ]);
+
+  const processed=Boolean(result[1].changes);
+  if(processed){
+    let affiliateResult=null;
+    try{
+      const {recordStripeAffiliateCommission}=await import('../membership/affiliates.mjs');
+      affiliateResult=await recordStripeAffiliateCommission({
+        memberId:owner.member_id,
+        planId:plan.id,
+        interval,
+        invoiceId:paymentIntent,
+        eventId:event.id,
+        grossAmountSatang:expectedAmount,
+      });
+    }catch(error){console.error('[PromptPay Affiliate Error]',error);}
+    try{
+      const memberRow=await storage.first('SELECT display_name, referred_by_code FROM members WHERE id=?',owner.member_id);
+      const {notifyStaffPaymentCompleted}=await import('../notifications/broadcaster.mjs');
+      await notifyStaffPaymentCompleted({
+        memberId:owner.member_id,
+        displayName:memberRow?.display_name||'',
+        planId:plan.id,
+        interval,
+        amountPaidSatang:expectedAmount,
+        currency:'thb',
+        invoiceNumber,
+        invoiceId:paymentIntent,
+        affiliateCode:affiliateResult?.referralCode||memberRow?.referred_by_code||'',
+        commissionSatang:Math.round(Number(affiliateResult?.commissionThb||0)*100),
+        paidUntil:periodEnd,
+      });
+    }catch{}
+  }
+  return {processed,method:'promptpay',paidUntil:periodEnd};
 }

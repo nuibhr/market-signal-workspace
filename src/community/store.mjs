@@ -198,6 +198,19 @@ export async function mutateCommunity(actor,body) {
   if(body.action==='send'&&body.kind==='room'){
     try{await storage.run('INSERT OR IGNORE INTO community_scan_days(member_id,scan_day) VALUES(?,?)',actorId,bangkokDayKey());}catch{}
   }
+  if(body.action==='create-thread'){
+    try{
+      const memberRow=await storage.first('SELECT display_name FROM members WHERE id=?',actorId);
+      const {notifyStaffSupportTicket}=await import('../notifications/broadcaster.mjs');
+      await notifyStaffSupportTicket({
+        memberId:actorId,
+        displayName:memberRow?.display_name||'',
+        team:normalized.team,
+        subject:normalized.subject,
+        body:normalized.body,
+      });
+    }catch{}
+  }
   return saved;
 }
 export async function communityAdmin(actor,{page=1}={}) {

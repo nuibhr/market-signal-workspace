@@ -88,7 +88,8 @@ function ComparisonCell({ cell }) {
 }
 
 export default function BillingPanel({account,rights,billing,onRefresh}){
- const managed=Boolean(billing?.subscription&&!['canceled','incomplete_expired'].includes(billing.subscription.status));
+ const isPromptPayPass=Boolean(billing?.subscription?.isPromptPayPass);
+ const managed=Boolean(billing?.subscription&&!isPromptPayPass&&!['canceled','incomplete_expired'].includes(billing.subscription.status));
  const [catalog,setCatalog]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[returned,setReturned]=useState(null);
  const [billingCycle,setBillingCycle]=useState('month'); // 'month' | 'year'
 
@@ -96,7 +97,7 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
  // Recheck actual server entitlement after checkout; the return URL never grants membership.
  useEffect(()=>{if(returned!=='success'||rights?.billingSource==='stripe')return;const id=setInterval(()=>{if(document.visibilityState==='visible')onRefresh().catch(()=>{});},4000);const stop=setTimeout(()=>clearInterval(id),60000);return()=>{clearInterval(id);clearTimeout(stop);};},[returned,rights?.billingSource,onRefresh]);
 
- async function go(kind,planId){setBusy(planId||kind);setError('');try{const savedRef=kind==='checkout'?readSavedReferralCode():null;const r=await fetch(`/api/billing/${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(kind==='checkout'?{planId,interval:billingCycle,...(savedRef?{refCode:savedRef}:{})}:{planId})});const data=await r.json();if(!r.ok)throw Error(data.error);const url=new URL(data.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('STRIPE_UNAVAILABLE');openExternalUrl(url.href,{mode:'navigate'});}catch(e){setError(ERRORS[e.message]??'เชื่อมต่อ Stripe ไม่สำเร็จ กรุณาลองใหม่');setBusy('');}}
+ async function go(kind,planId,method='card'){setBusy(planId?`${planId}:${method}`:kind);setError('');try{const savedRef=kind==='checkout'?readSavedReferralCode():null;const r=await fetch(`/api/billing/${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(kind==='checkout'?{planId,interval:billingCycle,method,...(savedRef?{refCode:savedRef}:{})}:{planId})});const data=await r.json();if(!r.ok)throw Error(data.error);const url=new URL(data.url);if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('STRIPE_UNAVAILABLE');openExternalUrl(url.href,{mode:'navigate'});}catch(e){setError(ERRORS[e.message]??'เชื่อมต่อ Stripe ไม่สำเร็จ กรุณาลองใหม่');setBusy('');}}
 
  const starterPlan=catalog?.plans?.find(p=>p.id==='starter')||{id:'starter',amount:15900,ready:true};
  const proPlan=catalog?.plans?.find(p=>p.id==='pro')||{id:'pro',amount:39900,ready:true};
@@ -135,7 +136,7 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
   {returned==='success'&&<p className="account-alert" role="status">{rights?.billingSource==='stripe'?'ระบบยืนยันสิทธิ์แพ็กเกจแล้ว':'กลับจากหน้าชำระเงินแล้ว กำลังรอ Stripe ยืนยันสถานะ สิทธิ์จะอัปเดตหลังระบบตรวจสอบ'}</p>}
   {catalog?.configured&&catalog.mode==='test'&&<p className="account-billing-note">Stripe โหมดทดสอบ · ไม่มีการเรียกเก็บเงินจริง</p>}
   {returned==='cancelled'&&<p className="account-alert">คุณออกจากหน้าชำระเงิน สามารถเลือกแพ็กเกจอีกครั้งได้</p>}
-  {billing?.subscription&&<div className="account-billing-current"><b>{rights?.planName??'สมาชิก Stripe'}</b><span>{statusLabel[billing.subscription.status]??'กำลังตรวจสอบสถานะ'}{billing.subscription.cancelAtPeriodEnd?' · ยกเลิกต่ออายุเมื่อจบรอบ':''}</span>{billing.subscription.paidUntil&&<small>สิทธิ์ที่ชำระแล้วถึง {new Date(billing.subscription.paidUntil).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'})}</small>}</div>}
+  {billing?.subscription&&<div className="account-billing-current"><b>{rights?.planName??'สมาชิก Stripe'}</b><span>{isPromptPayPass?'ชำระรายครั้งผ่าน QR PromptPay · ไม่ต่ออายุอัตโนมัติ':`${statusLabel[billing.subscription.status]??'กำลังตรวจสอบสถานะ'}${billing.subscription.cancelAtPeriodEnd?' · ยกเลิกต่ออายุเมื่อจบรอบ':''}`}</span>{billing.subscription.paidUntil&&<small>สิทธิ์ที่ชำระแล้วถึง {new Date(billing.subscription.paidUntil).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'})}</small>}</div>}
   {!catalog?.configured&&<p className="account-billing-note">{catalog?ERRORS[catalog.error]??'ระบบชำระเงินยังไม่พร้อมใช้งาน':'กำลังโหลดแพ็กเกจ…'} · ราคาด้านล่างเป็นแพ็กเกจที่กำหนดไว้ ปุ่มสมัครจะเปิดเมื่อเชื่อม Stripe พร้อมแล้ว</p>}
   {error&&<p className="account-alert error" role="alert">{error}</p>}
 
@@ -166,7 +167,22 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
       <li className="is-disabled"><X size={16} className="feat-icon-no"/> DR Arbitrage Fair Value Alert เต็มระบบ</li>
       <li className="is-disabled"><X size={16} className="feat-icon-no"/> สิทธิ์ปลดล็อกโควตา AI 50 คำถาม/วัน</li>
     </ul>
-    {!account?<a href="/api/auth/line/start" className="account-secondary">เข้าสู่ระบบ LINE</a>:<button className="account-secondary" disabled={Boolean(busy)||!catalog?.configured||starterAnnualUnavailable} onClick={()=>go(managed?'portal':'checkout',starterPlan.id)}>{busy===starterPlan.id?'กำลังเปิด…':starterAnnualUnavailable?'รายปียังไม่เปิดใช้':rights?.planId==='starter'?'แพ็กเกจปัจจุบัน':managed?'เปลี่ยนเป็น BASIC':billingCycle==='year'?'สมัคร BASIC รายปี':'สมัครแพ็กเกจ BASIC'} <ArrowUpRight size={15}/></button>}
+    {!account ? (
+     <a href="/api/auth/line/start" className="account-secondary">เข้าสู่ระบบ LINE</a>
+    ) : managed ? (
+     <button className="account-secondary" disabled={Boolean(busy)||!catalog?.configured} onClick={()=>go('portal',starterPlan.id)}>
+      {busy.startsWith(starterPlan.id)?'กำลังเปิด…':rights?.planId==='starter'?'แพ็กเกจปัจจุบัน (จัดการบิล)':'เปลี่ยนเป็น BASIC'} <ArrowUpRight size={15}/>
+     </button>
+    ) : (
+     <div style={{display:'grid',gap:'8px'}}>
+      <button className="account-primary" disabled={Boolean(busy)||!catalog?.configured} onClick={()=>go('checkout',starterPlan.id,'promptpay')}>
+       {busy===`${starterPlan.id}:promptpay`?'กำลังสร้าง QR PromptPay…':billingCycle==='year'?'📱 สแกน QR PromptPay (฿1,590 · 1 ปี)':'📱 สแกน QR PromptPay (฿159 · 30 วัน)'} <ArrowUpRight size={15}/>
+      </button>
+      <button className="account-secondary" disabled={Boolean(busy)||!catalog?.configured||starterAnnualUnavailable} onClick={()=>go('checkout',starterPlan.id,'card')}>
+       {busy===`${starterPlan.id}:card`?'กำลังเปิดหน้าบัตร…':starterAnnualUnavailable?'รายปียังไม่เปิดใช้':billingCycle==='year'?'💳 จ่ายด้วยบัตรรายปี (ต่ออายุอัตโนมัติ)':'💳 จ่ายด้วยบัตรรายเดือน (ต่ออายุอัตโนมัติ)'}
+      </button>
+     </div>
+    )}
    </article>
 
    {/* Tier 2: PRO VIP (Hero) */}
@@ -196,7 +212,22 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
      <li><Check size={16} className="feat-icon-ok"/> <b>สิทธิ์โพสต์พูดคุยในห้องโค้ช &amp; VIP Community</b></li>
      <li><Check size={16} className="feat-icon-ok"/> โควตาถาม AI ลึกระดับ Pro 50 คำถาม/วัน (หรือรับฟรีเมื่อเปิดพอร์ต ค่าคอม ≥ ฿4,000/ด.)</li>
     </ul>
-    {!account?<a href="/api/auth/line/start" className="account-primary">เข้าสู่ระบบ LINE</a>:<button className="account-primary" disabled={Boolean(busy)||!catalog?.configured||proAnnualUnavailable} onClick={()=>go(managed?'portal':'checkout',proPlan.id)}>{busy===proPlan.id?'กำลังเปิด…':proAnnualUnavailable?'รายปียังไม่เปิดใช้':rights?.planId==='pro'?'แพ็กเกจปัจจุบัน':managed?'อัปเกรดเป็น PRO VIP':billingCycle==='year'?'สมัคร PRO VIP รายปี':'สมัคร PRO VIP'} <ArrowUpRight size={15}/></button>}
+    {!account ? (
+     <a href="/api/auth/line/start" className="account-primary">เข้าสู่ระบบ LINE</a>
+    ) : managed ? (
+     <button className="account-primary" disabled={Boolean(busy)||!catalog?.configured} onClick={()=>go('portal',proPlan.id)}>
+      {busy.startsWith(proPlan.id)?'กำลังเปิด…':rights?.planId==='pro'?'แพ็กเกจปัจจุบัน (จัดการบิล)':'อัปเกรดเป็น PRO VIP'} <ArrowUpRight size={15}/>
+     </button>
+    ) : (
+     <div style={{display:'grid',gap:'8px'}}>
+      <button className="account-primary" disabled={Boolean(busy)||!catalog?.configured} onClick={()=>go('checkout',proPlan.id,'promptpay')}>
+       {busy===`${proPlan.id}:promptpay`?'กำลังสร้าง QR PromptPay…':billingCycle==='year'?'📱 สแกน QR PromptPay (฿3,990 · 1 ปี)':'📱 สแกน QR PromptPay (฿399 · 30 วัน)'} <ArrowUpRight size={15}/>
+      </button>
+      <button className="account-secondary" disabled={Boolean(busy)||!catalog?.configured||proAnnualUnavailable} onClick={()=>go('checkout',proPlan.id,'card')}>
+       {busy===`${proPlan.id}:card`?'กำลังเปิดหน้าบัตร…':proAnnualUnavailable?'รายปียังไม่เปิดใช้':billingCycle==='year'?'💳 จ่ายด้วยบัตรรายปี (ต่ออายุอัตโนมัติ)':'💳 จ่ายด้วยบัตรรายเดือน (ต่ออายุอัตโนมัติ)'}
+      </button>
+     </div>
+    )}
    </article>
   </div>
 

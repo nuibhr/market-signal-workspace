@@ -741,6 +741,62 @@ ${affiliateCode ? `🤝 <b>รหัสพันธมิตร (Affiliate):</b>
   return { telegramSent, lineSent };
 }
 
+export async function notifyStaffSupportTicket({
+  memberId = '',
+  displayName = '',
+  team = 'marketing',
+  subject = '',
+  body = '',
+  env = process.env,
+  sendTelegram = sendTelegramMessage,
+  sendLinePush = sendLinePushMessage,
+} = {}) {
+  const teamLabel = team === 'analyst' ? 'ข้อมูลหุ้นและแผนเทรด' : 'บัญชี / การชำระเงิน';
+  const timeStr = new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' });
+  const appOrigin = defaultAppOrigin(env);
+  const safeSubj = String(subject || '').slice(0, 140);
+  const safeBody = String(body || '').slice(0, 320);
+
+  const telegramDest = resolveTelegramStaffPaymentDestination(env);
+  let telegramSent = false;
+  if (env?.TELEGRAM_BOT_TOKEN && telegramDest.chatId) {
+    const htmlText = `💬 <b>[ซัพพอร์ทใหม่] ลูกค้าส่งคำถามถึงทีมงาน</b>
+────────────────────────
+👤 <b>สมาชิก:</b> ${displayName || 'สมาชิก LINE'} (<code>${memberId}</code>)
+📂 <b>หมวด:</b> ${teamLabel}
+📌 <b>หัวข้อ:</b> ${safeSubj}
+📝 <b>ข้อความ:</b> ${safeBody}
+⏱️ <b>เวลา:</b> ${timeStr} น.
+────────────────────────
+👉 <a href="${appOrigin}/team">เปิดกล่องงานทีมเพื่อตอบกลับทันที ↗</a>`;
+    try {
+      await sendTelegram({
+        token: env.TELEGRAM_BOT_TOKEN,
+        chatId: telegramDest.chatId,
+        messageThreadId: telegramDest.messageThreadId,
+        text: htmlText,
+      });
+      telegramSent = true;
+    } catch {}
+  }
+
+  let lineSent = false;
+  const adminLineId = (env?.ADMIN_LINE_IDS || '').split(',').map(s => s.trim()).find(id => /^U[a-f0-9]{32}$/i.test(id));
+  if (env?.LINE_CHANNEL_ACCESS_TOKEN && adminLineId) {
+    const plainText = `💬 [ซัพพอร์ทใหม่] ${displayName || memberId}\nหมวด: ${teamLabel}\nหัวข้อ: ${safeSubj}\nข้อความ: ${safeBody}\nตอบกลับที่: ${appOrigin}/team`;
+    try {
+      await sendLinePush({
+        channelAccessToken: env.LINE_CHANNEL_ACCESS_TOKEN,
+        to: adminLineId,
+        text: plainText,
+      });
+      lineSent = true;
+    } catch {}
+  }
+
+  return { telegramSent, lineSent };
+}
+
 export async function sendLineBroadcast({ channelAccessToken, text, fetcher = fetch } = {}) {
   if (!channelAccessToken) {
     throw Object.assign(new Error('LINE_TOKEN_REQUIRED'), { code: 'LINE_TOKEN_REQUIRED' });

@@ -27,7 +27,7 @@ export async function billingAction(request,kind,{getMember=currentMember,stripe
       const effectiveRef=cookieRef||fallbackRef;
       if(effectiveRef){try{await attributeReferralToMember(member.id,effectiveRef);}catch{}}
     }
-    const response=kind==='checkout'?await checkout(member,body.planId,{interval:body.interval??'month',...(stripe?{stripe}:{})}):await portal(member,{...(stripe?{stripe}:{})});
+    const response=kind==='checkout'?await checkout(member,body.planId,{interval:body.interval??'month',method:body.method??'card',...(stripe?{stripe}:{})}):await portal(member,{...(stripe?{stripe}:{})});
     return Response.json(response,{headers:privateHeaders});
   }catch(error){return error instanceof RequestError?requestErrorResponse(error):failed(error);}
 }

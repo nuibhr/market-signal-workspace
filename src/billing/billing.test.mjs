@@ -314,3 +314,70 @@ test('100-coin Checkout validates price and credits only a paid Stripe purchase 
   assert.equal(replay.duplicate, true);
   assert.equal(await balance(), 0);
 });
+
+test('PromptPay QR membership checkout grants 30-day PRO VIP access, records ledger payment, and stays idempotent', async () => {
+  const { m, stripe } = await fixture('pro', 'month');
+  stripe.subscriptions.list = async () => ({ has_more: false, data: [] });
+  let createdParams = null;
+  stripe.checkout.sessions.create = async (params) => {
+    createdParams = params;
+    return { id: 'cs_test_promptpay_pro', url: 'https://checkout.stripe.com/c/pay/cs_test_promptpay_pro' };
+  };
+
+  const res = await checkout(m, 'pro', { interval: 'month', method: 'promptpay', stripe });
+  assert.equal(res.url, 'https://checkout.stripe.com/c/pay/cs_test_promptpay_pro');
+  assert.equal(createdParams.mode, 'payment');
+  assert.deepEqual(createdParams.payment_method_types, ['promptpay']);
+  assert.equal(createdParams.line_items[0].price_data.currency, 'thb');
+  assert.equal(createdParams.line_items[0].price_data.unit_amount, 39900);
+  assert.equal(createdParams.metadata.kind, 'promptpay_membership_v1');
+
+  const session = {
+    id: 'cs_test_promptpay_pro',
+    mode: 'payment',
+    livemode: false,
+    status: 'complete',
+    payment_status: 'paid',
+    currency: 'thb',
+    amount_total: 39900,
+    customer: createdParams.customer,
+    client_reference_id: m.id,
+    payment_intent: 'pi_test_promptpay_pro_1',
+    metadata: createdParams.metadata,
+  };
+  stripe.checkout.sessions.retrieve = async (id) => {
+    assert.equal(id, session.id);
+    return session;
+  };
+
+  const eventId = `evt_${randomUUID()}`;
+  const deliver = async (id = eventId) => {
+    const body = JSON.stringify({ id, type: 'checkout.session.completed', created: Math.floor(Date.now() / 1000), livemode: false, data: { object: session } });
+    const secret = process.env.STRIPE_WEBHOOK_SECRET;
+    const signature = signer.webhooks.generateTestHeaderString({ payload: body, secret });
+    const response = await webhookHandler(new Request('http://localhost/stripe', {
+      method: 'POST', headers: { 'stripe-signature': signature }, body,
+    }), { stripe, secret });
+    return { status: response.status, ...await response.json() };
+  };
+
+  const first = await deliver();
+  assert.equal(first.status, 200);
+  assert.equal(first.processed, true);
+  assert.equal(first.method, 'promptpay');
+
+  const dup = await deliver();
+  assert.equal(dup.status, 200);
+  assert.equal(dup.duplicate, true);
+
+  const hydrated = await withBilling(m);
+  const rights = membershipFor(hydrated);
+  assert.equal(rights.tier, 'subscriber');
+  assert.equal(rights.planId, 'pro');
+  assert.equal(rights.billingSource, 'stripe');
+  assert.equal(hydrated.billing.subscription_id, 'pp_pi_test_promptpay_pro_1');
+  const paidRow = await storage.first('SELECT amount_paid_satang, invoice_number, plan_id FROM billing_payments WHERE invoice_id=?', 'pi_test_promptpay_pro_1');
+  assert.equal(paidRow.amount_paid_satang, 39900);
+  assert.equal(paidRow.plan_id, 'pro');
+  assert.ok(paidRow.invoice_number.startsWith('PP-'));
+});
