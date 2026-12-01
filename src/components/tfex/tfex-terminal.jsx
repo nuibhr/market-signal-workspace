@@ -77,18 +77,18 @@ function OptionsPayoffSvg({ payoff, spotPrice }) {
   );
 }
 
-export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, intelligenceRights = null, initialTab = 'options' }) {
+export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, intelligenceRights = null, initialTab = 'options', marketLocked = false, loginHref = '/account' }) {
   const contracts = useMemo(() => buildTfexContracts(), []);
   const quoteSymbols = useMemo(() => Object.keys(TFEX_SPECS)
     .map(root => contracts.find(c => c.root === root && c.symbol === selectedSymbol)?.symbol || contracts.find(c => c.root === root)?.symbol)
     .filter(Boolean), [contracts, selectedSymbol]);
 
-  const quoteFeed = useDeskResource('/api/tfex/quotes?symbols=' + quoteSymbols.join(','), { interval: 45000 });
+  const quoteFeed = useDeskResource('/api/tfex/quotes?symbols=' + quoteSymbols.join(','), { interval: 45000, enabled: !marketLocked });
   const optionSeries = contracts.find(c => c.root === 'S50' && c.symbol === selectedSymbol)?.symbol
     || contracts.find(c => c.root === 'S50')?.symbol
     || 'S50Z26';
-  const chainFeed = useDeskResource('/api/tfex/options?series=' + optionSeries);
-  const journalFeed = useDeskResource('/api/tfex/journal');
+  const chainFeed = useDeskResource('/api/tfex/options?series=' + optionSeries, { enabled: !marketLocked });
+  const journalFeed = useDeskResource('/api/tfex/journal', { enabled: !marketLocked });
 
   const specsMap = useMemo(() => Object.fromEntries(
     Object.entries(TFEX_SPECS).map(([root, spec]) => {
@@ -549,8 +549,45 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
           </button>
         </div>
 
-        <span className={styles.commandBarGatewayPill}>READ-ONLY</span>
+        <span className={styles.commandBarGatewayPill}>{marketLocked ? 'DEMO PREVIEW' : 'READ-ONLY'}</span>
       </nav>
+
+      {marketLocked && activeTab !== 'intelligence' && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
+            padding: '12px 16px',
+            borderRadius: '14px',
+            border: '1px solid rgba(56, 189, 248, 0.28)',
+            background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(14, 116, 144, 0.18))',
+            color: '#e2e8f0',
+            fontSize: '13px',
+          }}
+        >
+          <span>
+            🔒 กำลังดูโหมดพรีวิว — ฟีดราคาสด Options Chain, Futures Matrix และสมุดบันทึก TFEX เปิดให้สมาชิก PRO VIP
+          </span>
+          <a
+            href={loginHref}
+            style={{
+              padding: '7px 14px',
+              borderRadius: '999px',
+              background: 'linear-gradient(135deg, #06b6d4, #2563eb)',
+              color: '#fff',
+              fontWeight: 700,
+              fontSize: '12.5px',
+              textDecoration: 'none',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            ปลดล็อก TFEX ฟีดสด ↗
+          </a>
+        </div>
+      )}
 
       {/* ─── TAB 0: NUGAOM TFEX INTELLIGENCE (EMBEDDED INSIDE WORKSPACE) ─── */}
       {activeTab === 'intelligence' && (

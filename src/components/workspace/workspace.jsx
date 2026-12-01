@@ -945,7 +945,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           {marketPicker && <div id="scan-desk" />}
           {['dr','us'].includes(marketId) && marketView===scanView &&
             <Link className="playbook-shortcut" href={playbookHref(marketId)}>ติดตามโพยที่ส่งจริง ↗</Link>}
-          {marketLocked && !chartOpen && <AccessNotice kind={marketAccess} feature={`ตลาด ${market.label}`} returnTo={authReturn} loginHref={loginHref} />}
+          {marketLocked && !chartOpen && marketId !== 'tfex' && <AccessNotice kind={marketAccess} feature={`ตลาด ${market.label}`} returnTo={authReturn} loginHref={loginHref} />}
           {marketId==='thai'&&<div id="section-overview" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='stage2'}><ThaiScreenerDashboard apiUrl={ownerPreview?'/api/owner-preview?market=thai&view=thai':'/api/thai-screener'} ownerPreview={ownerPreview} authenticated={rights?.authenticated} compact visible={thaiView==='stage2'} signalAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.autoPickFeed):null} voiceAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.voiceAlerts):null} telegramVipAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.telegramVip):null} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={symbol=>selectLedgerSymbol(symbol,'thai')} onOpenStyleScanner={()=>navigateTo('scanner')} onResults={()=>navigateTo('results')} onOpenHeatmap={()=>chooseThaiView('heatmap')} selectedSymbol={asset.symbol} favoritesRequest={favoritesOpenRequest} onRowsLoaded={setThaiRows} onOpenXray={setThaiXrayRow} onSendToSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}}/></div>}
           {marketId==='thai'&&thaiView==='heatmap'&&<MarketSectorHeatmap market="thai" rows={thaiRows} onOpenXray={setThaiXrayRow} onSelectChart={selectAsset}/>}
           {marketId==='thai'&&thaiView==='compare'&&<MarketCompareLab market="thai" seedRows={thaiRows} initialSymbols={thaiCompareSymbols} onOpenXray={setThaiXrayRow} onSelectSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}} onSelectChart={selectAsset}/>}
@@ -978,13 +978,15 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
             />
             </div>
           )}
-          {marketId==='tfex' && (ownerPreview || accountReady) && !marketLocked && (
+          {marketId==='tfex' && (
             <div id="section-overview">
               <TfexTerminal
-                key={`tfex-${Boolean(rights?.authenticated)}`}
+                key={`tfex-${Boolean(rights?.authenticated)}-${Boolean(marketLocked)}`}
                 selectedSymbol={asset.symbol}
                 onSelect={selectAsset}
                 initialTab="intelligence"
+                marketLocked={Boolean(marketLocked)}
+                loginHref={loginHref}
                 intelligenceRights={{
                   market: Boolean(ownerPreview || memberAccount?.admin || memberAccount?.brokerStaff || (rights?.authenticated && !memberAccount?.demo && rights?.markets?.includes('tfex'))),
                   alerts: Boolean(ownerPreview || memberAccount?.admin || (rights?.tier === 'subscriber' && rights?.planId !== 'starter' && rights?.markets?.includes('tfex'))),
