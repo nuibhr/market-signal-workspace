@@ -26,7 +26,8 @@ const previewPrefs = 'nugaom-tfex-intelligence-demo-prefs';
 const empty = { contract: null, scan: null, quality: null, signal: null };
 
 function useFeed({ mode, product, initialSnapshot, initialProduct, enabled }) {
-  const [state, setState] = useState({ product: initialProduct, snapshot: initialSnapshot });
+  const isLiveApi = mode === 'live';
+  const [state, setState] = useState({ product: initialProduct, snapshot: isLiveApi ? null : initialSnapshot, mode });
   const [offline, setOffline] = useState(false);
   const [epoch, refresh] = useState(0);
   const [now, setNow] = useState(null);
@@ -45,31 +46,36 @@ function useFeed({ mode, product, initialSnapshot, initialProduct, enabled }) {
     let timer, failures = 0;
     async function poll() {
       try {
-        const payload = await fetchJSON(api(mode, product, 'scan'), { signal: controller.signal });
+        const endpoint = isLiveApi
+          ? '/api/tfex/live-snapshot?' + new URLSearchParams({ product })
+          : api(mode, product, 'scan');
+        const payload = await fetchJSON(endpoint, { signal: controller.signal });
         if (controller.signal.aborted) return;
-        setState({ product, snapshot: payload.snapshot, reason:payload.reason });
+        setState({ product, mode, snapshot: payload.snapshot, reason: payload.reason, live: Boolean(payload.live) });
         setNow(Date.now() / 1000);
         failures = 0;
       } catch (error) {
         if (controller.signal.aborted) return;
         failures++;
-        setState(current => ({ product, snapshot: current.product === product ? current.snapshot : null, error: error.status ?? true }));
+        setState(current => ({ product, mode, snapshot: current.product === product && current.mode === mode ? current.snapshot : null, error: error.status ?? true }));
       }
-      if (mode === 'market' || failures) timer = setTimeout(poll, Math.min(120_000, 25_000 * 2 ** failures));
+      if (isLiveApi || mode === 'market' || failures) {
+        timer = setTimeout(poll, Math.min(120_000, (isLiveApi ? 45_000 : 25_000) * 2 ** failures));
+      }
     }
-    if (mode === 'market' || product !== initialProduct || epoch) poll();
-    else setState({ product, snapshot: initialSnapshot });
+    if (isLiveApi || mode === 'market' || product !== initialProduct || epoch) poll();
+    else setState({ product, mode, snapshot: initialSnapshot });
     const visible = () => {
-      if (document.visibilityState === 'visible' && mode === 'market') refresh(value => value + 1);
+      if (document.visibilityState === 'visible' && (isLiveApi || mode === 'market')) refresh(value => value + 1);
     };
     document.addEventListener('visibilitychange', visible);
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
-  }, [mode, product, initialProduct, initialSnapshot, epoch, enabled]);
-  let snapshot = state.product === product ? state.snapshot : null;
+  }, [mode, isLiveApi, product, initialProduct, initialSnapshot, epoch, enabled]);
+  let snapshot = state.product === product && state.mode === mode ? state.snapshot : null;
   const stale = snapshot && mode === 'market' && (offline || state.error || now >= snapshot.expiresAt);
   if (stale) snapshot = { ...snapshot, quality:'STALE', quote:null, signal:null,
     scan:{ side:'WAIT', status:'NO_TRADE', reason:'STALE_DATA', overlays:snapshot.scan?.overlays } };
-  return { snapshot, loading: enabled && (state.product !== product || !snapshot && !state.reason && !state.error),
+  return { snapshot, live: Boolean(state.live), loading: enabled && (state.product !== product || state.mode !== mode || !snapshot && !state.reason && !state.error),
     reason: state.reason, error: state.error, offline, now, retry: () => refresh(value => value + 1) };
 }
 
@@ -80,7 +86,7 @@ function Menu({ mobile, section, choose }) {
   </nav>;
 }
 
-export default function Intelligence({ mode: initialMode = 'demo', initialSnapshot, initialProduct = 'S50', rights = { market: false, alerts: false, backtest: false, signedIn: false }, embedded = false, onProductChange = null }) {
+export default function Intelligence({ mode: initialMode = 'demo', initialSnapshot, initialProduct = 'S50', rights = { market: false, alerts: false, backtest: false, signedIn: false }, embedded = false, onProductChange = null, onLiveStatusChange = null }) {
   const [modeState, setModeState] = useState(initialMode);
   const mode = embedded ? modeState : initialMode;
   const demo = mode === 'demo';
@@ -99,7 +105,10 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
   const [alertLoading, setAlertLoading] = useState(false);
   const [replay, setReplay] = useState(null);
   const [backtestError, setBacktestError] = useState('');
-  const feed = useFeed({ mode, product, initialProduct, initialSnapshot, enabled: demo || rights.market });
+  const feed = useFeed({ mode, product, initialProduct, initialSnapshot, enabled: mode === 'live' || demo || rights.market });
+  useEffect(() => {
+    onLiveStatusChange?.(Boolean(feed.live && !demo));
+  }, [feed.live, demo, onLiveStatusChange]);
   const snapshot = feed.snapshot ?? empty;
   const { contract, quote, quality, signal, scan } = snapshot;
   const liveSetup = signal && !terminal.has(signal.status) ? signal.setup : null;
@@ -208,32 +217,67 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
               type="button"
               className={styles.topLink}
               style={{ minHeight: '30px', padding: '0 10px', fontSize: '11.5px', fontWeight: 700 }}
-              onClick={() => setModeState(demo ? 'market' : 'demo')}
+              onClick={() => setModeState(demo ? 'live' : 'demo')}
             >
-              {demo ? 'สลับดูข้อมูลจริง' : 'ดูโหมด DEMO'} <ArrowRight size={13}/>
+              {demo ? 'กลับดูราคาจริง Settrade' : 'ดูตัวอย่างแผน DEMO'} <ArrowRight size={13}/>
             </button>
           )}
         </div>
       </section>
       {feed.offline && <div className={styles.notice} role="status">ออฟไลน์ · ระบบจะเชื่อมต่อใหม่เมื่อออนไลน์</div>}
       {feed.error && <div className={styles.notice} role="status">อ่านข้อมูลไม่สำเร็จ <button type="button" onClick={feed.retry}><RefreshCw size={15}/> ลองใหม่</button></div>}
-      {!demo && !rights.market && <div className={styles.notice}>ข้อมูล TFEX ใช้สิทธิ์ทดลองหรือ PRO/พันธมิตร <a href={login}>{rights.signedIn ? 'ดูสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'}</a></div>}
-      {!demo && rights.market && feed.reason && !feed.snapshot && <div className={styles.notice} role="status">
+      {mode === 'market' && !rights.market && <div className={styles.notice}>ข้อมูล TFEX ใช้สิทธิ์ทดลองหรือ PRO/พันธมิตร <a href={login}>{rights.signedIn ? 'ดูสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'}</a></div>}
+      {mode === 'market' && rights.market && feed.reason && !feed.snapshot && <div className={styles.notice} role="status">
         {feed.reason === 'SOURCE_NOT_AUTHORIZED' ? 'ยังไม่มีฟีดที่ได้รับอนุญาตสำหรับโมดูลนี้' : 'รอข้อมูลและเงื่อนไขสัญญาที่ตรวจสอบแล้ว'}</div>}
-      <div className={styles.markets} role="group" aria-label="เลือกสินค้า TFEX">{products.map(item => <button className={styles.market} type="button" key={item.key}
-        aria-pressed={item.key === product} onClick={() => { setProduct(item.key); onProductChange?.(item.key); }}>
-        <span className={styles.marketIcon}>{item.key === 'S50' ? <Activity size={20}/> : <Coins size={20}/>}</span>
-        <span><b>{item.short}</b><small>{item.name}</small></span>
-      </button>)}</div>
+      {!embedded && (
+        <div className={styles.markets} role="group" aria-label="เลือกสินค้า TFEX">{products.map(item => <button className={styles.market} type="button" key={item.key}
+          aria-pressed={item.key === product} onClick={() => { setProduct(item.key); onProductChange?.(item.key); }}>
+          <span className={styles.marketIcon}>{item.key === 'S50' ? <Activity size={20}/> : <Coins size={20}/>}</span>
+          <span><b>{item.short}</b><small>{item.name}</small></span>
+        </button>)}</div>
+      )}
       <div className={styles.topGrid} aria-busy={feed.loading}>
         <SetupPanel snapshot={snapshot} setup={setup} decision={decision} canCopy={canCopy} quoteHint={quoteHint}/>
         <section id="tfex-chart" className={`${styles.panel} ${styles.chart}`} aria-labelledby="tfex-chart-label">
-          <div className={styles.chartHead}><div><div className={styles.moduleTitle}><h2 id="tfex-chart-label">{contract?.symbol ?? 'กราฟราคา'}</h2></div>
-            <p className={styles.small}>{contract?.name ?? products.find(item => item.key === product).name} · {snapshot.source ?? 'รอแหล่งข้อมูล'}</p></div>
-            <div className={styles.quote}><b>{fmt(quote?.price)}</b><small>{contract?.priceUnit ?? 'ราคาล่าสุด'}</small></div></div>
-          <div className={styles.chartToolbar}><div role="group" aria-label="กรอบเวลากราฟ">{['5m','15m','60m'].map(value =>
-            <button type="button" key={value} aria-pressed={frame === value} onClick={() => setFrame(value)}>{value}</button>)}</div>
-            <p className={styles.small}>{snapshot.observedAt ? stamp(snapshot.observedAt) : 'รอเวลาอ้างอิง'}</p></div>
+          <div className={styles.chartHead}>
+            <div>
+              <div className={styles.moduleTitle}>
+                <h2 id="tfex-chart-label">{contract?.symbol ?? (product === 'GO' ? 'GOZ26' : 'S50Z26')}</h2>
+                {demo ? <DataBadge quality="DEMO"/> : <DataBadge quality={quality}/>}
+              </div>
+              <p className={styles.small}>{contract?.name ?? products.find(item => item.key === product).name} · {snapshot.source ?? 'กำลังเชื่อม Settrade TFEX'}</p>
+            </div>
+            <div className={styles.quote}>
+              <b>{fmt(quote?.price)}</b>
+              <small>
+                {Number.isFinite(quote?.changePercent)
+                  ? `${quote.changePercent >= 0 ? '+' : ''}${quote.changePercent.toFixed(2)}% · `
+                  : ''}
+                {contract?.priceUnit ?? 'ราคาล่าสุด'}
+              </small>
+            </div>
+          </div>
+          <div className={styles.chartToolbar}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {embedded && (
+                <div role="group" aria-label="สลับ SET50 หรือทองคำ">
+                  {products.map(item => (
+                    <button
+                      type="button"
+                      key={item.key}
+                      aria-pressed={item.key === product}
+                      onClick={() => { setProduct(item.key); onProductChange?.(item.key); }}
+                    >
+                      {item.short}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div role="group" aria-label="กรอบเวลากราฟ">{['5m','15m','60m'].map(value =>
+                <button type="button" key={value} aria-pressed={frame === value} onClick={() => setFrame(value)}>{value}</button>)}</div>
+            </div>
+            <p className={styles.small}>{snapshot.observedAt ? stamp(snapshot.observedAt) : 'กำลังซิงก์เวลาแท่งล่าสุด'}</p>
+          </div>
           {bars.length ? <Chart symbol={contract?.symbol ?? product} bars={bars} overlays={scan?.overlays} setup={setup} theme={theme} frame={frame}/> :
             <div className={feed.loading ? styles.chartSkeleton : styles.emptyChart} role="status">{feed.loading ? 'กำลังโหลดแท่งราคา…' : 'ยังไม่มีแท่งราคาสำหรับกรอบนี้'}</div>}
           <div className={styles.chartFoot}><span>Nugaom SuperChart v5.2 · Auto-Fit · EMA · BB · VWAP · RSI · MACD</span><span>Fibonacci · Long/Short 2R · Magnet OHLC · ดับเบิลคลิกเพื่อ Auto-Fit</span></div>

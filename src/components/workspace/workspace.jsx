@@ -156,6 +156,8 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   const [thaiXrayRow, setThaiXrayRow] = useState(null);
   const [thaiCompareSymbols, setThaiCompareSymbols] = useState(['DELTA', 'ADVANC', 'TRUE', 'HANA']);
   const [thaiSizingPreset, setThaiSizingPreset] = useState(null);
+  const [tfexTab, setTfexTab] = useState('intelligence');
+  const [tfexLiveReady, setTfexLiveReady] = useState(false);
   const modalRef = useRef(null);
   const popupTriggerRef = useRef(null);
   const [symbolQuery, setSymbolQuery] = useState('');
@@ -425,6 +427,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       if (marketId === 'thai') { setPopup(null); chooseThaiView('sizing'); return; }
       if (marketId === 'dr') { setPopup(null); chooseDrTab('sizing'); return; }
       if (marketId === 'us') { setPopup(null); chooseUsTab('sizing'); return; }
+      if (marketId === 'tfex') { setPopup(null); setTfexTab('sizing'); document.getElementById('section-overview')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       window.location.href = `/risk?market=${marketId}&${fromSuffix}`; return;
     }
     if (id === 'research') { window.location.href = `/research?symbol=${encodeURIComponent(asset.symbol)}&${fromSuffix}`; return; }
@@ -462,6 +465,11 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       if (marketId === 'thai') { chooseThaiView('chart'); return; }
       if (marketId === 'dr') { chooseDrTab('chart'); return; }
       if (marketId === 'us') { chooseUsTab('chart'); scrollToChart(); return; }
+      if (marketId === 'tfex') {
+        setTfexTab('intelligence');
+        setTimeout(() => document.getElementById('tfex-chart')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+        return;
+      }
       setPopup('chart');
       return;
     }
@@ -474,16 +482,33 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
         requestAnimationFrame(() => document.getElementById('us-workspace-navigation')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
         return;
       }
+      if (marketId === 'tfex') {
+        setTfexTab('intelligence');
+        document.querySelector('#section-overview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
       document.querySelector('#section-overview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
     if (id === 'scanner' || id === 'analysis-tools' || id === 'daily' || id === 'autopick' || id === 'signals') {
+      if (marketId === 'tfex') {
+        setPopup(null);
+        setTfexTab('intelligence');
+        document.querySelector('#section-overview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
       setPopup('scanner');
       return;
     }
     if (id === 'results') {
       if (marketId === 'thai') { setPopup(null); chooseThaiView('results'); return; }
       if (marketId === 'dr') { setPopup(null); setResultsRequest(v => v + 1); chooseDrTab('workflow'); return; }
+      if (marketId === 'tfex') {
+        setPopup(null);
+        setTfexTab('intelligence');
+        setTimeout(() => document.getElementById('tfex-backtest')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+        return;
+      }
       setPopup('results');
       return;
     }
@@ -869,7 +894,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     <div className={`app-frame market-workspace monitor-workspace market-${marketId}${marketPicker?' mobile-market-workspace':''}`} data-theme="dark" style={{'--market-accent':page.accent,'--market-rgb':page.rgb}}>
       <AmbientLiquidGlass isLight={false} />
       <AmbientDepth />
-      <WorkspaceSidebar marketId={marketId} activeNav={effectiveActiveNav} onNavigate={navigateTo} rights={rights} account={memberAccount} loginHref={loginHref} hasRealBars={hasRealBars} favoriteCount={favoriteAssets.length} mobileOpen={mobileMenuOpen} onMobileOpenChange={setMobileMenuOpen}
+      <WorkspaceSidebar marketId={marketId} activeNav={effectiveActiveNav} onNavigate={navigateTo} rights={rights} account={memberAccount} loginHref={loginHref} hasRealBars={hasRealBars || (marketId === 'tfex' && tfexLiveReady)} favoriteCount={favoriteAssets.length} mobileOpen={mobileMenuOpen} onMobileOpenChange={setMobileMenuOpen}
         mobileScanView={scanView} mobileScanLabel={stockDesk?'ผลสแกน':'สัญญา'} mobileActiveView={popup ? null : marketView} mobileViews={MARKET_VIEW_LISTS[marketId]} onMobileViewChange={chooseMobileView} />
 
       <main className="main-area">
@@ -906,7 +931,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
             <a className="monitor-account topbar-membership" href={loginHref}>บัญชีสมาชิก ↗</a>
             <NotificationBell />
             <SoundControl/>
-            <div className="market-clock"><i className={hasRealBars || hasRealQuote ? 'status-dot connected' : 'status-dot'} /> {hasRealBars ? `${liveSeries.fallback ? 'DELAYED / BACKUP' : liveSeries.chartOnly ? String(liveSeries.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live') : hasSettradeConnection ? 'SETTRADE' : String(liveSeries.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live')} · ${TIMEFRAME_LABELS[timeframe]}` : hasRealQuote ? `${hasTfexConnection ? 'TFEX' : marketQuote?.provider === 'webull' ? 'LIVE QUOTE' : 'FMP'} · QUOTE` : 'DATA · PREVIEW'}</div>
+            <div className="market-clock"><i className={hasRealBars || hasRealQuote || (marketId === 'tfex' && tfexLiveReady) ? 'status-dot connected' : 'status-dot'} /> {marketId === 'tfex' && tfexLiveReady ? 'SETTRADE TFEX · LIVE' : hasRealBars ? `${liveSeries.fallback ? 'DELAYED / BACKUP' : liveSeries.chartOnly ? String(liveSeries.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live') : hasSettradeConnection ? 'SETTRADE' : String(liveSeries.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live')} · ${TIMEFRAME_LABELS[timeframe]}` : hasRealQuote ? `${hasTfexConnection ? 'TFEX' : marketQuote?.provider === 'webull' ? 'LIVE QUOTE' : 'FMP'} · QUOTE` : 'DATA · PREVIEW'}</div>
           </div>
         </header>
 
@@ -985,6 +1010,9 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                 selectedSymbol={asset.symbol}
                 onSelect={selectAsset}
                 initialTab="intelligence"
+                externalTab={tfexTab}
+                onTabChange={setTfexTab}
+                onLiveStatusChange={setTfexLiveReady}
                 marketLocked={Boolean(marketLocked)}
                 loginHref={loginHref}
                 intelligenceRights={{

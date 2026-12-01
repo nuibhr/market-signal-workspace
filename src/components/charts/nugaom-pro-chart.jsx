@@ -285,11 +285,12 @@ function createRiskRewardPrimitive(series, plan, dark) {
                 const txt = `TARGET ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%${rr ? ` · ${rr.toFixed(1)}R` : ''}`;
                 context.font = '700 10px Inter, Prompt, sans-serif';
                 const tw = context.measureText(txt).width + 12;
-                const badgeY = Math.max(10, Math.min(top + 6, Math.max(yEntry, yTarget) - 24));
+                const badgeX = Math.max(startX + 6, startX + boxW - tw - 8);
+                const badgeY = Math.max(12, Math.min(top + 6, Math.max(yEntry, yTarget) - 24));
                 context.fillStyle = dark ? 'rgba(6, 78, 59, 0.94)' : 'rgba(209, 250, 229, 0.96)';
-                context.fillRect(startX + 6, badgeY, tw, 18);
+                context.fillRect(badgeX, badgeY, tw, 18);
                 context.fillStyle = dark ? '#6ee7b7' : '#047857';
-                context.fillText(txt, startX + 12, badgeY + 13);
+                context.fillText(txt, badgeX + 6, badgeY + 13);
               }
             }
 

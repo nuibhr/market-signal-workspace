@@ -77,12 +77,13 @@ function OptionsPayoffSvg({ payoff, spotPrice }) {
   );
 }
 
-export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, intelligenceRights = null, initialTab = 'options', marketLocked = false, loginHref = '/account' }) {
+export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, intelligenceRights = null, initialTab = 'options', externalTab = null, onTabChange = null, marketLocked = false, loginHref = '/account', onLiveStatusChange = null }) {
   const contracts = useMemo(() => buildTfexContracts(), []);
   const quoteSymbols = useMemo(() => Object.keys(TFEX_SPECS)
     .map(root => contracts.find(c => c.root === root && c.symbol === selectedSymbol)?.symbol || contracts.find(c => c.root === root)?.symbol)
     .filter(Boolean), [contracts, selectedSymbol]);
 
+  const liveSnapshotQuotes = useDeskResource('/api/tfex/live-snapshot?snapshot=0', { interval: 45000, enabled: true });
   const quoteFeed = useDeskResource('/api/tfex/quotes?symbols=' + quoteSymbols.join(','), { interval: 45000, enabled: !marketLocked });
   const optionSeries = contracts.find(c => c.root === 'S50' && c.symbol === selectedSymbol)?.symbol
     || contracts.find(c => c.root === 'S50')?.symbol
@@ -90,10 +91,26 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
   const chainFeed = useDeskResource('/api/tfex/options?series=' + optionSeries, { enabled: !marketLocked });
   const journalFeed = useDeskResource('/api/tfex/journal', { enabled: !marketLocked });
 
+  const mergedQuotes = useMemo(() => {
+    const bySymbol = new Map();
+    for (const q of liveSnapshotQuotes.data?.quotes || []) {
+      if (q?.symbol) bySymbol.set(q.symbol, q);
+    }
+    for (const q of quoteFeed.data?.quotes || []) {
+      if (q?.symbol && Number.isFinite(q?.price)) bySymbol.set(q.symbol, q);
+    }
+    return [...bySymbol.values()];
+  }, [liveSnapshotQuotes.data, quoteFeed.data]);
+
+  const hasLiveQuotes = mergedQuotes.some(q => Number.isFinite(q?.price) && q.price > 0);
+  useEffect(() => {
+    if (hasLiveQuotes) onLiveStatusChange?.(true);
+  }, [hasLiveQuotes, onLiveStatusChange]);
+
   const specsMap = useMemo(() => Object.fromEntries(
     Object.entries(TFEX_SPECS).map(([root, spec]) => {
       const symbol = quoteSymbols.find(s => s.startsWith(root)) || spec.symbol;
-      const quote = quoteFeed.data?.quotes?.find(q => q.symbol === symbol);
+      const quote = mergedQuotes.find(q => q.symbol === symbol || q.root === root);
       const underlyingPrice = root === 'S50' ? (quoteFeed.data?.underlying?.price ?? NaN) : NaN;
       const futuresPrice = quote?.price ?? NaN;
       return [
@@ -108,26 +125,32 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
             : NaN,
           volume: quote?.volume ?? null,
           openInterest: quote?.openInterest ?? null,
+          marketStatus: quote?.marketStatus ?? null,
           change: quote?.change == null ? '—' : `${quote.change >= 0 ? '+' : ''}${valueText(quote.change)}`,
-          changePercent: quote?.changePercent == null ? '—' : `${valueText(quote.changePercent)}%`,
+          changePercent: quote?.changePercent == null ? '—' : `${quote.changePercent >= 0 ? '+' : ''}${valueText(quote.changePercent)}%`,
           isUp: (quote?.change ?? 0) >= 0,
         },
       ];
     })
-  ), [quoteSymbols, quoteFeed.data]);
+  ), [quoteSymbols, mergedQuotes, quoteFeed.data]);
 
   const quotePriceMap = useMemo(() => {
     const map = {};
-    for (const q of quoteFeed.data?.quotes || []) {
+    for (const q of mergedQuotes) {
       if (Number.isFinite(q?.price) && q.price > 0) map[q.symbol] = q.price;
     }
     return map;
-  }, [quoteFeed.data]);
+  }, [mergedQuotes]);
 
   const OPTIONS_STRIKES_DATA = chainFeed.data?.rows || [];
   const underlyingPrice = chainFeed.data?.underlyingPrice ?? specsMap.S50?.futuresPrice ?? NaN;
 
-  const [activeTab, setActiveTab] = useState(initialTab); // 'intelligence' | 'options' | 'margin' | 'futures' | 'sizing' | 'journal'
+  const [internalTab, setInternalTab] = useState(initialTab); // 'intelligence' | 'options' | 'margin' | 'futures' | 'sizing' | 'journal'
+  const activeTab = externalTab || internalTab;
+  const setActiveTab = (nextTab) => {
+    setInternalTab(nextTab);
+    onTabChange?.(nextTab);
+  };
   const intelProduct = selectedSymbol?.startsWith('GO') ? 'GO' : 'S50';
   const intelInitialSnapshot = useMemo(() => demoFor(intelProduct), [intelProduct]);
   const [optionsFilter, setOptionsFilter] = useState('atm'); // 'atm' | 'all' | 'highOi'
@@ -459,7 +482,7 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
           </div>
           <h2 className={styles.title}>
             <span>ศูนย์บัญชาการ TFEX &amp; Options</span>
-            <span className={styles.titleBadge}>{marketLocked ? 'DEMO PREVIEW' : 'INSTITUTIONAL DESK'}</span>
+            <span className={styles.titleBadge}>{hasLiveQuotes ? 'SETTRADE LIVE' : marketLocked ? 'PREVIEW' : 'INSTITUTIONAL DESK'}</span>
           </h2>
         </div>
 
@@ -472,11 +495,16 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                 key={item.symbol}
                 type="button"
                 className={`${styles.contractChip} ${isActive ? styles.contractChipActive : ''}`}
-                onClick={() => onSelect && onSelect({ symbol: item.symbol, name: item.name, id: 'tfex' })}
-                title={`เปิดดูกราฟและข้อมูลสัญญา ${item.symbol}`}
+                onClick={() => {
+                  onSelect?.({ symbol: item.symbol, name: item.name, id: 'tfex' });
+                  if (['SVF', 'USD'].includes(item.root) && activeTab === 'intelligence') {
+                    setActiveTab('futures');
+                  }
+                }}
+                title={`เปิดดูกราฟและราคาจริงสัญญา ${item.symbol}`}
               >
                 <span className={styles.chipSymbol}>{item.symbol}</span>
-                <span className={styles.chipPrice}>{valueText(item.futuresPrice)}</span>
+                <span className={styles.chipPrice}>{valueText(item.futuresPrice, item.root === 'USD' || item.root === 'SVF' ? 2 : 1)}</span>
                 <span className={item.isUp ? styles.chipChangeUp : styles.chipChangeDown}>
                   {item.changePercent}
                 </span>
@@ -576,14 +604,15 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
         </div>
       )}
 
-      {/* ─── TAB 0: NUGAOM TFEX INTELLIGENCE (EMBEDDED INSIDE WORKSPACE) ─── */}
+      {/* ─── TAB 0: NUGAOM TFEX INTELLIGENCE (EMBEDDED WITH REAL SETTRADE DATA) ─── */}
       {activeTab === 'intelligence' && (
         <Intelligence
           embedded
-          mode="demo"
+          mode="live"
           initialProduct={intelProduct}
           initialSnapshot={intelInitialSnapshot}
           rights={intelligenceRights || { market: false, alerts: false, backtest: false, signedIn: false }}
+          onLiveStatusChange={onLiveStatusChange}
           onProductChange={(nextRoot) => {
             const target = specsMap[nextRoot];
             if (target && onSelect) onSelect({ symbol: target.symbol, name: target.name, id: 'tfex' });

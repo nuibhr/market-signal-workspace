@@ -10,7 +10,7 @@ const headers = { 'Cache-Control': 'private, no-store, max-age=0', 'X-Content-Ty
 const json = (value, status = 200) => Response.json(value, { status, headers });
 
 export function createIntelligenceHandlers({ currentMember, sameOrigin, env = process.env, clock = () => Math.floor(Date.now() / 1000),
-  authorize = tfexEntitlements, licensed = allowedTfexData, snapshot = loadSnapshot,
+  authorize = tfexEntitlements, licensed = allowedTfexData, snapshot = loadSnapshot, liveFallback = null,
   reports = readBacktest, loadAlerts = webAlerts, preferences = getPreferences, save = savePreferences, limit = rateLimit }) {
   return {
     async GET(request) {
@@ -40,7 +40,11 @@ export function createIntelligenceHandlers({ currentMember, sameOrigin, env = pr
         }
         if (section === 'backtest') return json({ report: permitted ? await reports(root, env) : null });
         if (!permitted) return json({ snapshot: null, reason: 'SOURCE_NOT_AUTHORIZED' });
-        return json({ snapshot: safeSnapshot(await snapshot(root), now), reason: 'AWAITING_VERIFIED_FEED' });
+        let stored = safeSnapshot(await snapshot(root), now);
+        if (!stored && typeof liveFallback === 'function') {
+          stored = await liveFallback(root, { env }).catch(() => null);
+        }
+        return json({ snapshot: stored, reason: stored ? null : 'AWAITING_VERIFIED_FEED' });
       } catch (error) { return requestErrorResponse(error); }
     },
     async POST(request) {

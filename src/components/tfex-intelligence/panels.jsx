@@ -26,6 +26,8 @@ const reasons = {
   NO_PATTERN:'ยังไม่มีรูปแบบเข้าตามเงื่อนไข',
   NO_TRADE_ZONE:'คะแนนหรือความผันผวนยังไม่ผ่านเกณฑ์',
   SPREAD_TOO_WIDE:'ส่วนต่างราคาเสนอซื้อและขายกว้างเกินเกณฑ์',
+  MARKET_CLOSED:'ตลาดรอบนี้ปิดแล้ว — แสดงราคาปิดจริงและแนวรับ–แนวต้านสำคัญสำหรับเตรียมวางแผนรอบถัดไป',
+  NO_HIGH_SCORE_SETUP:'ตลาดเปิดอยู่ แต่ยังไม่พบสัญญาณที่ผ่านเกณฑ์ 80+ คะแนน — แนะนำรอราคาทดสอบแนวสำคัญด้านล่าง',
 };
 export function DataBadge({ quality }) {
   return <span className={styles.badge} data-quality={quality ?? 'STALE'}>{quality ?? 'รอตรวจข้อมูล'}</span>;
@@ -114,7 +116,23 @@ export function SetupPanel({ snapshot, setup, decision, canCopy, quoteHint }) {
       </button>
       <p className={styles.copyStatus} role="status">{state.text}</p>
       {state.manual && <textarea readOnly value={text} onFocus={event => event.target.select()} aria-label="ข้อความแผนเทรด"/>}
-    </> : <div className={styles.emptyState}>{reasons[scan?.reason] ?? 'กำลังรอแผนจากสแกนเนอร์กลาง'}</div>}
+    </> : <>
+      <div className={styles.emptyState}>{reasons[scan?.reason] ?? 'กำลังรอสัญญาณที่ผ่านเกณฑ์ความแม่นยำ 80+ คะแนน'}</div>
+      {scan?.overlays && (
+        <dl className={styles.prices} style={{ marginTop: '10px' }}>
+          <div><dt>แนวต้าน (R1 / H4)</dt><dd>{fmt(scan.overlays.R1 ?? scan.overlays.H4)}</dd></div>
+          <div><dt>แนวรับ (S1 / L4)</dt><dd>{fmt(scan.overlays.S1 ?? scan.overlays.L4)}</dd></div>
+          <div><dt>จุดหมุน Pivot (PP)</dt><dd>{fmt(scan.overlays.PP)}</dd></div>
+          <div><dt>ต้นทุนเฉลี่ย VWAP</dt><dd>{fmt(scan.overlays.VWAP)}</dd></div>
+        </dl>
+      )}
+      {scan?.overlays && Number.isFinite(scan.overlays.EMA20) && (
+        <div className={styles.setupInfo}><span>EMA20 / EMA50 (15m)</span><b>{fmt(scan.overlays.EMA20)} / {fmt(scan.overlays.EMA50)}</b></div>
+      )}
+      {scan?.overlays && Number.isFinite(scan.overlays.ATR15) && (
+        <div className={styles.setupInfo}><span>กรอบสวิงเฉลี่ย ATR(15m)</span><b>±{fmt(scan.overlays.ATR15)} {snapshot.contract?.priceUnit ?? 'จุด'}</b></div>
+      )}
+    </>}
     {awards && <details className={styles.details}><summary>ดูเหตุผลที่ได้คะแนน</summary>
       <ul>{Object.entries(scores).map(([name, [label, max]]) => <li key={name}><b>{label} · {awards[name]}/{max}</b><p>{context[name]}</p></li>)}</ul>
     </details>}

@@ -5,12 +5,13 @@ const KEY='nugaom-assistant-position-v1';
 const viewport=()=>({width:window.innerWidth,height:window.visualViewport?.height??window.innerHeight});
 export default function useDraggableMascot(){
  const [position,setPosition]=useState(null),[size,setSize]=useState(null),[dragging,setDragging]=useState(false);
- const current=useRef(null),drag=useRef(null),suppressClick=useRef(false);
- function place(next,persist=false){const v=viewport(),p=clampMascot(next,v);current.current=p;setPosition(p);if(persist)try{window.localStorage.setItem(KEY,saveMascot(p,v));}catch{}}
+ const current=useRef(null),drag=useRef(null),suppressClick=useRef(false),userMoved=useRef(false);
+ function place(next,persist=false){const v=viewport(),p=clampMascot(next,v);current.current=p;setPosition(p);if(persist){userMoved.current=Boolean(next);try{window.localStorage.setItem(KEY,saveMascot(p,v));}catch{}}}
  useEffect(()=>{
    let raw;try{raw=window.localStorage.getItem(KEY);}catch{}
+   if(raw)userMoved.current=true;
    const v=viewport();setSize(v);place(restoreMascot(raw,v));
-   const resized=()=>{const next=viewport();setSize(next);place(current.current);};
+   const resized=()=>{const next=viewport();setSize(next);place(userMoved.current?current.current:null);};
    window.addEventListener('resize',resized);window.visualViewport?.addEventListener('resize',resized);
    return()=>{window.removeEventListener('resize',resized);window.visualViewport?.removeEventListener('resize',resized);};
  },[]);
