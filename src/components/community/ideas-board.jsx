@@ -22,7 +22,7 @@ const IDEA_STATUS_LABELS = {
   closed: 'ปิดแผน',
 };
 
-const fmtTime = v => new Date(v).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+const fmtTime = v => new Date(v).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'short', timeStyle: 'short' });
 const symbolHref = (market, symbol) => {
   if (market === 'tfex') return `/tfex?symbol=${encodeURIComponent(symbol)}`;
   if (market === 'thai') return `/thai?symbol=${encodeURIComponent(symbol)}`;

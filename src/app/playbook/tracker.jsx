@@ -2,26 +2,29 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { marketHref } from '../../markets/market-pages.mjs';
+import { marketHref, marketPage, scanDeskHref } from '../../markets/market-pages.mjs';
 import { PLAYBOOK_ROUNDS, playbookHref } from '../../playbook/links.mjs';
 import { formatPlaybookLineSummary } from '../../market-data/line-share.mjs';
 import { pollAfterCompletion } from '../../monitor/poll.mjs';
+import InstrumentLogo from '../../components/monitor/instrument-logo.jsx';
 import styles from './playbook.module.css';
 
 const number = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 4 });
 const percentage = new Intl.NumberFormat('th-TH', { signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' });
+
 const statusLabels = {
-  WAITING: 'รอเข้า',
-  ENTERED: 'เข้าแล้ว',
-  TARGET: 'ถึงเป้า',
-  STOP: 'โดนคัท',
-  REVIEW: 'รอตรวจสอบ',
-  EXPIRED: 'หมดอายุ · ยังไม่เข้า',
-  ENDED: 'ครบเวลาติดตาม',
+  WAITING: '⏳ รอเข้าโซน',
+  ENTERED: '⚡ เข้าแผนแล้ว',
+  TARGET: '🎯 ถึงเป้า TP1',
+  STOP: '🛑 แตะจุดคัท SL',
+  REVIEW: '🔍 รอตรวจสอบ',
+  EXPIRED: '⌛ หมดอายุ · ยังไม่เข้า',
+  ENDED: '✓ ครบเวลาติดตาม',
 };
+
 const dataLabels = {
-  PENDING: 'รอแท่งปิดหลังส่งโพย',
+  PENDING: 'รอแท่งปิด 15 นาทีหลังส่งโพย',
   GAP: 'ข้อมูลแท่งขาดช่วง · รอตรวจสถานะ',
   UNAVAILABLE: 'แหล่งราคายังไม่พร้อม',
   CALENDAR_UNKNOWN: 'รอยืนยันปฏิทินตลาด',
@@ -31,56 +34,138 @@ function time(value) {
   return value == null ? '—' : date.format(new Date(value));
 }
 
+function PriceTrackBar({ sl, entry, current, tp1 }) {
+  const slN = Number(sl);
+  const entryN = Number(entry);
+  const tpN = Number(tp1);
+  const curN = Number(current);
+  if (![slN, entryN, tpN, curN].every(Number.isFinite) || tpN <= slN) return null;
+
+  const span = tpN - slN;
+  const entryPct = Math.max(4, Math.min(96, ((entryN - slN) / span) * 100));
+  const nowPct = Math.max(3, Math.min(97, ((curN - slN) / span) * 100));
+
+  return (
+    <div className={styles.rangeWrap}>
+      <div className={styles.rangeLabels}>
+        <span>SL {number.format(slN)}</span>
+        <span>Entry {number.format(entryN)}</span>
+        <span className={styles.rangeNow}>ล่าสุด {number.format(curN)}</span>
+        <span>TP1 {number.format(tpN)}</span>
+      </div>
+      <div className={styles.rangeTrack}>
+        <div className={styles.rangeGradient} />
+        <span className={styles.rangeEntryDot} style={{ left: `${entryPct}%` }} title={`จุดเข้า ${number.format(entryN)}`} />
+        <span className={styles.rangeNowDot} style={{ left: `${nowPct}%` }} title={`ราคาล่าสุด ${number.format(curN)}`} />
+      </div>
+    </div>
+  );
+}
+
 function Plan({ market, pick }) {
   const currency = market === 'us' ? 'USD' : '฿';
-  function price(value) {
-    return value == null ? '—' : number.format(value) + ' ' + currency;
-  }
-  return <article className={styles.plan}>
-    <div className={styles.planHeader}>
-      <Link href={marketHref(market, pick.symbol) + '#chart-panel'}>{pick.symbol}<span className={styles.chartLink}>ดูกราฟ ↗</span></Link>
-      <span className={styles.kind} data-kind={pick.kind}>{pick.kind === 'continued' ? 'เฝ้าต่อ' : 'แผนใหม่'}</span>
-    </div>
-    <div className={styles.move}>
-      <div><small>เปลี่ยนจากราคาอ้างอิง</small>
-        <strong data-direction={Math.sign(pick.changePct ?? 0)}>{pick.changePct == null ? '—' : percentage.format(pick.changePct) + '%'}</strong>
+  const formatPrice = (value) => (value == null ? '—' : market === 'us' ? `$${number.format(value)}` : `฿${number.format(value)}`);
+  const currentRef = pick.latestPrice ?? pick.referencePrice;
+
+  return (
+    <article className={styles.plan} data-status={pick.status}>
+      <div className={styles.planHeader}>
+        <div className={styles.planIdentity}>
+          <InstrumentLogo asset={{ market, symbol: pick.symbol }} />
+          <div>
+            <Link className={styles.symbolLink} href={marketHref(market, pick.symbol) + '#chart-panel'}>
+              <strong>{pick.symbol}</strong>
+              <span className={styles.kind} data-kind={pick.kind}>
+                {pick.kind === 'continued' ? 'เฝ้าต่อ' : 'แผนใหม่'}
+              </span>
+            </Link>
+            <small className={styles.refMeta}>
+              อ้างอิงตอนส่ง {formatPrice(pick.referencePrice)}
+            </small>
+          </div>
+        </div>
+        <span className={styles.status} data-status={pick.status}>
+          {statusLabels[pick.status] || pick.status}
+        </span>
       </div>
-      <span className={styles.status} data-status={pick.status}>{statusLabels[pick.status]}</span>
-    </div>
-    <dl className={styles.prices}>
-      <div><dt>อ้างอิงตอนส่ง</dt><dd>{price(pick.referencePrice)}</dd></div>
-      <div><dt>ปิดแท่งล่าสุดที่ตรวจ</dt><dd>{price(pick.latestPrice)}</dd></div>
-      <div><dt>จุดเข้า</dt><dd>{price(pick.entry)}</dd></div>
-      <div><dt>เป้าแรก</dt><dd>{price(pick.tp1)}</dd></div>
-      <div><dt>คัท</dt><dd>{price(pick.sl)}</dd></div>
-    </dl>
-    <div className={styles.times}>
-      {pick.referenceAt && <span>แท่งอ้างอิง {pick.referenceFrame === '15m' ? '15 นาที' : 'จากผลสแกน'} {time(pick.referenceAt)}</span>}
-      {pick.latestAt && <span>ปิดแท่ง 15 นาที {time(pick.latestAt)}</span>}
-      {pick.kind === 'continued' && <span>เริ่มแผน {time(pick.startedAt)}</span>}
-      {pick.enteredAt && <span>ตรวจพบจุดเข้า {time(pick.enteredAt)}</span>}
-      {pick.outcomeAt && <span>อัปเดตสถานะ {time(pick.outcomeAt)}</span>}
-      {['WAITING', 'ENTERED'].includes(pick.status) && pick.expiresAt && <span>ติดตามถึง {time(pick.expiresAt)}</span>}
-      {pick.status === 'REVIEW' && <span>แท่งเดียวแตะหลายระดับ จึงยังสรุปลำดับไม่ได้</span>}
-      {dataLabels[pick.dataState] && <span>{dataLabels[pick.dataState]}</span>}
-    </div>
-  </article>;
+
+      <div className={styles.move}>
+        <div>
+          <small>เปลี่ยนแปลงจากตอนส่งโพย</small>
+          <strong data-direction={Math.sign(pick.changePct ?? 0)}>
+            {pick.changePct == null ? '—' : `${percentage.format(pick.changePct)}%`}
+          </strong>
+        </div>
+        <div className={styles.latestReadout}>
+          <small>ปิดแท่งล่าสุด</small>
+          <b>{formatPrice(pick.latestPrice)}</b>
+        </div>
+      </div>
+
+      <div className={styles.priceBox}>
+        <div>
+          <span>🟢 จุดเข้า Entry</span>
+          <strong>{formatPrice(pick.entry)}</strong>
+        </div>
+        <div>
+          <span>🎯 เป้า TP1</span>
+          <strong className={styles.toneGreen}>{formatPrice(pick.tp1)}</strong>
+        </div>
+        <div>
+          <span>🔴 จุดคัท SL</span>
+          <strong className={styles.toneRed}>{formatPrice(pick.sl)}</strong>
+        </div>
+      </div>
+
+      <PriceTrackBar sl={pick.sl} entry={pick.entry} current={currentRef} tp1={pick.tp1} />
+
+      <div className={styles.times}>
+        {pick.referenceAt && (
+          <span>📌 แท่งอ้างอิง ({pick.referenceFrame === '15m' ? '15 นาที' : 'ผลสแกน'}): {time(pick.referenceAt)}</span>
+        )}
+        {pick.latestAt && <span>🕒 ปิดแท่ง 15 นาทีล่าสุด: {time(pick.latestAt)}</span>}
+        {pick.kind === 'continued' && <span>🔄 เริ่มติดตามแผน: {time(pick.startedAt)}</span>}
+        {pick.enteredAt && <span>⚡ ตรวจพบจุดเข้า: {time(pick.enteredAt)}</span>}
+        {pick.outcomeAt && <span>🏁 อัปเดตสถานะ: {time(pick.outcomeAt)}</span>}
+        {['WAITING', 'ENTERED'].includes(pick.status) && pick.expiresAt && (
+          <span>⏳ ติดตามถึง: {time(pick.expiresAt)}</span>
+        )}
+        {pick.status === 'REVIEW' && <span>⚠️ แท่งเดียวแตะหลายระดับ จึงยังสรุปลำดับไม่ได้</span>}
+        {dataLabels[pick.dataState] && <span>ℹ️ {dataLabels[pick.dataState]}</span>}
+      </div>
+
+      <div className={styles.planFooter}>
+        <span className={styles.currencyHint}>หน่วย: {currency}</span>
+        <Link className={styles.chartCta} href={marketHref(market, pick.symbol) + '#chart-panel'}>
+          เปิดกราฟตรวจแผน ↗
+        </Link>
+      </div>
+    </article>
+  );
 }
 
 export default function PlaybookTracker({ market, post, initialPosts }) {
   const [posts, setPosts] = useState(initialPosts);
   const [problem, setProblem] = useState('');
   const [copiedPostId, setCopiedPostId] = useState('');
-  const stats = posts.reduce((acc, item) => {
-    for (const p of item.picks || []) {
-      acc.total += 1;
-      if (p.status === 'TARGET') acc.target += 1;
-      else if (p.status === 'ENTERED') acc.entered += 1;
-      else if (p.status === 'WAITING') acc.waiting += 1;
-      else if (p.status === 'STOP') acc.stop += 1;
-    }
-    return acc;
-  }, { total: 0, target: 0, entered: 0, waiting: 0, stop: 0 });
+
+  const stats = posts.reduce(
+    (acc, item) => {
+      for (const p of item.picks || []) {
+        acc.total += 1;
+        if (p.status === 'TARGET') acc.target += 1;
+        else if (p.status === 'ENTERED') acc.entered += 1;
+        else if (p.status === 'WAITING') acc.waiting += 1;
+        else if (p.status === 'STOP') acc.stop += 1;
+      }
+      return acc;
+    },
+    { total: 0, target: 0, entered: 0, waiting: 0, stop: 0 }
+  );
+
+  const closedDecided = stats.target + stats.stop;
+  const winRate = closedDecided > 0 ? `${((stats.target / closedDecided) * 100).toFixed(0)}%` : 'รอปิดไม้';
+
   const copyPostToLine = (item) => {
     const text = formatPlaybookLineSummary({
       market,
@@ -90,8 +175,9 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
     });
     navigator.clipboard?.writeText(text);
     setCopiedPostId(item.id);
-    setTimeout(() => setCopiedPostId(prev => prev === item.id ? '' : prev), 2000);
+    setTimeout(() => setCopiedPostId((prev) => (prev === item.id ? '' : prev)), 2000);
   };
+
   useEffect(() => {
     const controller = new AbortController();
     const query = new URLSearchParams({ market });
@@ -113,35 +199,139 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
       }
     }
     const stop = pollAfterCompletion(refresh);
-    return () => { stop(); controller.abort(); };
+    return () => {
+      stop();
+      controller.abort();
+    };
   }, [market, post]);
 
-  return <>
-    <div className={styles.intro}>
-      <p>อัปเดตจากแท่งปิด 15 นาทีที่หน่วงอย่างน้อย 15 นาที · เวลาไทย</p>
-      {post && <Link href={playbookHref(market)}>ดูโพยล่าสุด</Link>}
+  return (
+    <div className={styles.trackerWrap}>
+      <div className={styles.intro}>
+        <span>🕒 อัปเดตอัตโนมัติจากแท่งปิด 15 นาที (หน่วง ≥ 15 นาที · เวลาไทย)</span>
+        {post && (
+          <Link className={styles.viewAllLink} href={playbookHref(market)}>
+            ← ดูโพยรอบล่าสุดทั้งหมด
+          </Link>
+        )}
+      </div>
+
+      {stats.total > 0 && (
+        <section className={styles.kpiGrid} aria-label="สรุปสถานะโพยที่แสดง">
+          <div className={styles.kpiCard}>
+            <span className={styles.kpiLabel}>โพยที่กำลังติดตาม</span>
+            <strong className={styles.kpiVal}>{stats.total}</strong>
+            <small>รอเข้า {stats.waiting} ตัว</small>
+          </div>
+          <div className={`${styles.kpiCard} ${styles.kpiGreen}`}>
+            <span className={styles.kpiLabel}>🎯 ถึงเป้า TP1</span>
+            <strong className={styles.kpiVal}>{stats.target}</strong>
+            <small>Win Rate: {winRate}</small>
+          </div>
+          <div className={`${styles.kpiCard} ${styles.kpiBlue}`}>
+            <span className={styles.kpiLabel}>⚡ เข้าแผนแล้ว</span>
+            <strong className={styles.kpiVal}>{stats.entered}</strong>
+            <small>กำลังรันตามแผน</small>
+          </div>
+          <div className={`${styles.kpiCard} ${styles.kpiRed}`}>
+            <span className={styles.kpiLabel}>🛑 แตะจุดคัท SL</span>
+            <strong className={styles.kpiVal}>{stats.stop}</strong>
+            <small>คุมความเสี่ยงตามกรอบ</small>
+          </div>
+        </section>
+      )}
+
+      {problem && (
+        <p role="status" className={styles.problemBanner}>
+          ⚠️ {problem}
+        </p>
+      )}
+
+      {!posts.length && !problem && (
+        <section className={styles.emptyCard} aria-label="สถานะรอบส่งโพยอัตโนมัติ">
+          <div className={styles.emptyIconWrap}>
+            <span className={styles.emptyRadarPulse} aria-hidden="true" />
+            <span className={styles.emptyIcon}>📡</span>
+          </div>
+          <h2>ยังไม่พบโพยที่ส่งสำเร็จ{post ? 'สำหรับลิงก์นี้' : `ในตลาด${marketPage(market).label}`}</h2>
+          <p className={styles.emptyDesc}>
+            ระบบส่งโพยอัตโนมัติทำงานทุกวันจันทร์–ศุกร์ (เวลาไทย) เมื่อถึงรอบ ระบบจะบันทึกหุ้นที่เข้าแผนพร้อมราคาอ้างอิงและอัปเดตผลจริงไว้ที่หน้านี้ทันที
+          </p>
+
+          <div className={styles.emptyTimeline}>
+            {market === 'us' ? (
+              <>
+                <div className={styles.timelineItem}>
+                  <b>🌙 19:30 น.</b>
+                  <span>คัดหุ้น US ก่อนเปิดตลาด</span>
+                </div>
+                <div className={styles.timelineItem}>
+                  <b>🇺🇸 21:30 น.</b>
+                  <span>ตรวจแท่ง 15 นาทีหลังเปิดจริง</span>
+                </div>
+                <div className={styles.timelineItem}>
+                  <b>☀️ 06:00 น.</b>
+                  <span>บันทึกสรุปผลปิดตลาดสหรัฐ</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={styles.timelineItem}>
+                  <b>🌅 09:30 น.</b>
+                  <span>ส่งโพยเปิดตลาดเช้า (3 ตัวเด่น)</span>
+                </div>
+                <div className={styles.timelineItem}>
+                  <b>☀️ 13:30 น.</b>
+                  <span>อัปเดตโพยและเช็คสถานะรอบบ่าย</span>
+                </div>
+                <div className={styles.timelineItem}>
+                  <b>🌙 17:30 น.</b>
+                  <span>ส่งโพยการบ้านหลังตลาดปิด</span>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className={styles.emptyActions}>
+            <Link className={styles.emptyPrimaryBtn} href={scanDeskHref(market)}>
+              🎯 ไปดูการ์ดเรดาร์ &amp; สแกนสด{marketPage(market).label} ตอนนี้ ↗
+            </Link>
+            <Link className={styles.emptySecondaryBtn} href="/thai">
+              🇹🇭 เรดาร์หุ้นไทย
+            </Link>
+            <Link className={styles.emptySecondaryBtn} href="/dr">
+              🌏 เรดาร์ DR80
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {posts.map((item) => (
+        <section key={item.id} className={styles.post}>
+          <div className={styles.postHeader}>
+            <div className={styles.postTitleGroup}>
+              <span className={styles.roundBadge}>📡 {PLAYBOOK_ROUNDS[item.round] || item.round}</span>
+              <h2>โพยที่ส่งจริง · {item.picks?.length || 0} แผน</h2>
+              <span className={styles.publishedAt}>ส่งเมื่อ {time(item.publishedAt)}</span>
+            </div>
+            <div className={styles.postActions}>
+              <button type="button" className={styles.copyLineBtn} onClick={() => copyPostToLine(item)}>
+                {copiedPostId === item.id ? '✓ คัดลอกโพยส่ง LINE แล้ว!' : '📲 Copy โพยส่ง LINE'}
+              </button>
+              {!post && (
+                <Link className={styles.openRoundLink} href={playbookHref(market, item.id)}>
+                  ลิงก์โพยรอบนี้ ↗
+                </Link>
+              )}
+            </div>
+          </div>
+          <div className={styles.plans}>
+            {item.picks.map((pick) => (
+              <Plan key={pick.symbol} market={market} pick={pick} />
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
-    {stats.total > 0 && (
-      <div className={styles.summaryStrip} aria-label="สรุปสถานะโพยที่แสดง">
-        <span>ทั้งหมด <b>{stats.total}</b></span>
-        <span data-tone="target">ถึงเป้า 🎯 <b>{stats.target}</b></span>
-        <span data-tone="entered">เข้าแล้ว <b>{stats.entered}</b></span>
-        <span>รอเข้า <b>{stats.waiting}</b></span>
-        <span data-tone="stop">โดนคัท <b>{stats.stop}</b></span>
-      </div>
-    )}
-    {problem && <p role="status">{problem}</p>}
-    {!posts.length && !problem && <p className={styles.empty}>ยังไม่พบโพยที่ส่งสำเร็จ{post ? 'สำหรับลิงก์นี้' : 'ในตลาดนี้'}</p>}
-    {posts.map(item => <section key={item.id} className={styles.post}>
-      <div className={styles.postHeader}>
-        <h2>{PLAYBOOK_ROUNDS[item.round]}</h2>
-        <span>ส่ง {time(item.publishedAt)}</span>
-        <button type="button" className={styles.copyLineBtn} onClick={() => copyPostToLine(item)}>
-          {copiedPostId === item.id ? '✓ คัดลอกโพยส่ง LINE แล้ว!' : '📲 Copy โพยส่ง LINE'}
-        </button>
-        {!post && <Link href={playbookHref(market, item.id)}>เปิดโพยรอบนี้ ↗</Link>}
-      </div>
-      <div className={styles.plans}>{item.picks.map(pick => <Plan key={pick.symbol} market={market} pick={pick} />)}</div>
-    </section>)}
-  </>;
+  );
 }

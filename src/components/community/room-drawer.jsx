@@ -20,7 +20,7 @@ const ERRORS = {
   INVALID_COMMUNITY_INPUT: 'กรุณาตรวจสอบข้อความอีกครั้ง',
 };
 
-const fmtTime = value => new Date(value).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+const fmtTime = value => new Date(value).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'short', timeStyle: 'short' });
 
 export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onActivity }) {
   const [page, setPage] = useState(1);

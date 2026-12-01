@@ -22,7 +22,7 @@ const STATUS_BADGE = {
   closed: { text: '🔒 ปิดห้องแล้ว', color: '#94a3b8' },
 };
 
-const fmtTime = v => new Date(v).toLocaleString('th-TH', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
+const fmtTime = v => new Date(v).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' });
 
 export default function RoRoomModal({
   mode = 'view', // 'create' | 'view'

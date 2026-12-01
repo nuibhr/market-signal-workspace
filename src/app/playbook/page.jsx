@@ -14,6 +14,12 @@ import styles from './playbook.module.css';
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'ติดตามโพยที่ส่งจริง | Nugaom AI Pick' };
 
+const MARKET_ICONS = {
+  thai: '🇹🇭',
+  dr: '🌏',
+  us: '🇺🇸',
+};
+
 export default async function PlaybookPage({ searchParams }) {
   const params = await searchParams;
   const query = playbookQuery(params.market ?? 'thai', params.post);
@@ -22,22 +28,76 @@ export default async function PlaybookPage({ searchParams }) {
   const rights = membershipFor(await currentMember());
   const limit = playbookPickLimit(rights, market);
 
-  return <main className={styles.page}>
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-      <Link className={styles.returnLink} href={scanDeskHref(market)}>← กลับผลสแกน{marketPage(market).label}</Link>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <NotificationBell />
-        <SoundControl />
+  return (
+    <main className={styles.page}>
+      <div className={styles.topUtilityBar}>
+        <Link className={styles.returnLink} href={scanDeskHref(market)}>
+          ← กลับหน้าสแกน {marketPage(market).label}
+        </Link>
+        <div className={styles.topUtilityRight}>
+          <NotificationBell />
+          <SoundControl />
+        </div>
       </div>
-    </div>
-    <h1>ติดตามโพยที่ส่งจริง</h1>
-    <nav className={styles.markets} aria-label="เลือกตลาดของโพย">
-      {PLAYBOOK_MARKETS.map(id => <Link key={id} href={playbookHref(id)}
-        aria-current={id === market ? 'page' : undefined}>{marketPage(id).label}</Link>)}
-    </nav>
-    {limit ? <PlaybookTracker key={playbookHref(market, post)} market={market} post={post}
-      initialPosts={await playbookFeed({ ...query, limit })} /> :
-      <AccessNotice kind={!rights.authenticated ? 'line' : rights.tier === 'subscriber' ? 'vip' : 'member'}
-        feature="ติดตามโพยที่ส่งจริง" returnTo={playbookHref(market, post)} />}
-  </main>;
+
+      <header className={styles.heroCard}>
+        <div className={styles.heroGlow} aria-hidden="true" />
+        <div className={styles.heroContent}>
+          <div className={styles.heroTopRow}>
+            <span className={styles.heroEyebrow}>LIVE FORWARD TRACK RECORD · บันทึกโพยจริงอัตโนมัติ</span>
+            <span className={styles.heroLivePill}>● ตรวจผลจากแท่งปิด 15 นาทีจริง</span>
+          </div>
+          <h1>ติดตามโพยที่ส่งจริง <span>{marketPage(market).label}</span></h1>
+          <p className={styles.heroLead}>
+            ทุกโพยที่ระบบส่งเข้ากลุ่มจะถูกล็อกเวลา ราคาอ้างอิง จุดเข้า เป้าทำกำไร และจุดคัทไว้แบบแก้ไขย้อนหลังไม่ได้ พร้อมตรวจสถานะอัตโนมัติตามเวลาไทย
+          </p>
+
+          <div className={styles.scheduleStrip} aria-label="รอบส่งโพยอัตโนมัติ">
+            {market === 'us' ? (
+              <>
+                <span className={styles.scheduleChip}><b>🌙 19:30 น.</b> คัดโพยก่อนตลาดสหรัฐเปิด</span>
+                <span className={styles.scheduleChip}><b>🇺🇸 21:30 น.</b> ติดตามแท่ง 15 นาทีหลังเปิดตลาด</span>
+                <span className={styles.scheduleChip}><b>☀️ 06:00 น.</b> สรุปผลปิดตลาดรายวัน</span>
+              </>
+            ) : (
+              <>
+                <span className={styles.scheduleChip}><b>🌅 09:30 น.</b> โพยเปิดตลาดเช้า</span>
+                <span className={styles.scheduleChip}><b>☀️ 13:30 น.</b> โพยอัปเดตรอบบ่าย</span>
+                <span className={styles.scheduleChip}><b>🌙 17:30 น.</b> การบ้านหลังตลาดปิด</span>
+              </>
+            )}
+          </div>
+
+          <nav className={styles.markets} aria-label="เลือกตลาดของโพย">
+            {PLAYBOOK_MARKETS.map((id) => (
+              <Link
+                key={id}
+                href={playbookHref(id)}
+                className={styles.marketTab}
+                aria-current={id === market ? 'page' : undefined}
+              >
+                <span>{MARKET_ICONS[id] || '📊'}</span>
+                <span>{marketPage(id).label}</span>
+              </Link>
+            ))}
+          </nav>
+        </div>
+      </header>
+
+      {limit ? (
+        <PlaybookTracker
+          key={playbookHref(market, post)}
+          market={market}
+          post={post}
+          initialPosts={await playbookFeed({ ...query, limit })}
+        />
+      ) : (
+        <AccessNotice
+          kind={!rights.authenticated ? 'line' : rights.tier === 'subscriber' ? 'vip' : 'member'}
+          feature="ติดตามโพยที่ส่งจริง"
+          returnTo={playbookHref(market, post)}
+        />
+      )}
+    </main>
+  );
 }

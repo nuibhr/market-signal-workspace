@@ -71,12 +71,14 @@ async function loadInputs(market,{now,evidence,universe}){
  if(market==='forex')return loadForex({now,evidence});
  const providers=sharedDaily()?(market==='tfex'?['settrade']:market==='us'?['fmp','yahoo']:['settrade','yahoo']):(market==='us'?['fmp','yahoo']:market==='tfex'?['settrade']:['settrade','yahoo']);
  if(!providers.some(provider=>displayRights(evidence,market,provider,now)==='CONFIRMED'))return unavailable(market,universe);
- if(['thai','dr','us'].includes(market)&&!sharedDaily()){
+ if(['thai','dr','us'].includes(market)){
+  const isShared=sharedDaily();
   return loadFullUniverseInputs(market,{
    universe,
    now,
    evidence,
-   fetchSeries:(asset,m,t)=>fetchUniverseSeries(asset,m,t,evidence),
+   allowBackfill:!isShared,
+   fetchSeries:isShared?null:(asset,m,t)=>fetchUniverseSeries(asset,m,t,evidence),
   });
  }
  return nativeSource(market,{universe});

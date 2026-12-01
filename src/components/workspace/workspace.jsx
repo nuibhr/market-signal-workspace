@@ -147,8 +147,8 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   const [resultsRequest,setResultsRequest]=useState(0);
   const [thaiView,setThaiView]=useState(initialSymbol?'chart':'stage2');
   const [usTab, setUsTab] = useState('focus');
-  const [drTab, setDrTab] = useState(initialSymbol ? 'chart' : 'decision');
-  const lastDrContentTabRef = useRef('decision');
+  const [drTab, setDrTab] = useState(initialSymbol ? 'chart' : 'dr-scanner');
+  const lastDrContentTabRef = useRef('dr-scanner');
   const lastThaiContentViewRef = useRef('stage2');
   const lastUsContentTabRef = useRef('focus');
   const [drRows, setDrRows] = useState([]);
@@ -1062,7 +1062,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                   onClick={() => {
                     if (marketId === 'us') chooseUsTab(lastUsContentTabRef.current || 'focus');
                     else if (marketId === 'thai') chooseThaiView(lastThaiContentViewRef.current || 'stage2');
-                    else if (marketId === 'dr') chooseDrTab(lastDrContentTabRef.current || 'decision');
+                    else if (marketId === 'dr') chooseDrTab(lastDrContentTabRef.current || 'dr-scanner');
                     else {
                       document.getElementById('section-radar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }
@@ -1088,7 +1088,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
               <div className="timeframe-bar">
                 <span className="timeframe-label">{hasTfexConnection ? 'TFEX OHLC' : 'TIMEFRAME'}</span>
                 <div className="timeframe-switch">
-                  {[['15m','15m'],['1h','1H'],['4h','4H'],['1d','1D']]
+                  {[['15m','15m'],['4h','4H'],['1d','1D']]
                     .filter(([id]) => ownerPreview ? id==='1d' : asset.id==='us' ? ['15m','1d'].includes(id) : !(asset.id==='tfex' && id==='15m'))
                     .map(([id,label]) => (
                     <button key={id} className={timeframe === id ? 'selected' : ''} aria-pressed={timeframe === id} disabled={['us','forex'].includes(asset.id)&&id==='4h'} onClick={() => setTimeframe(id)}>

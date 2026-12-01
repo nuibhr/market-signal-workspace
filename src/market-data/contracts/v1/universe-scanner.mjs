@@ -175,7 +175,7 @@ async function writeJsonCache(db, key, payload, expiresAt) {
   } catch {}
 }
 
-async function loadStoredSeriesMap(market, catalog, { db = storage, now = Date.now(), evidence = {} } = {}) {
+export async function loadStoredSeriesMap(market, catalog, { db = storage, now = Date.now(), evidence = {} } = {}) {
   const cacheKey = `${market}:${catalog.map((a) => a.symbol).slice(0, 5).join(',')}:${catalog.length}`;
   const mem = memorySeriesCache.get(cacheKey);
   if (mem && now - mem.at < MEMORY_CACHE_TTL_MS) return mem.map;

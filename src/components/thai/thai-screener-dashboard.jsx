@@ -155,7 +155,7 @@ export function ThaiScreenerTable({rows,favorites=[],selectedSymbol,onSelect,onT
 
 export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',ownerPreview=false,signalAccess=null,authenticated=false,voiceAccess=null,telegramVipAccess=null,favorites=[],onToggleFavorite,onSelect,selectedSymbol,favoritesRequest=0,onOpenStyleScanner,onResults,onOpenHeatmap=null,compact=false,visible=true,onRowsLoaded=null,onOpenXray=null,onSendToSizing=null}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0),[fetchCycle,setFetchCycle]=useState(0);
- const [preset,setPreset]=useState('all'),[query,setQuery]=useState(''),[savedOnly,setSavedOnly]=useState(false),[sector,setSector]=useState('all'),[sectorGroup,setSectorGroup]=useState('all'),[peMax,setPeMax]=useState(80),[rsiMin,setRsiMin]=useState(0),[rsiMax,setRsiMax]=useState(100),[sort,setSort]=useState('quality'),[page,setPage]=useState(1);
+ const [preset,setPreset]=useState('all'),[query,setQuery]=useState(''),[savedOnly,setSavedOnly]=useState(false),[sector,setSector]=useState('all'),[sectorGroup,setSectorGroup]=useState('all'),[batchOffset,setBatchOffset]=useState(0),[peMax,setPeMax]=useState(80),[rsiMin,setRsiMin]=useState(0),[rsiMax,setRsiMax]=useState(100),[sort,setSort]=useState('quality'),[page,setPage]=useState(1);
  const [viewMode,setViewMode]=useState('cards'); // 'cards' | 'table'
  const [liveQuoteMap,setLiveQuoteMap]=useState({});
  const [showMetrics,setShowMetrics]=useState(!compact);
@@ -267,15 +267,18 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
   }
  },[]);
 
- useEffect(()=>{if(favoritesRequest){setSavedOnly(true);setPreset('all');}},[favoritesRequest]);
+ useEffect(()=>{if(favoritesRequest){setSavedOnly(true);setPreset('all');setBatchOffset(0);}},[favoritesRequest]);
+ useEffect(()=>{setBatchOffset(0);},[preset,sectorGroup]);
  useEffect(()=>{
   if(signalAccess!==true){setData(null);setError('');setBusy(false);return;}
   if(!visible&&data){setBusy(false);return;}
   if(!data){setData(null);setError('');}
   const controller=new AbortController();
-  const stop=pollAfterCompletion(async()=>{setBusy(true);try{const r=await fetch(apiUrl,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])}),value=await readApiJson(r);if(!r.ok)throw Error(value.code||value.error||'SOURCE_UNAVAILABLE');if(!controller.signal.aborted){setData(value);onRowsLoaded?.(value?.rows??[]);setFetchCycle(v=>v+1);setError('');}}catch(e){if(!controller.signal.aborted){setData(null);setError(e.message);}}finally{if(!controller.signal.aborted)setBusy(false);}},{intervalMs:DISCOVERY_INTERVAL_MS});
+  const isStrategyApi=apiUrl==='/api/thai-screener'&&!ownerPreview;
+  const requestUrl=isStrategyApi?`${apiUrl}?preset=${encodeURIComponent(preset)}&sectorGroup=${encodeURIComponent(sectorGroup)}&offset=${batchOffset}`:apiUrl;
+  const stop=pollAfterCompletion(async()=>{setBusy(true);try{const r=await fetch(requestUrl,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])}),value=await readApiJson(r);if(!r.ok)throw Error(value.code||value.error||'SOURCE_UNAVAILABLE');if(!controller.signal.aborted){setData(value);onRowsLoaded?.(value?.rows??[]);setFetchCycle(v=>v+1);setError('');}}catch(e){if(!controller.signal.aborted){setData(null);setError(e.message);}}finally{if(!controller.signal.aborted)setBusy(false);}},{intervalMs:DISCOVERY_INTERVAL_MS});
   return()=>{stop();controller.abort();};
- },[signalAccess,revision,visible,apiUrl]);
+ },[signalAccess,revision,visible,apiUrl,ownerPreview,preset,sectorGroup,batchOffset]);
 
  useEffect(()=>{
   if(!visible||signalAccess!==true)return undefined;
@@ -306,19 +309,22 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
   const lq=liveQuoteMap[r.symbol];
   return lq && Number.isFinite(lq.price) ? { ...r, price: lq.price, changePercent: lq.changePercent ?? r.changePercent } : r;
  }),[rawDisplayRows,liveQuoteMap]);
- const pageSize=viewMode==='cards'?6:7;
- const filtered=useMemo(()=>filterThaiRows(displayRows,{preset,query,savedOnly,favorites,sector,sectorGroup,peMax,rsiMin,rsiMax,sort}),[displayRows,preset,query,savedOnly,favorites,sector,sectorGroup,peMax,rsiMin,rsiMax,sort]);
- useEffect(()=>setPage(1),[preset,query,savedOnly,sector,sectorGroup,peMax,rsiMin,rsiMax,sort,viewMode]);
+ const pageSize=viewMode==='cards'?8:8;
+ const isServerStrategy=Boolean(data?.strategyScreener);
+ const filtered=useMemo(()=>filterThaiRows(displayRows,{preset:isServerStrategy?'all':preset,query,savedOnly,favorites,sector,sectorGroup:isServerStrategy?'all':sectorGroup,peMax,rsiMin,rsiMax,sort}),[displayRows,isServerStrategy,preset,query,savedOnly,favorites,sector,sectorGroup,peMax,rsiMin,rsiMax,sort]);
+ useEffect(()=>setPage(1),[preset,query,savedOnly,sector,sectorGroup,peMax,rsiMin,rsiMax,sort,viewMode,batchOffset]);
  const pages=Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.min(page,pages),selected=displayRows.find(r=>r.symbol===selectedSymbol)||displayRows[0],sizing=isUnlocked&&selected?.plan?sizeReferencePlan(selected.plan,{capital:Number(capital),riskBudget:Number(risk),lotSize:100}):null;
  const sectors=[...new Set(displayRows.map(r=>r.sector).filter(Boolean))].sort(),hasPe=displayRows.some(r=>Number.isFinite(r.pe));
  const presetCounts=useMemo(()=>{
+  if(data?.presetCounts)return data.presetCounts;
   const map={};
   for(const [id] of presets){
    map[id]=filterThaiRows(displayRows,{preset:id,sectorGroup}).length;
   }
   return map;
- },[displayRows,sectorGroup]);
+ },[data?.presetCounts,displayRows,sectorGroup]);
  const sectorMapStats=useMemo(()=>{
+  if(Array.isArray(data?.sectorStats)&&data.sectorStats.length)return data.sectorStats;
   return THAI_SECTOR_GROUPS.map(g=>{
    const items=displayRows.filter(r=>resolveThaiSector(r.symbol,r.sector,r.sectorLabel).id===g.id);
    if(!items.length)return null;
@@ -326,13 +332,13 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    const inBuyZone=items.filter(r=>r.plan&&Number.isFinite(r.price)&&r.price<=r.plan.entry*1.015&&r.price>=r.plan.stopLoss).length;
    return {id:g.id,shortLabel:g.shortLabel,total:items.length,advancing,inBuyZone};
   }).filter(Boolean);
- },[displayRows]);
+ },[data?.sectorStats,displayRows]);
  const regime=stats?.index&&stats.index.trend!=='unknown'&&stats.observed>=stats.expected*.8?(stats.index.trend==='up'&&stats.advance>stats.decline?'ตลาดเอื้อ':stats.index.trend==='down'?'ระวังขาลง':'ตลาดผสม'):'รอข้อมูลดัชนี SET';
- const reset=()=>{setPreset('all');setQuery('');setSavedOnly(false);setSector('all');setSectorGroup('all');setPeMax(80);setRsiMin(0);setRsiMax(100);};
+ const reset=()=>{setPreset('all');setQuery('');setSavedOnly(false);setSector('all');setSectorGroup('all');setBatchOffset(0);setPeMax(80);setRsiMin(0);setRsiMax(100);};
  const refreshKey=data?[...new Set([selectedSymbol,...filtered.slice((current-1)*pageSize,current*pageSize).map(r=>r.symbol)])].filter(Boolean).slice(0,8).join(','):'';
 
  useEffect(()=>{
-  if(ownerPreview||signalAccess!==true||!visible||!refreshKey)return;
+  if(ownerPreview||signalAccess!==true||!visible||!refreshKey||data?.strategyScreener)return;
   const controller=new AbortController();setBusy(true);
   fetch('/api/thai-screener',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbols:refreshKey.split(',')}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(60000)])})
    .then(async r=>{const value=await readApiJson(r);if(!r.ok)throw Error(value.code||value.error||'SOURCE_UNAVAILABLE');if(!controller.signal.aborted){setData(value);setError('');}})
@@ -507,7 +513,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
      </div>
      <div className={styles.scanMapPills}>
       <button type="button" className={`${styles.scanZonePill} ${sectorGroup==='all'?styles.scanZonePillActive:''}`} onClick={()=>setSectorGroup('all')}>
-       <span className={styles.scanZoneTitle}><span>🌐 ทุกกลุ่ม SET</span><span>{displayRows.length}</span></span>
+       <span className={styles.scanZoneTitle}><span>🌐 ทุกกลุ่ม SET</span><span>{data?.universeTotal??displayRows.length}</span></span>
        <span className={styles.scanZoneMeta}>ดูทั้งหมด</span>
       </button>
       {sectorMapStats.map(z=>(
@@ -532,13 +538,26 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    </div>}
 
    <div className={styles.viewSwitchRow}>
-    <div className={styles.viewSwitchGroup} role="group" aria-label="สลับมุมมองการ์ดหรือตาราง">
-     <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='cards'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('cards')}>🃏 การ์ดเรดาร์ (แนะนำ)</button>
-     <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='table'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('table')}>📋 ตารางไว</button>
+    <div style={{display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap'}}>
+     <div className={styles.viewSwitchGroup} role="group" aria-label="สลับมุมมองการ์ดหรือตาราง">
+      <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='cards'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('cards')}>🃏 การ์ดเรดาร์ (แนะนำ)</button>
+      <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='table'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('table')}>📋 ตารางไว</button>
+     </div>
+     {isServerStrategy&&data?.hasMore&&(
+      <button
+       type="button"
+       className={styles.scanMapBtn}
+       disabled={busy}
+       onClick={()=>setBatchOffset(prev=>prev+(data.limit||8))}
+       title="สลับดูหุ้นชุดถัดไปจากทั้งจักรวาลที่ผ่านสูตรนี้"
+      >
+       {busy?'กำลังสลับชุด…':`🎲 สลับชุดหุ้นถัดไป (${Math.floor((data.offset||0)/(data.limit||8))+1}/${Math.max(1,Math.ceil((data.totalMatched||1)/(data.limit||8)))})`}
+      </button>
+     )}
     </div>
     <div className={styles.filters} style={{margin:0}}><label className={styles.search}>ค้นหาหุ้น<input aria-label="ค้นหาหุ้นไทยในตาราง" value={query} placeholder="ชื่อย่อ / บริษัท เช่น PTT" onChange={e=>setQuery(e.target.value)}/></label><details className={styles.advancedFilters}><summary>ตัวกรองเพิ่ม{[sector!=='all',sectorGroup!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length>0?' · ใช้อยู่ '+[sector!=='all',sectorGroup!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length:''}</summary><div className={styles.advancedControls}><label>Sector · provider<select aria-label="กรองกลุ่มหุ้น" value={sector} onChange={e=>setSector(e.target.value)}><option value="all">ทุกกลุ่ม</option>{sectors.map(s=><option key={s}>{s}</option>)}<option value="unknown">ข้อมูลกลุ่มไม่พร้อม</option></select></label><label>P/E ≤ {peMax===80?'ทั้งหมด':peMax}<input type="range" aria-label="P/E สูงสุด" min="1" max="80" value={peMax} disabled={!hasPe} onChange={e=>setPeMax(Number(e.target.value))}/>{!hasPe&&<small>กำลังรอข้อมูล P/E</small>}</label><label>RSI {rsiMin}–{rsiMax}<div className={styles.ranges}><input type="range" aria-label="RSI ต่ำสุด" min="0" max="100" value={rsiMin} onChange={e=>setRsiMin(Math.min(Number(e.target.value),rsiMax))}/><input type="range" aria-label="RSI สูงสุด" min="0" max="100" value={rsiMax} onChange={e=>setRsiMax(Math.max(Number(e.target.value),rsiMin))}/></div></label><label>เรียงตาม<select aria-label="เรียงหุ้นไทย" value={sort} onChange={e=>setSort(e.target.value)}><option value="quality">คะแนน &amp; EMA</option><option value="rvol">RVOL</option><option value="rs">RS vs SET</option><option value="change">% เปลี่ยนแปลง</option><option value="symbol">ชื่อย่อ</option></select></label></div></details><button type="button" aria-pressed={savedOnly} onClick={()=>setSavedOnly(v=>!v)}>★ หุ้นโปรด {favorites.length}</button>{viewMode==='table'&&<button type="button" aria-pressed={showMetrics} onClick={()=>setShowMetrics(v=>!v)}>{showMetrics?'ซ่อน RSI / P/E / RVOL':'แสดง RSI / P/E / RVOL'}</button>}<button type="button" onClick={reset}>ล้างตัวกรอง</button></div>
    </div>
-   {preset==='dividend'&&<p className={styles.notice}>เกณฑ์นี้ใช้ Dividend ≥3% และ P/E ≤15 จากข้อมูล provider ไม่ใช่การยืนยันสมาชิกดัชนี SETHD ข้อมูลที่ขาดจะไม่ผ่านตัวกรอง</p>}
+   {preset==='dividend'&&<p className={styles.notice}>คัดจากหุ้นปันผลแกร่งกลุ่ม SETHD และหุ้นที่ผ่านเกณฑ์ Dividend ≥3% · P/E ≤15 (คัดกรองไม่ให้ติดหุ้นขาลง Stage 4)</p>}
  </>;
  const pageRows=filtered.slice((current-1)*pageSize,current*pageSize);
  const scanResults = <section id="thai-scan-results" aria-label="ผลสแกนหุ้นไทย">
@@ -572,7 +591,28 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    )}
 
    {!filtered.length&&<p role="status" className={styles.message}>ยังไม่มีหุ้นผ่านตัวกรองนี้ ลองล้างตัวกรองหรือสลับสูตรด้านบน</p>}
-   <footer className={styles.pagination}><span>{filtered.length}/{displayRows.length} ตัว · หน้าละ {pageSize} · {!isUnlocked?'โหมดตัวอย่างผู้เยี่ยมชม (ปลดล็อกแผนด้วยสิทธิ์สมาชิก)':rawRows.length?(data?.dataMode==='daily-snapshot'?'ผลส่วนกลางรอบรายวัน + รีเฟรชราคาสด':'คัดใหม่รายตัวทุก 10 นาที + รีเฟรชราคาสด'):'ชุดอ้างอิง SET100 พร้อมโลโก้และแผนเทรด'}</span><div><button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button><span>{current}/{pages}</span><button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button></div></footer>
+   <footer className={styles.pagination}>
+    <span>
+     {isServerStrategy
+      ? `แสดง ${filtered.length} ตัว จากหุ้นผ่านสูตรทั้งหมด ${data.totalMatched} ตัว (สแกนครบ ${data.universeTotal} ตัวทั้ง SET100+mai) · รีเฟรชราคาสดอัตโนมัติ`
+      : `${filtered.length}/${displayRows.length} ตัว · หน้าละ ${pageSize} · ${!isUnlocked?'โหมดตัวอย่างผู้เยี่ยมชม (ปลดล็อกแผนด้วยสิทธิ์สมาชิก)':rawRows.length?(data?.dataMode==='daily-snapshot'?'ผลส่วนกลางรอบรายวัน + รีเฟรชราคาสด':'คัดใหม่รายตัวทุก 10 นาที + รีเฟรชราคาสด'):'ชุดอ้างอิง SET100 พร้อมโลโก้และแผนเทรด'}`}
+    </span>
+    <div>
+     {isServerStrategy&&data?.hasMore?(
+      <>
+       <button disabled={busy||(data.offset||0)===0} onClick={()=>setBatchOffset(prev=>Math.max(0,prev-(data.limit||8)))}>ชุดก่อนหน้า</button>
+       <span>ชุด {Math.floor((data.offset||0)/(data.limit||8))+1}/{Math.max(1,Math.ceil((data.totalMatched||1)/(data.limit||8)))}</span>
+       <button disabled={busy} onClick={()=>setBatchOffset(prev=>prev+(data.limit||8))}>ชุดถัดไป 🎲</button>
+      </>
+     ):(
+      <>
+       <button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button>
+       <span>{current}/{pages}</span>
+       <button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button>
+      </>
+     )}
+    </div>
+   </footer>
  </section>;
 
  return <section id="section-auto-pick" className={`${styles.dashboard} ${compact?styles.compact:''}`} aria-label="Thai Stock Screener">

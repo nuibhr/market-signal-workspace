@@ -7,7 +7,7 @@ import { useMonitor } from '../monitor/monitor-provider.jsx';
 import { analyzeCandles } from '../../analysis/technical.mjs';
 import { ALL_ASSETS, MARKET_ASSETS, MARKET_GROUPS } from '../../markets/catalog.mjs';
 
-const FRAMES = [['15m', '15 นาที'], ['1h', '1 ชั่วโมง'], ['4h', '4 ชั่วโมง'], ['1d', '1 วัน']];
+const FRAMES = [['15m', '15 นาที'], ['4h', '4 ชั่วโมง'], ['1d', '1 วัน']];
 
 function number(value, digits = 2) {
   return typeof value === 'number' && Number.isFinite(value)

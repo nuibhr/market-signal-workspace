@@ -9,7 +9,7 @@ import styles from './plaza.module.css';
 
 const TEAMS = { marketing: 'บัญชีและแพ็กเกจ', analyst: 'ข้อมูลและแผน' };
 const STATUS = { pending: 'รับเรื่องแล้ว', review: 'กำลังตรวจ', answered: 'ตอบแล้ว', closed: 'ปิดเรื่อง' };
-const fmtTime = v => new Date(v).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+const fmtTime = v => new Date(v).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'short', timeStyle: 'short' });
 
 export default function TeamDesk() {
   const [page, setPage] = useState(1);
