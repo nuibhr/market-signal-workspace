@@ -650,7 +650,7 @@ export function resolveTelegramStaffPaymentDestination(env = process.env) {
   return { chatId, messageThreadId };
 }
 
-export async function sendLinePushMessage({ channelAccessToken, to, text, fetcher = fetch } = {}) {
+export async function sendLinePushMessage({ channelAccessToken, to, text, retryKey, fetcher = fetch } = {}) {
   if (!channelAccessToken || !to || !text) {
     return { sent: false, reason: 'LINE_PUSH_PARAMS_REQUIRED' };
   }
@@ -659,6 +659,7 @@ export async function sendLinePushMessage({ channelAccessToken, to, text, fetche
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${channelAccessToken}`,
+      ...(retryKey ? { 'X-Line-Retry-Key': retryKey } : {}),
     },
     body: JSON.stringify({
       to: String(to).trim(),
@@ -667,8 +668,9 @@ export async function sendLinePushMessage({ channelAccessToken, to, text, fetche
     signal: AbortSignal.timeout(10000),
   });
   const data = await response.json().catch(() => ({}));
+  if (retryKey && response.status === 409 && response.headers?.get('x-line-accepted-request-id')) return { sent: true };
   if (!response.ok) {
-    throw Object.assign(new Error(data.message || `HTTP_${response.status}`), { code: 'LINE_PUSH_FAILED', details: data });
+    throw Object.assign(new Error(data.message || `HTTP_${response.status}`), { code: 'LINE_PUSH_FAILED', status: response.status, details: data });
   }
   return { sent: true };
 }

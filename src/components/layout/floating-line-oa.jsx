@@ -16,6 +16,7 @@ export default function FloatingLineOa() {
 
   return (
     <div
+      data-floating-line-oa
       style={{
         position: 'fixed',
         right: '14px',

@@ -1,6 +1,21 @@
-import Workspace from '../../components/workspace/workspace.jsx';
-export const metadata={title:'TFEX | Nugaom AI Pick'};
-export default async function MarketPage({searchParams}){
- const params=await searchParams;
- return <Workspace key="tfex" marketId="tfex" initialSymbol={typeof params.symbol==='string'?params.symbol:null}/>;
+import { currentMember } from '../../membership/server.mjs';
+import { tfexEntitlements } from '../../tfex-intelligence/entitlements.mjs';
+import { demoFor } from '../../tfex-intelligence/demo.mjs';
+import Intelligence from '../../components/tfex-intelligence/intelligence.jsx';
+
+export const metadata = { title: 'TFEX Intelligence | NUGAOM' };
+
+export default async function MarketPage({ searchParams }) {
+  const params = await searchParams;
+  const configured = process.env.TFEX_INTELLIGENCE_PREVIEW === 'true' || process.env.TFEX_INTELLIGENCE_ENABLED === 'true';
+  const legacy = params.view === 'workspace' || params.view !== 'intelligence' && (!configured || typeof params.symbol === 'string');
+  if (legacy) {
+    const { default: Workspace } = await import('../../components/workspace/workspace.jsx');
+    return <Workspace key="tfex" marketId="tfex" initialSymbol={typeof params.symbol === 'string' ? params.symbol : null}/>;
+  }
+  const rights = tfexEntitlements(await currentMember());
+  const mode = params.mode === 'market' ? 'market' : 'demo';
+  const product = params.product === 'GO' ? 'GO' : 'S50';
+  return <Intelligence key={mode} mode={mode} initialProduct={product} rights={rights}
+    initialSnapshot={mode === 'demo' ? demoFor(product) : null}/>;
 }

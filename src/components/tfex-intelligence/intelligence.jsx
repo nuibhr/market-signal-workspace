@@ -1,0 +1,218 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useEffect, useState } from 'react';
+import { Activity, ArrowLeft, ArrowRight, Bell, ChartCandlestick, CircleGauge, Coins, Moon, RefreshCw, ShieldCheck, Sun, Target } from 'lucide-react';
+import { lineLoginHref } from '../../membership/return-path.mjs';
+import { AlertsPanel, BacktestPanel, DataBadge, fmt, RiskPanel, SetupPanel, stamp } from './panels.jsx';
+import styles from './intelligence.module.css';
+
+const Chart = dynamic(() => import('./chart.jsx'), { ssr: false, loading: () => <div className={styles.chartSkeleton} role="status">กำลังเปิดกราฟ…</div> });
+const products = [{ key:'S50', short:'SET50', name:'SET50 Index Futures' }, { key:'GO', short:'ทองคำ', name:'Gold Online Futures' }];
+const tabs = [
+  { key:'setup', label:'แผนเทรด', Icon:Target }, { key:'chart', label:'กราฟ', Icon:ChartCandlestick },
+  { key:'risk', label:'ขนาดสัญญา', Icon:CircleGauge }, { key:'alerts', label:'แจ้งเตือน', Icon:Bell },
+  { key:'backtest', label:'ผลย้อนหลัง', Icon:Activity },
+];
+const terminal = new Set(['TP2', 'STOP_LOSS', 'EXPIRED', 'INVALIDATED']);
+const fetchJSON = async (url, options) => {
+  const response = await fetch(url, { cache: 'no-store', ...options });
+  if (!response.ok) throw Object.assign(Error('TFEX_REQUEST_FAILED'), { status: response.status });
+  return response.json();
+};
+const api = (mode, product, section) => '/api/tfex/intelligence?' + new URLSearchParams({ mode, product, section });
+const previewPrefs = 'nugaom-tfex-intelligence-demo-prefs';
+const empty = { contract: null, scan: null, quality: null, signal: null };
+
+function useFeed({ mode, product, initialSnapshot, initialProduct, enabled }) {
+  const [state, setState] = useState({ product: initialProduct, snapshot: initialSnapshot });
+  const [offline, setOffline] = useState(false);
+  const [epoch, refresh] = useState(0);
+  const [now, setNow] = useState(null);
+  useEffect(() => {
+    const online = () => { setOffline(false); refresh(value => value + 1); };
+    const down = () => setOffline(true);
+    const timer = setInterval(() => setNow(Date.now() / 1000), 3000);
+    setOffline(!navigator.onLine);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', down);
+    return () => { clearInterval(timer); window.removeEventListener('online', online); window.removeEventListener('offline', down); };
+  }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    let timer, failures = 0;
+    async function poll() {
+      try {
+        const payload = await fetchJSON(api(mode, product, 'scan'), { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setState({ product, snapshot: payload.snapshot, reason:payload.reason });
+        setNow(Date.now() / 1000);
+        failures = 0;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        failures++;
+        setState(current => ({ product, snapshot: current.product === product ? current.snapshot : null, error: error.status ?? true }));
+      }
+      if (mode === 'market' || failures) timer = setTimeout(poll, Math.min(120_000, 25_000 * 2 ** failures));
+    }
+    if (mode === 'market' || product !== initialProduct || epoch) poll();
+    else setState({ product, snapshot: initialSnapshot });
+    const visible = () => {
+      if (document.visibilityState === 'visible' && mode === 'market') refresh(value => value + 1);
+    };
+    document.addEventListener('visibilitychange', visible);
+    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
+  }, [mode, product, initialProduct, initialSnapshot, epoch, enabled]);
+  let snapshot = state.product === product ? state.snapshot : null;
+  const stale = snapshot && mode === 'market' && (offline || state.error || now >= snapshot.expiresAt);
+  if (stale) snapshot = { ...snapshot, quality:'STALE', quote:null, signal:null,
+    scan:{ side:'WAIT', status:'NO_TRADE', reason:'STALE_DATA', overlays:snapshot.scan?.overlays } };
+  return { snapshot, loading: enabled && (state.product !== product || !snapshot && !state.reason && !state.error),
+    reason: state.reason, error: state.error, offline, now, retry: () => refresh(value => value + 1) };
+}
+
+function Menu({ mobile, section, choose }) {
+  return <nav className={mobile ? styles.bottom : styles.sideNav} aria-label={mobile ? 'เมนูด้านล่าง TFEX' : 'เมนู TFEX'}>
+    {tabs.map(({ key, label, Icon }) => <a key={key} href={'#tfex-' + key} onClick={() => choose(key)}
+      aria-current={section === key ? 'location' : undefined}><Icon size={18} aria-hidden="true"/><span>{label}</span></a>)}
+  </nav>;
+}
+
+export default function Intelligence({ mode, initialSnapshot, initialProduct, rights }) {
+  const demo = mode === 'demo';
+  const [product, setProduct] = useState(initialProduct);
+  const [frame, setFrame] = useState('15m');
+  const [section, choose] = useState('setup');
+  const [theme, setTheme] = useState('light');
+  const [prefs, setPrefs] = useState(null);
+  const [alertError, setAlertError] = useState('');
+  const [alertLoading, setAlertLoading] = useState(false);
+  const [replay, setReplay] = useState(null);
+  const [backtestError, setBacktestError] = useState('');
+  const feed = useFeed({ mode, product, initialProduct, initialSnapshot, enabled: demo || rights.market });
+  const snapshot = feed.snapshot ?? empty;
+  const { contract, quote, quality, signal, scan } = snapshot;
+  const liveSetup = signal && !terminal.has(signal.status) ? signal.setup : null;
+  const setup = liveSetup ?? scan?.setup ?? null;
+  const isHistoricalSignal = signal && terminal.has(signal.status) && !liveSetup && signal.setup.createdAt === setup?.createdAt;
+  const eligible = demo || quality === 'LIVE' && !isHistoricalSignal && (liveSetup || scan?.status === 'WAIT_CONFIRMATION');
+  const quoteSide = setup?.side === 'LONG' ? quote?.ask : quote?.bid;
+  const spreadWide = contract && quote && (quote.ask - quote.bid) / contract.tickSize > contract.maxSpreadTicks + 1e-6;
+  const inZone = Number.isFinite(quoteSide) && setup && quoteSide >= setup.zone[0] - 1e-7 && quoteSide <= setup.zone[1] + 1e-7;
+  const readyNow = liveSetup && signal.status === 'CONFIRMED';
+  const expired = !demo && setup && feed.now !== null && feed.now >= setup.expiresAt;
+  const canCopy = Boolean(eligible && setup && !expired && !spreadWide && (!readyNow || inZone));
+  const side = liveSetup && !expired && !spreadWide ? liveSetup.side : scan?.side ?? 'WAIT';
+  const decision = expired || spreadWide || readyNow && !inZone ? 'WAIT' : side;
+  const quoteHint = expired ? 'สิ้นสุดช่วงเปิดสถานะของแผน' : spreadWide ? 'สเปรดกว้าง ระบบพักการคัดลอก' :
+    readyNow && !inZone ? 'ยืนยันแล้ว แต่ราคาเสนออยู่นอกโซน' : null;
+  const bars = snapshot.frames?.[frame] ?? [];
+  const returnTo = '/tfex?view=intelligence&mode=market&product=' + product;
+  const login = rights.signedIn ? '/account' : lineLoginHref(returnTo);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('nugaom-tfex-theme');
+      if (saved === 'dark') setTheme('dark');
+      const stored = localStorage.getItem(previewPrefs);
+      if (demo && stored) setPrefs({ preferences: JSON.parse(stored), events: [] });
+    } catch {}
+    const hash = location.hash.replace('#tfex-', '');
+    if (tabs.some(tab => tab.key === hash)) choose(hash);
+  }, [demo]);
+
+  useEffect(() => {
+    if (demo || !rights.alerts || section !== 'alerts') return;
+    const controller = new AbortController();
+    let timer;
+    async function poll() {
+      setAlertLoading(true);
+      try {
+        const data = await fetchJSON(api(mode, product, 'alerts'), { signal:controller.signal });
+        if (!controller.signal.aborted) { setPrefs(data); setAlertError(''); }
+      } catch { if (!controller.signal.aborted) setAlertError('โหลดการแจ้งเตือนไม่สำเร็จ'); }
+      if (!controller.signal.aborted) { setAlertLoading(false); timer = setTimeout(poll, 35_000); }
+    }
+    poll();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [demo, rights.alerts, section, mode, product]);
+
+  useEffect(() => {
+    if (demo || !rights.backtest || section !== 'backtest') return;
+    const controller = new AbortController();
+    fetchJSON(api(mode, product, 'backtest'), { signal:controller.signal }).then(data => {
+      if (!controller.signal.aborted) { setReplay({ product, report:data.report }); setBacktestError(''); }
+    }).catch(() => { if (!controller.signal.aborted) setBacktestError('ตรวจรายงานไม่สำเร็จ กรุณาลองใหม่'); });
+    return () => controller.abort();
+  }, [demo, rights.backtest, section, mode, product]);
+
+  async function saveAlerts(draft) {
+    if (demo) {
+      localStorage.setItem(previewPrefs, JSON.stringify(draft));
+      setPrefs({ preferences: draft, events: [] });
+      return;
+    }
+    const data = await fetchJSON(api(mode, product, 'alerts'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(draft) });
+    setPrefs(previous => ({ ...previous, preferences: data.preferences, events: [] }));
+  }
+
+  return <div data-tfex-intelligence className={styles.app} data-intel-theme={theme}>
+    <a className={styles.skip} href="#tfex-setup">ข้ามไปแผนเทรด</a>
+    <aside className={styles.sidebar}>
+      <a href="/" className={styles.brand}><span className={styles.brandMark}>N</span><span>NUGAOM <small>TFEX Intelligence</small></span></a>
+      <Menu section={section} choose={choose}/>
+      <a href="/tfex?view=workspace" className={styles.legacy}><ArrowLeft size={16}/> Workspace เดิม</a>
+    </aside>
+    <div className={styles.mainCol}>
+      <header className={styles.header}>
+        <a href="/" className={styles.mobileBrand}><span className={styles.brandMark}>N</span>NUGAOM</a>
+        <span className={styles.headerLabel}>ตลาดอนุพันธ์ <span>/</span> TFEX Intelligence</span>
+        <div><a className={styles.topLink} href={demo ? returnTo : '/tfex?view=intelligence&product=' + product}>{demo ? 'ข้อมูลจริง' : 'ดู DEMO'} <ArrowRight size={14}/></a>
+          <button className={styles.iconButton} type="button" aria-label={theme === 'dark' ? 'ใช้ธีมสว่าง' : 'ใช้ธีมมืด'} onClick={() => {
+            const next = theme === 'dark' ? 'light' : 'dark';
+            setTheme(next);
+            try { localStorage.setItem('nugaom-tfex-theme', next); } catch {}
+          }}>{theme === 'dark' ? <Sun size={18}/> : <Moon size={18}/>}</button>
+        </div>
+      </header>
+      <main className={styles.main}>
+        <div className={styles.heading}><div><h1>TFEX Intelligence</h1><p>สแกนแผนเทรด SET50 และทองคำ</p></div>
+          {demo ? <DataBadge quality="DEMO"/> : <DataBadge quality={quality}/>}
+        </div>
+        {demo && <div className={styles.banner}><ShieldCheck size={17}/><span>DEMO ราคา ต้นทุน และสัญญาบนหน้านี้เป็นข้อมูลจำลอง</span></div>}
+        {feed.offline && <div className={styles.notice} role="status">ออฟไลน์ · ระบบจะเชื่อมต่อใหม่เมื่อออนไลน์</div>}
+        {feed.error && <div className={styles.notice} role="status">อ่านข้อมูลไม่สำเร็จ <button type="button" onClick={feed.retry}><RefreshCw size={15}/> ลองใหม่</button></div>}
+        {!demo && !rights.market && <div className={styles.notice}>ข้อมูล TFEX ใช้สิทธิ์ทดลองหรือ PRO/พันธมิตร <a href={login}>{rights.signedIn ? 'ดูสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'}</a></div>}
+        {!demo && rights.market && feed.reason && !feed.snapshot && <div className={styles.notice} role="status">
+          {feed.reason === 'SOURCE_NOT_AUTHORIZED' ? 'ยังไม่มีฟีดที่ได้รับอนุญาตสำหรับโมดูลนี้' : 'รอข้อมูลและเงื่อนไขสัญญาที่ตรวจสอบแล้ว'}</div>}
+        <div className={styles.markets} role="group" aria-label="เลือกสินค้า TFEX">{products.map(item => <button className={styles.market} type="button" key={item.key}
+          aria-pressed={item.key === product} onClick={() => setProduct(item.key)}>
+          <span className={styles.marketIcon}>{item.key === 'S50' ? <Activity size={20}/> : <Coins size={20}/>}</span>
+          <span><b>{item.short}</b><small>{item.name}</small></span>{demo && <span className={styles.marketDemo}>DEMO</span>}
+        </button>)}</div>
+        <div className={styles.topGrid} aria-busy={feed.loading}>
+          <SetupPanel snapshot={snapshot} setup={setup} decision={decision} canCopy={canCopy} quoteHint={quoteHint}/>
+          <section id="tfex-chart" className={`${styles.panel} ${styles.chart}`} aria-labelledby="tfex-chart-label">
+            <div className={styles.chartHead}><div><div className={styles.moduleTitle}><h2 id="tfex-chart-label">{contract?.symbol ?? 'กราฟราคา'}</h2>{demo && <DataBadge quality="DEMO"/>}</div>
+              <p className={styles.small}>{contract?.name ?? products.find(item => item.key === product).name} · {snapshot.source ?? 'รอแหล่งข้อมูล'}</p></div>
+              <div className={styles.quote}><b>{fmt(quote?.price)}</b><small>{contract?.priceUnit ?? 'ราคาล่าสุด'}</small></div></div>
+            <div className={styles.chartToolbar}><div role="group" aria-label="กรอบเวลากราฟ">{['5m','15m','60m'].map(value =>
+              <button type="button" key={value} aria-pressed={frame === value} onClick={() => setFrame(value)}>{value}</button>)}</div>
+              <p className={styles.small}>{snapshot.observedAt ? stamp(snapshot.observedAt) : 'รอเวลาอ้างอิง'}</p></div>
+            {bars.length ? <Chart bars={bars} overlays={scan?.overlays} setup={setup} theme={theme} frame={frame}/> :
+              <div className={feed.loading ? styles.chartSkeleton : styles.emptyChart} role="status">{feed.loading ? 'กำลังโหลดแท่งราคา…' : 'ยังไม่มีแท่งราคาสำหรับกรอบนี้'}</div>}
+            <div className={styles.chartFoot}><span>EMA 20 · 50 · 200</span><span>Camarilla · Classic Pivot</span><span>โซนเข้า · เป้า · คัท</span></div>
+          </section>
+        </div>
+        <div className={styles.toolGrid}>
+          <RiskPanel snapshot={snapshot} setup={setup}/>
+          <AlertsPanel demo={demo} allowed={rights.alerts} payload={prefs} save={saveAlerts} login={login} loading={alertLoading} error={alertError}/>
+          <BacktestPanel demo={demo} report={replay?.product === product ? replay.report : null} entitled={rights.backtest} login={login} error={backtestError || null}/>
+        </div>
+        <footer className={styles.footer}><a href="/tfex?view=workspace"><ArrowLeft size={16}/> เปิด Workspace เดิม · Options, Journal และพอร์ต</a></footer>
+      </main>
+    </div>
+    <Menu mobile section={section} choose={choose}/>
+  </div>;
+}

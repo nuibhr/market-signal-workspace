@@ -1,6 +1,6 @@
 # Nugaom AI Pick (`market-signal-workspace`) — Agent Handoff
 
-> **Last updated:** 2026-12-01 20:19 ICT (Asia/Bangkok)
+> **Last updated:** 2026-12-01 21:01 ICT (Asia/Bangkok)
 > **Active Branch:** `fix/cloudflare-login-demo-scanner-ai` (deployed GitHub source commit `6fa824e`)
 > **Live Production Release:** `nugaom-workspace-web:20261201-mobile-scan-6fa824e`
 > **Live Domain:** `https://nugaom.io`
@@ -255,3 +255,9 @@ npm run build
 - 2026-12-01 20:19 ICT · ร่างใหม่เป็น TFEX Trade Plan Scanner ใน `../outputs/tfex-trade-plan-scanner/index.html` และเอกสารกฎ `strategy.md` ครอบคลุม SET50 ทะลุกรอบแล้วย่อทดสอบ, Gold Online กลับตามเทรนด์หลังทดสอบโซน และ Silver Online ทะลุกรอบด้วยวอลุ่มและสเปรดที่ผ่านเกณฑ์
 - การ์ดแผนแสดงเงื่อนไข สถานะ โซนเข้า เป้า คัท ผลตอบแทนต่อความเสี่ยงที่ปลายโซนและเวลาสิ้นสุดการเข้า คัดลอกข้อความพร้อมสถานะผ่านปุ่มเดียว แผนเลยราคา สเปรดกว้าง ข้อมูลล่าช้า ยกเลิก และหมดเวลาไม่เปิดให้คัดลอก
 - ตรวจ Chrome 320×740, 390×844, 760×900 และ 1440×900 ผ่านทุกสถานการณ์ ตรวจข้อความจริงในคลิปบอร์ดและทางเลือกเมื่อสิทธิ์คลิปบอร์ดปิด ใช้ข้อมูลและเกณฑ์จำลองแยกจากเว็บจริง ผลกลยุทธ์ยังต้องทดสอบย้อนหลังรวมต้นทุนและทดสอบเดินหน้าก่อนนำขึ้นเว็บ
+
+- 2026-12-01 20:44 ICT · เริ่มโมดูล TFEX Intelligence ในสาขา feat/tfex-intelligence แยก worktree ทดสอบด้วยฐานแยกและโหมด DEMO
+
+- 2026-12-01 21:01 ICT · โมดูล TFEX Intelligence เสร็จใน worktree สาขา `feat/tfex-intelligence` พรีวิว `http://127.0.0.1:3131/tfex` ใช้ฐาน SQLite แยก โหมด DEMO แสดง SET50/Gold แผน กราฟ 5m/15m/60m ปุ่มคัดลอก คำนวณขนาดสัญญา ศูนย์แจ้งเตือน และรายงานเมื่อมีหลักฐานจริง เข้า Workspace เดิมผ่าน `?view=workspace` และลิงก์ symbol เดิม
+- ตรวจ build, เทสต์เฉพาะส่วน 48/48, migration v33 ใน SQLite และ D1 จำลอง, E2E ที่มือถือ 360/390/430 และเดสก์ท็อป 1280/1440/1920 ผ่าน ใช้คลิปบอร์ดจริงกับข้อความ DEMO รูปและตัวเลขวัดอยู่ที่ `../outputs/tfex-intelligence` เอกสารที่ `docs/tfex-intelligence/`
+- ก่อนเปิดใช้จริง ต้องยืนยันสิทธิ์ Settrade/TFEX รุ่นสัญญา/ปฏิทิน ต้นทุนจริงและเวลาแท่งใน staging ข้อมูลย้อนหลังที่ได้รับอนุญาต และการจับคู่ LINE provider/ผู้รับ การส่ง LINE จริงและการเผยแพร่ production ไม่ได้ดำเนินการในรอบนี้

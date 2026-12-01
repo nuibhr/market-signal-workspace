@@ -3,7 +3,7 @@ import { createPrivateKey, sign } from 'node:crypto';
 const LOGIN_BASE = 'https://open-api.settrade.com/api/oam/v1';
 const MARKET_BASE = 'https://marketapi.settrade.com/api';
 const TIMEOUT_MS = 10_000;
-const CANDLE_INTERVALS = Object.freeze({ '15m': '15m', '1h': '60m', '4h': '240m', '1d': '1d' });
+const CANDLE_INTERVALS = Object.freeze({ '5m': '5m', '15m': '15m', '1h': '60m', '4h': '240m', '1d': '1d' });
 // The Settrade candle endpoint accepts at most 1,000 bars per request.
 export const MAX_CANDLE_BARS = 1000;
 
@@ -270,7 +270,7 @@ export function createSettradeClient(options = {}) {
   const { env = process.env, fetcher = fetch, now = Date.now, market = 'SET' } = options;
   const config = getSettradeConfiguration(env, market);
   const useSharedSnapshot = () => env.SHARED_MARKET_DATA_MODE === 'daily' && options.personalCredentials !== true &&
-    !(options.marketDataJob === true && env.SETTRADE_DISPLAY_RIGHTS_CONFIRMED === 'true');
+    !(options.marketDataJob === true && (market === 'TFEX' ? env.TFEX_DISPLAY_RIGHTS_CONFIRMED : env.SETTRADE_DISPLAY_RIGHTS_CONFIRMED) === 'true');
   let token = null;
   let expiresAt = 0;
   let loginPromise = null;

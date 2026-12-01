@@ -29,4 +29,6 @@ if (process.env.COMMUNITY_2R_SETTLEMENT_ENABLED === 'true') {
 }
 const {startPlaybookTracking}=await import('../../src/playbook/monitor.mjs');
 const stopPlaybookTracking=startPlaybookTracking({onError:()=>console.error('playbook tracking failed')});
-for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{stopPlaybookTracking();stopWeekly2R?.();server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});
+const {startTfexIntelligence}=await import('../../src/tfex-intelligence/worker.mjs');
+const stopTfexIntelligence=startTfexIntelligence({onError:()=>console.error('TFEX intelligence scan failed')});
+for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{stopTfexIntelligence();stopPlaybookTracking();stopWeekly2R?.();server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});
