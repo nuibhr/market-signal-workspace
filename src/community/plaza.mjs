@@ -27,6 +27,7 @@ import { listWalkers } from './presence.mjs';
 import { plazaGmKind, isPlazaGm, plazaRoleColumns, resolveGmIdentity } from './gm.mjs';
 import { listRoRooms } from './ro-rooms.mjs';
 import { getMemberEconomyState, getWeekly2RLeaderboard, SHOP_PERKS } from './economy.mjs';
+import { getPetCompanionState, getTopPetCompanions } from './pets.mjs';
 
 const fail = (code, status = 400) => {
   throw new RequestError(code, status);
@@ -44,11 +45,11 @@ export const STALL_LAYOUT = [
 
 const DEFAULT_EVENTS = [
   {
-    id: 'ev-2r-weekly',
-    title: '🏆 ศึกวางแผนเทรด 2R ประจำสัปดาห์',
-    summary: 'ส่งแผนแล้วกดรับ 30 เหรียญ หากระบบยืนยันว่าถึงเป้า รับโบนัส 100 เหรียญและ 2 เครดิต AI สัปดาห์ละครั้ง',
+    id: 'ev-pet-care',
+    title: '🐾 กิจกรรมเลี้ยงสัตว์คู่ใจประจำลาน',
+    summary: 'ลูบหัว ให้อาหาร และฝึกสกิลให้น้องเหมียว/นกฮูก/ลูกกระทิง สะสม EXP อัปเลเวล & รับโบนัส 10 เหรียญต่อวัน',
     category: 'challenge',
-    coinReward: 30,
+    coinReward: 10,
   },
   {
     id: 'ev-vip-broker',
@@ -314,6 +315,8 @@ export async function getPlazaSnapshot(actor = null) {
     eventRows,
     economy,
     weekly2R,
+    petCompanion,
+    topPets,
   ] = await Promise.all([
     storage.all('SELECT id, name, description, locked FROM community_rooms'),
     storage.all(
@@ -387,6 +390,8 @@ export async function getPlazaSnapshot(actor = null) {
     storage.all('SELECT id, title, summary, category, badge_reward, coin_reward FROM community_events WHERE active=1 ORDER BY created_at DESC LIMIT 5').catch(() => []),
     getMemberEconomyState(ctx?.member?.id || null).catch(() => ({ balance: 0, lifetimeEarned: 0, priorityPasses: 0, claimables: [], readyCount: 0 })),
     getWeekly2RLeaderboard().catch(() => []),
+    getPetCompanionState(ctx?.member?.id || null).catch(() => null),
+    getTopPetCompanions(8).catch(() => []),
   ]);
 
   const unreadByRoom = new Map();
@@ -617,6 +622,8 @@ export async function getPlazaSnapshot(actor = null) {
     events,
     economy,
     weekly2R,
+    petCompanion,
+    topPets,
     shopPerks: SHOP_PERKS,
     ideasPreview,
     hotSymbols: hotSymbols.map(s => ({ symbol: s.symbol, market: s.market, count: Number(s.count || 0) })),

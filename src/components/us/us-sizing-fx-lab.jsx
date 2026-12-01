@@ -5,7 +5,7 @@ import styles from './us-sizing-fx-lab.module.css';
 
 export const NUGAOM_SIZING_PROFILES = [
   { id: 'nugaom-fractional', name: '🎒 หนุ่มนักออม เศษหุ้น', feature: 'วางแผนจากงบเงินบาท · แบ่งสะสม Fractional ตามความเสี่ยงจริง' },
-  { id: 'nugaom-risk2r', name: '🛡️ โควตาเสี่ยง 2R (Risk %)', feature: 'คุมความเสี่ยงไม่เกิน 1%–2% ต่อไม้ตามขนาดพอร์ตหลัก' },
+  { id: 'nugaom-risk2r', name: '🛡️ คุมเสี่ยง 1–2% (1.5R/2.5R)', feature: 'คุมความเสี่ยงไม่เกิน 1%–2% ต่อไม้ตามขนาดพอร์ตหลัก' },
   { id: 'nugaom-swing', name: '⚡ หนุ่มนักออม Swing 3 ไม้', feature: 'ทยอยแบ่งเข้า 3 ระดับ ไม่ใส่เต็มพอร์ตในไม้เดียว' },
 ];
 
@@ -48,15 +48,15 @@ export default function UsSizingFxLab({
     const safeStop = Math.min(safeEntry - 0.01, Number(stopLoss) || safeEntry * 0.94);
     const riskPerShare = Math.max(0.01, safeEntry - safeStop);
     const slPct = (riskPerShare / safeEntry) * 100;
-    const tp1 = safeEntry + riskPerShare * 2;
-    const tp2 = safeEntry + riskPerShare * 3;
+    const tp1 = safeEntry + riskPerShare * 1.5;
+    const tp2 = safeEntry + riskPerShare * 2.5;
 
     if (sizingMode === 'fractional') {
       const budgetUsd = budgetThb / Math.max(1, currentFx);
       const shares = Number((budgetUsd / safeEntry).toFixed(4));
       const lossUsd = shares * riskPerShare;
-      const tp1Usd = shares * riskPerShare * 2;
-      const tp2Usd = shares * riskPerShare * 3;
+      const tp1Usd = shares * riskPerShare * 1.5;
+      const tp2Usd = shares * riskPerShare * 2.5;
       return {
         shares,
         capitalUsd: budgetUsd,
@@ -76,8 +76,8 @@ export default function UsSizingFxLab({
     const shares = Math.max(1, Math.floor(maxRiskUsd / riskPerShare));
     const capitalUsd = shares * safeEntry;
     const lossUsd = shares * riskPerShare;
-    const tp1Usd = shares * riskPerShare * 2;
-    const tp2Usd = shares * riskPerShare * 3;
+    const tp1Usd = shares * riskPerShare * 1.5;
+    const tp2Usd = shares * riskPerShare * 2.5;
     return {
       shares,
       capitalUsd,
@@ -103,13 +103,13 @@ export default function UsSizingFxLab({
   }, [currentFx, entryFx, stockReturnPct, investUsd]);
 
   function copyOrder() {
-    const profileName = NUGAOM_SIZING_PROFILES.find(b => b.id === selectedProfile)?.name || 'หนุ่มนักออม 2R';
-    const text = `[Nugaom หนุ่มนักออม 2R Plan · ${ticker} (${profileName})]\n` +
+    const profileName = NUGAOM_SIZING_PROFILES.find(b => b.id === selectedProfile)?.name || 'หนุ่มนักออม Plan';
+    const text = `[Nugaom แผนเทรด 1.5R/2.5R · ${ticker} (${profileName})]\n` +
       `• จำนวนหุ้น: ${calc.shares} หุ้น (${Math.round(calc.capitalThb).toLocaleString('th-TH')} บาท)\n` +
       `• Entry: $${Number(entry).toFixed(2)}\n` +
       `• Stop Loss: $${Number(stopLoss).toFixed(2)} (-${calc.slPct.toFixed(1)}%)\n` +
-      `• Target 1 (2R): $${calc.tp1.toFixed(2)} (+฿${Math.round(calc.tp1Thb).toLocaleString('th-TH')})\n` +
-      `• Target 2 (3R): $${calc.tp2.toFixed(2)}`;
+      `• Target 1 (1.5R): $${calc.tp1.toFixed(2)} (+฿${Math.round(calc.tp1Thb).toLocaleString('th-TH')})\n` +
+      `• Target 2 (2.5R): $${calc.tp2.toFixed(2)}`;
     navigator.clipboard?.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -122,7 +122,7 @@ export default function UsSizingFxLab({
           <div className={styles.title}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
               <img src="/nugaom-mascot.png" alt="หนุ่มนักออม" width={24} height={24} style={{ borderRadius: '8px', objectFit: 'cover' }} />
-              คำนวณขนาดไม้ หนุ่มนักออม 2R &amp; ค่าเงินบาท
+              คำนวณขนาดไม้ หนุ่มนักออม (1.5R / 2.5R) &amp; ค่าเงินบาท
             </span>
             <span style={{ fontSize: '11px', color: '#34d399' }}>FX: {currentFx.toFixed(2)} ฿/$</span>
           </div>
@@ -226,11 +226,11 @@ export default function UsSizingFxLab({
               <b style={{ color: '#fb7185' }}>-${calc.lossUsd.toFixed(2)} (-฿{Math.round(calc.lossThb).toLocaleString('th-TH')})</b>
             </div>
             <div className={styles.rowItem}>
-              <span style={{ color: '#94a3b8' }}>เป้าหมาย TP1 (2R · ${calc.tp1.toFixed(2)})</span>
+              <span style={{ color: '#94a3b8' }}>เป้าหมาย TP1 (1.5R · ${calc.tp1.toFixed(2)})</span>
               <b style={{ color: '#34d399' }}>+${calc.tp1Usd.toFixed(2)} (+฿{Math.round(calc.tp1Thb).toLocaleString('th-TH')})</b>
             </div>
             <div className={styles.rowItem}>
-              <span style={{ color: '#94a3b8' }}>เป้าหมาย TP2 (3R · ${calc.tp2.toFixed(2)})</span>
+              <span style={{ color: '#94a3b8' }}>เป้าหมาย TP2 (2.5R · ${calc.tp2.toFixed(2)})</span>
               <b style={{ color: '#38bdf8' }}>+฿{Math.round(calc.tp2Thb).toLocaleString('th-TH')}</b>
             </div>
           </div>

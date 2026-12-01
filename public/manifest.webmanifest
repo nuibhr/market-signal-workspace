@@ -1,0 +1,44 @@
+{
+  "id": "/",
+  "name": "Nugaom AI Pick — สแกนหุ้นและแจ้งเตือน 2R",
+  "short_name": "Nugaom",
+  "description": "สแกนหุ้นไทย DR US TFEX กราฟ แผน 2R และแจ้งเตือนเสียงแบบเรียลไทม์",
+  "start_url": "/thai",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#070c14",
+  "theme_color": "#070c14",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "สแกนหุ้นไทย",
+      "short_name": "หุ้นไทย",
+      "url": "/thai#thai-scan-results"
+    },
+    {
+      "name": "สแกน DR80",
+      "short_name": "DR80",
+      "url": "/dr"
+    },
+    {
+      "name": "ติดตามโพย",
+      "short_name": "โพย 2R",
+      "url": "/playbook?market=thai"
+    }
+  ]
+}

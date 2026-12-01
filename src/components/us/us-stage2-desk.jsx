@@ -86,13 +86,18 @@ export default function UsStage2Desk({
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/stock-doctor?symbols=${US_DIAG_SYMBOLS.join(',')}&market=us`, { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(j => {
-        if (!cancelled && Array.isArray(j?.rows) && j.rows.length > 0) setDiagLiveRows(j.rows);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
+    const pollUsQuotes = () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      fetch(`/api/stock-doctor?symbols=${US_DIAG_SYMBOLS.join(',')}&market=us`, { cache: 'no-store' })
+        .then(r => (r.ok ? r.json() : null))
+        .then(j => {
+          if (!cancelled && Array.isArray(j?.rows) && j.rows.length > 0) setDiagLiveRows(j.rows);
+        })
+        .catch(() => {});
+    };
+    pollUsQuotes();
+    const id = setInterval(pollUsQuotes, 90_000);
+    return () => { cancelled = true; clearInterval(id); };
   }, []);
 
   useEffect(() => setFeedPage(1), [searchQuery]);

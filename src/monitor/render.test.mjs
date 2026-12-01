@@ -25,15 +25,15 @@ const {ThaiScreenerTable,filterThaiRows}=component('../components/thai/thai-scre
 const Radar=component('../components/dr/dr-strategy-radar.jsx').default;
 const {MarketScanner}=component('../components/workspace/workspace-features.jsx');
 const {default:ThaiWorkspaceNav,THAI_VIEWS,thaiViewForHash}=component('../components/thai/thai-workspace-nav.jsx');
-test('Thai workspace exposes stable deep links, one selected view and a reachable style scanner',()=>{
- for(const view of THAI_VIEWS){
+test('Thai workspace exposes stable deep links, one selected view and a reachable research link',()=>{
+ for(const view of THAI_VIEWS.filter(v=>!v.isRoute)){
   const html=renderToStaticMarkup(React.createElement(ThaiWorkspaceNav,{view:view.id,symbol:'PTT'}));
   const navigation=html.match(/<nav\b[\s\S]*?<\/nav>/g);
   assert.equal(navigation.length,1);
   assert.equal((navigation[0].match(/aria-current="location"/g)??[]).length,1);
   for(const target of THAI_VIEWS)assert.ok(html.includes(`href="${target.hash}"`));
   assert.equal(thaiViewForHash(view.hash),view.id);
-  assert.ok(html.includes('สแกนตามสไตล์'));assert.ok(html.includes('PTT'));
+  assert.ok(html.includes('Research'));assert.ok(html.includes('PTT'));
  }
  assert.equal(thaiViewForHash('#section-overview'),'stage2');
 });
@@ -130,7 +130,7 @@ test('Thai workspace nav omits duplicate 3-broker tab and unified Backtest hub r
   assert.ok(!THAI_VIEWS.some(v=>v.id==='portfolio'));
   const navHtml=renderToStaticMarkup(React.createElement(ThaiWorkspaceNav,{view:'stage2',symbol:'PTT'}));
   assert.ok(!navHtml.includes('เปิดพอร์ต 3 โบรกเกอร์'));
-  assert.ok(navHtml.includes('Backtest &amp; ผลงาน 2R'));
+  assert.ok(navHtml.includes('Backtest &amp; ผลงาน'));
   const BacktestHub=component('../components/signals/backtest-performance-hub.jsx').default;
   const fixture={basis:'backtest-in-sample',validated:false,costPct:0.6,symbols:8,from:'2026-08-01',to:'2026-11-20',closed:12,wins:7,losses:5,winRate:58.3,avgWinPct:6.4,avgLossPct:3.2,avgReturnPct:2.4,netRr:2.0,profitFactor:2.1,expectancyR:0.55,netReturnR:6.6,maxDrawdownR:2.1,strategyNote:'คัดเฉพาะหุ้นไทย Stage 2 ขาขึ้น',winRateContext:'Win Rate 45-55% ทำกำไรระยะยาวเมื่อ Avg Win > Avg Loss',trades:[
     {symbol:'PTT',market:'thai',setup:'BREAKOUT',status:'WIN',stage:'TP2_2R',signalAt:'2026-11-01',enteredAt:'2026-11-02',exitedAt:'2026-11-10',entry:32,sl:30.5,tp1:34,tp2:35,exit:35,netR:1.87,returnPct:8.78,analysisNote:'Stage 2 · เบรกกรอบ 12 วัน',outcomeNote:'ทะลุถึงเป้า TP2'},

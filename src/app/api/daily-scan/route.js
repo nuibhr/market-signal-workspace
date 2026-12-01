@@ -85,6 +85,7 @@ export async function POST(request) {
           force,
           actorId,
           now,
+          evidence,
         })
       : { sent: false, reason: 'SKIPPED_BY_REQUEST', picksCount: extractPlaybookPicks(m, compatPayload, 5, round).length };
 

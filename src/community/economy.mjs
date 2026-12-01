@@ -48,6 +48,17 @@ export function bangkokWeekKey(now = Date.now()) {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+export function currentSupplyDropSlot(now = Date.now()) {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', hour12: false }).format(new Date(now)));
+  if (hour < 12) {
+    return { slot: 'morning', label: 'รอบเช้า', spot: { id: 'drop-morning', label: '🎁 กล่องเสบียงเช้า +5🪙', x: 24, y: 52 }, tip: 'เปิดกล่องรอบเช้า +5 🪙! ลองกดเช็กโพลตลาดหรือส่องหุ้นเด่นบนป้ายกลางลาน' };
+  }
+  if (hour < 17) {
+    return { slot: 'afternoon', label: 'รอบบ่าย', spot: { id: 'drop-afternoon', label: '🎁 กล่องเสบียงบ่าย +5🪙', x: 52, y: 66 }, tip: 'เปิดกล่องรอบบ่าย +5 🪙! เตรียมแผนรับมือรอบบ่ายและคุม Stop Loss กระชับ 1.5R–2.5R' };
+  }
+  return { slot: 'evening', label: 'รอบค่ำ', spot: { id: 'drop-evening', label: '🎁 กล่องเสบียงค่ำ +5🪙', x: 75, y: 49 }, tip: 'เปิดกล่องรอบค่ำ +5 🪙! ได้เวลาทำการบ้านหุ้นและดู DR80/US รอบดึก' };
+}
+
 async function getWallet(memberId) {
   const row = await storage.first('SELECT balance, lifetime_earned FROM community_coin_wallets WHERE member_id=?', memberId).catch(() => null);
   return {
@@ -178,28 +189,31 @@ export async function getMemberEconomyState(memberId, now = Date.now()) {
   const startOfDay = new Date(midnight).toISOString();
   const endOfDay = new Date(midnight + 86400_000).toISOString();
 
+  const drop = currentSupplyDropSlot(now);
   if (!memberId) {
     return {
       balance: 0,
       lifetimeEarned: 0,
       priorityPasses: 0,
+      supplyDrop: { ...drop, coins: 5, claimed: false },
       claimables: [
         { id: 'daily_checkin', title: '⚡ เช็กอินประจำวัน', coins: 10, ready: false, claimed: false, hint: 'เข้า LINE แล้วกดเช็กอินรับทันที' },
         { id: 'daily_poll', title: '🐂 โหวตทิศทางตลาดวันนี้', coins: 10, ready: false, claimed: false, hint: 'โหวต Bull/Bear ด้านล่าง' },
         { id: 'daily_social', title: '💬 ทักทายซุ้ม / ตั้งห้องถามบนหัว', coins: 15, ready: false, claimed: false, hint: 'ส่งข้อความหรือตั้งห้องถาม GM' },
-        { id: 'weekly_2r_submit', title: '⚔️ ส่งแผนเข้าศึก 2R ประจำสัปดาห์', coins: 30, ready: false, claimed: false, hint: 'ส่งแผน R:R ≥ 1:2 สัปดาห์ละ 1 ครั้ง' },
+        { id: 'daily_pet_care', title: '🐾 ดูแลสัตว์เลี้ยงคู่ใจวันนี้', coins: 10, ready: false, claimed: false, hint: 'ลูบหัว ให้อาหาร หรือฝึกน้องคู่ใจ 1 ครั้ง' },
       ],
       readyCount: 0,
     };
   }
 
-  const [wallet, ledgerRows, pollRow, socialRow, weekly2RRow, priorityRow] = await Promise.all([
+  const [wallet, ledgerRows, pollRow, socialRow, weekly2RRow, priorityRow, petCareRow] = await Promise.all([
     getWallet(memberId),
     storage.all(
-      'SELECT kind, ref_id FROM community_coin_ledger WHERE member_id=? AND ref_id IN (?, ?)',
+      'SELECT kind, ref_id FROM community_coin_ledger WHERE member_id=? AND ref_id IN (?, ?, ?)',
       memberId,
       today,
-      week
+      week,
+      `${today}:${drop.slot}`
     ).catch(() => []),
     storage.first('SELECT vote FROM community_daily_polls WHERE day_key=? AND member_id=?', today, memberId).catch(() => null),
     storage.first(
@@ -230,10 +244,17 @@ export async function getMemberEconomyState(memberId, now = Date.now()) {
        FROM community_coin_ledger WHERE member_id=?`,
       memberId
     ).catch(() => null),
+    storage.first(
+      `SELECT 1 AS cared
+       FROM community_pet_companions
+       WHERE member_id=? AND (last_petted_at >= ? OR last_fed_at >= ? OR last_trained_at >= ?)`,
+      memberId, midnight, midnight, midnight
+    ).catch(() => null),
   ]);
 
   const claimedSet = new Set(ledgerRows.map(r => `${r.kind}:${r.ref_id}`));
   const didSocial = Boolean(socialRow?.chatted || socialRow?.ro_opened || socialRow?.ro_replied || socialRow?.posted);
+  const didPetCare = Boolean(petCareRow?.cared);
   const did2R = Number(weekly2RRow?.n || 0) > 0;
   const didTp = Number(weekly2RRow?.tp_n || 0) > 0;
   const priorityPasses = Math.max(0, Number(priorityRow?.bought || 0) - Number(priorityRow?.used || 0));
@@ -264,13 +285,23 @@ export async function getMemberEconomyState(memberId, now = Date.now()) {
       hint: didSocial ? 'ทำภารกิจแล้ว! กดรับเหรียญได้เลย' : 'ส่งข้อความในซุ้มหรือตั้งห้องถามบนหัว 1 ครั้ง',
     },
     {
-      id: 'weekly_2r_submit',
-      title: '⚔️ ส่งแผนเข้าศึก 2R ประจำสัปดาห์',
-      coins: 30,
-      ready: did2R && !claimedSet.has(`claim:weekly_2r_submit:${week}`),
-      claimed: claimedSet.has(`claim:weekly_2r_submit:${week}`),
-      hint: did2R ? 'ส่งแผนสัปดาห์นี้แล้ว! กดรับ +30 🪙' : 'กด "ส่งแผนเข้าศึก 2R" (Entry/SL/TP อัตรา R:R ≥ 1:2)',
+      id: 'daily_pet_care',
+      title: '🐾 ดูแลสัตว์เลี้ยงคู่ใจวันนี้',
+      coins: 10,
+      ready: didPetCare && !claimedSet.has(`claim:daily_pet_care:${today}`),
+      claimed: claimedSet.has(`claim:daily_pet_care:${today}`),
+      hint: didPetCare ? 'ดูแลน้องแล้ว! กดรับโบนัส +10 🪙' : 'เปิดมุม "🐾 เลี้ยงน้อง" แล้วกดลูบหัว / ให้อาหาร / ฝึกสกิล',
     },
+    ...(did2R
+      ? [{
+          id: 'weekly_2r_submit',
+          title: '🏆 โบนัสแผนเทรด R:R สัปดาห์นี้',
+          coins: 30,
+          ready: !claimedSet.has(`claim:weekly_2r_submit:${week}`),
+          claimed: claimedSet.has(`claim:weekly_2r_submit:${week}`),
+          hint: 'กดรับโบนัส +30 🪙',
+        }]
+      : []),
     ...(didTp
       ? [{
           id: 'weekly_tp_bonus',
@@ -289,6 +320,11 @@ export async function getMemberEconomyState(memberId, now = Date.now()) {
     balance: wallet.balance,
     lifetimeEarned: wallet.lifetimeEarned,
     priorityPasses,
+    supplyDrop: {
+      ...drop,
+      coins: 5,
+      claimed: claimedSet.has(`claim:supply_drop:${today}:${drop.slot}`),
+    },
     claimables,
     readyCount,
   };
@@ -361,6 +397,32 @@ export async function claimPlazaReward(actor, rewardId, now = Date.now()) {
     earnedCoins: credited.amount,
     bonusCoins,
     aiGranted,
+    balance: nextEconomy.balance,
+    economy: nextEconomy,
+  };
+}
+
+export async function claimPlazaSupplyDrop(actor, now = Date.now()) {
+  if (!actor) fail('LOGIN_REQUIRED', 401);
+  if (actor.demo) fail('DEMO_READ_ONLY', 403);
+  const member = await storage.first('SELECT * FROM members WHERE id=?', actor.id);
+  if (!member) fail('LOGIN_REQUIRED', 401);
+
+  const today = bangkokDayKey(now);
+  const drop = currentSupplyDropSlot(now);
+  const refId = `${today}:${drop.slot}`;
+  const credited = await creditCoinsOnce(member.id, {
+    amount: 5,
+    kind: 'claim:supply_drop',
+    refId,
+    note: `กล่องเสบียงลานนักเทรด (${drop.label})`,
+  });
+  const nextEconomy = await getMemberEconomyState(member.id, now);
+  return {
+    ok: true,
+    alreadyClaimed: credited.alreadyClaimed,
+    earnedCoins: credited.amount,
+    tip: drop.tip,
     balance: nextEconomy.balance,
     economy: nextEconomy,
   };

@@ -1,10 +1,13 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { useMonitor } from '../monitor/monitor-provider.jsx';
 import { calcDrIndicativeThb, findThaiDrForUsSymbol } from './us-dr-map.mjs';
+import { formatPersonalTradePlan, formatProLineTradePlan } from '../../market-data/line-share.mjs';
+import { readSizingProfile, saveSizingProfile } from '../../market-data/sizing-profile.mjs';
 import styles from './us-xray-drawer.module.css';
 
 const fmt = (n, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : '—');
@@ -17,8 +20,8 @@ export default function UsXrayDrawer({
   onSendToCompare,
   onOpenChart,
 }) {
-  const [budgetThb, setBudgetThb] = useState(10000);
-  const [copied, setCopied] = useState(false);
+  const [budgetThb, setBudgetThb] = useState(() => readSizingProfile().budgetThb);
+  const [copiedMode, setCopiedMode] = useState('');
   const [watchedFeedback, setWatchedFeedback] = useState('');
   const [intel, setIntel] = useState(null);
   const [intelLoading, setIntelLoading] = useState(false);
@@ -78,7 +81,10 @@ export default function UsXrayDrawer({
     const shares = budgetUsd / Math.max(0.01, activeRow.entry);
     const riskPerShare = Math.max(0.01, activeRow.entry - activeRow.stopLoss);
     const lossThb = shares * riskPerShare * liveFxRate;
-    const tp1Thb = shares * (riskPerShare * 2) * liveFxRate;
+    const tp1Delta = Number.isFinite(activeRow.tp1) && activeRow.tp1 > activeRow.entry
+      ? activeRow.tp1 - activeRow.entry
+      : riskPerShare * 1.5;
+    const tp1Thb = shares * tp1Delta * liveFxRate;
     return {
       shares: shares.toFixed(4),
       budgetUsd: budgetUsd.toFixed(2),
@@ -99,16 +105,47 @@ export default function UsXrayDrawer({
   const dr = findThaiDrForUsSymbol(activeRow.symbol);
   const drPriceThb = dr ? calcDrIndicativeThb(cur, liveFxRate, dr.ratio) : null;
 
-  function copyPlan() {
-    const text = `[Nugaom US 2R Blueprint: ${activeRow.symbol}]\n` +
-      `• ราคาปัจจุบัน: $${fmt(activeRow.price)} (${activeRow.changePercent >= 0 ? '+' : ''}${fmt(activeRow.changePercent)}%)\n` +
-      `• งบลงทุนหนุ่มนักออม: ฿${Number(budgetThb).toLocaleString()} (${sim?.shares ?? '—'} หุ้น)\n` +
-      `• Entry: $${fmt(activeRow.entry)}\n` +
-      `• Stop Loss: $${fmt(activeRow.stopLoss)}\n` +
-      `• TP1 (2R): $${fmt(activeRow.tp1)} | TP2 (3R): $${fmt(activeRow.tp2)}`;
+  function copyProLine() {
+    const text = formatProLineTradePlan({
+      market: 'us',
+      symbol: activeRow.symbol,
+      name: activeRow.name,
+      price: activeRow.price,
+      changePct: activeRow.changePercent,
+      entry: activeRow.entry,
+      stopLoss: activeRow.stopLoss,
+      tp1: activeRow.tp1,
+      tp2: activeRow.tp2,
+      stage: activeRow.stage,
+      score: activeRow.score,
+      rvol: activeRow.rvol,
+      smcTags: activeRow.smc?.tags || [],
+      criteriaPassed: dr ? [`มี DR ในไทย: ${dr.drSymbol}`] : [],
+    });
     navigator.clipboard?.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopiedMode('line');
+    setTimeout(() => setCopiedMode(''), 2000);
+  }
+
+  function copyPersonal() {
+    const text = formatPersonalTradePlan({
+      market: 'us',
+      symbol: activeRow.symbol,
+      price: activeRow.price,
+      entry: activeRow.entry,
+      stopLoss: activeRow.stopLoss,
+      tp1: activeRow.tp1,
+      tp2: activeRow.tp2,
+      units: sim?.shares ?? 0,
+      unitLabel: 'หุ้น',
+      capitalThb: budgetThb,
+      riskThb: Number(String(sim?.lossThb || '0').replace(/,/g, '')),
+      tp1Thb: Number(String(sim?.tp1Thb || '0').replace(/,/g, '')),
+      modeLabel: `งบ ฿${Number(budgetThb).toLocaleString('th-TH')}`,
+    });
+    navigator.clipboard?.writeText(text);
+    setCopiedMode('personal');
+    setTimeout(() => setCopiedMode(''), 2000);
   }
 
   function watchAndAlert() {
@@ -127,7 +164,7 @@ export default function UsXrayDrawer({
     setTimeout(() => setWatchedFeedback(''), 2500);
   }
 
-  return (
+  const drawerNode = (
     <div
       className={styles.backdrop}
       onClick={(e) => {
@@ -190,7 +227,7 @@ export default function UsXrayDrawer({
 
         <div className={styles.ladderCard}>
           <div className={styles.sectionTitle}>
-            <span>🎯 2R Price Ladder (ตำแหน่งราคาเทียบแผน)</span>
+            <span>🎯 แผนเทรด 1.5R / 2.5R (ตำแหน่งราคาเทียบแผน)</span>
             <span style={{ color: '#38bdf8', fontSize: '11px' }}>Risk -{fmt(activeRow.riskPercent, 1)}%</span>
           </div>
           {tp2 > sl && (
@@ -209,11 +246,11 @@ export default function UsXrayDrawer({
               <b style={{ color: '#38bdf8' }}>${fmt(activeRow.entry)}</b>
             </div>
             <div className={styles.ladderCol}>
-              <span>TP1 (2R)</span>
+              <span>TP1 (1.5R)</span>
               <b style={{ color: '#34d399' }}>${fmt(activeRow.tp1)}</b>
             </div>
             <div className={styles.ladderCol}>
-              <span>TP2 (3R)</span>
+              <span>TP2 (2.5R)</span>
               <b style={{ color: '#34d399' }}>${fmt(activeRow.tp2)}</b>
             </div>
           </div>
@@ -221,7 +258,7 @@ export default function UsXrayDrawer({
 
         <div className={styles.simCard}>
           <div className={styles.sectionTitle}>
-            <span>🎒 คำนวณงบไว (หนุ่มนักออม 2R)</span>
+            <span>🎒 คำนวณงบไว (หนุ่มนักออม)</span>
             <span style={{ color: '#94a3b8', fontSize: '11px' }}>FX {liveFxRate.toFixed(2)} ฿/$</span>
           </div>
           <div className={styles.budgetRow}>
@@ -231,7 +268,11 @@ export default function UsXrayDrawer({
               min={100}
               step={1000}
               value={budgetThb}
-              onChange={(e) => setBudgetThb(Math.max(100, Number(e.target.value) || 0))}
+              onChange={(e) => {
+                const v = Math.max(100, Number(e.target.value) || 0);
+                setBudgetThb(v);
+                saveSizingProfile({ budgetThb: v });
+              }}
               className={styles.budgetInput}
             />
           </div>
@@ -246,7 +287,7 @@ export default function UsXrayDrawer({
                 <strong style={{ color: '#fb7185' }}>-฿{sim.lossThb}</strong>
               </div>
               <div className={styles.bookCell}>
-                <span>เป้ากำไร 2R</span>
+                <span>เป้ากำไร TP1 (1.5R)</span>
                 <strong style={{ color: '#34d399' }}>+฿{sim.tp1Thb}</strong>
               </div>
             </div>
@@ -329,14 +370,17 @@ export default function UsXrayDrawer({
         )}
 
         <div className={styles.actionsFooter}>
-          <button type="button" className={styles.btnPrimary} onClick={() => { onSendToSizing?.(activeRow); onClose?.(); }}>
-            🎒 เปิด Lab คำนวณไม้ หนุ่มนักออม
+          <button type="button" className={styles.btnSecondary} onClick={copyProLine}>
+            {copiedMode === 'line' ? '✓ คัดลอกส่ง LINE แล้ว!' : '📲 Copy ส่งกลุ่ม LINE'}
           </button>
-          <button type="button" className={styles.btnSecondary} onClick={copyPlan}>
-            {copied ? '✓ คัดลอกแผนแล้ว!' : '📋 Copy แผนเทรด'}
+          <button type="button" className={styles.btnPrimary} onClick={copyPersonal}>
+            {copiedMode === 'personal' ? '✓ คัดลอกแผนส่วนตัวแล้ว!' : '📝 Copy แผนส่วนตัว'}
           </button>
-          <button type="button" className={styles.btnSecondary} onClick={watchAndAlert}>
+          <button type="button" className={styles.btnGhost} style={{ gridColumn: 'span 1' }} onClick={watchAndAlert}>
             {watchedFeedback || '🔔 เฝ้า & พูดเตือน'}
+          </button>
+          <button type="button" className={styles.btnGhost} style={{ gridColumn: 'span 1' }} onClick={() => { onSendToSizing?.(activeRow); onClose?.(); }}>
+            ⚖️ แบ่งไม้ &amp; เทียบ FX
           </button>
           <button type="button" className={styles.btnGhost} onClick={() => { onSendToCompare?.(activeRow.symbol); onClose?.(); }}>
             ⚔️ ส่งเข้าเทียบหุ้น (Head-to-Head Compare)
@@ -348,4 +392,5 @@ export default function UsXrayDrawer({
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(drawerNode, document.body) : drawerNode;
 }

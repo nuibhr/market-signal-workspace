@@ -295,7 +295,39 @@ test('Coin economy, Weekly 2R Battle, real AI credit redemption, and Priority GM
     assert.equal(tickers.NVDA80.href, '/dr?symbol=NVDA80');
     pushPlazaShout({ senderId: `m:${mId}`, alias: 'นักออมสาย2R', text: 'สวัสดีลาน $PTT!' });
     assert.ok(listPlazaShouts().some(s => s.text.includes('$PTT')));
+    // 9. In-game Supply Drop claims +5 coins idempotently per slot
+    const { claimPlazaSupplyDrop } = await import('./economy.mjs');
+    const drop1 = await claimPlazaSupplyDrop({ id: mId });
+    assert.equal(drop1.ok, true);
+    assert.equal(drop1.alreadyClaimed, false);
+    assert.equal(drop1.earnedCoins, 5);
+    assert.equal(drop1.economy.supplyDrop.claimed, true);
+    const dropDup = await claimPlazaSupplyDrop({ id: mId });
+    assert.equal(dropDup.alreadyClaimed, true);
+    assert.equal(dropDup.earnedCoins, 0);
+    assert.equal(dropDup.balance, drop1.balance);
+
+    // 10. Pet Companion care (pet +2 coins, rename, feed -10, train -20, leaderboard)
+    const { interactWithPet, getTopPetCompanions } = await import('./pets.mjs');
+    const p1 = await interactWithPet({ id: mId }, { action: 'pet' });
+    assert.equal(p1.ok, true);
+    assert.equal(p1.earnedCoins, 2);
+    assert.equal(p1.pet.exp, 15);
+    const p2 = await interactWithPet({ id: mId }, { action: 'rename', petName: 'เหมียวเฝ้าSET', petType: 'bull' });
+    assert.equal(p2.pet.petName, 'เหมียวเฝ้าSET');
+    assert.equal(p2.pet.petType, 'bull');
+    const p3 = await interactWithPet({ id: mId }, { action: 'feed' });
+    assert.equal(p3.spentCoins, 10);
+    assert.equal(p3.pet.exp, 40);
+    const p4 = await interactWithPet({ id: mId }, { action: 'train' });
+    assert.equal(p4.spentCoins, 20);
+    assert.equal(p4.pet.exp, 95);
+    const topPets = await getTopPetCompanions(5);
+    assert.ok(topPets.some(t => t.memberId === mId && t.petName === 'เหมียวเฝ้าSET'));
+    const careQuest = await claimPlazaReward({ id: mId }, 'daily_pet_care');
+    assert.equal(careQuest.earnedCoins, 10);
   } finally {
+    db.prepare('DELETE FROM community_pet_companions WHERE member_id=?').run(mId);
     db.prepare('DELETE FROM community_plaza_rooms WHERE owner_id=?').run(mId);
     db.prepare('DELETE FROM community_trade_ideas WHERE author_id=?').run(mId);
     db.prepare('DELETE FROM community_coin_ledger WHERE member_id=?').run(mId);

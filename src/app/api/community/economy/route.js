@@ -1,7 +1,8 @@
 import { publishBroadcast } from '../../../../community/broadcasts.mjs';
 import { redeemGear } from '../../../../community/gear-store.mjs';
 import { currentMember, privateHeaders, sameOrigin } from '../../../../membership/server.mjs';
-import { claimPlazaReward, purchasePlazaItem, submitWeekly2RPlan } from '../../../../community/economy.mjs';
+import { claimPlazaReward, claimPlazaSupplyDrop, getMemberEconomyState, purchasePlazaItem, submitWeekly2RPlan } from '../../../../community/economy.mjs';
+import { getTopPetCompanions, interactWithPet } from '../../../../community/pets.mjs';
 import { rateLimit, readJsonBody, requestErrorResponse } from '../../../../security/request-guard.mjs';
 
 export const runtime = 'nodejs';
@@ -26,6 +27,9 @@ export async function POST(request) {
     if (action === 'claim') {
       return Response.json(await claimPlazaReward(member, body?.rewardId), { headers: privateHeaders });
     }
+    if (action === 'supply_drop') {
+      return Response.json(await claimPlazaSupplyDrop(member), { headers: privateHeaders });
+    }
     if (action === 'gear') {
       return Response.json(await redeemGear(member, body), { headers: privateHeaders });
     }
@@ -34,6 +38,18 @@ export async function POST(request) {
     }
     if (action === 'submit-2r') {
       return Response.json(await submitWeekly2RPlan(member, body), { headers: privateHeaders });
+    }
+    if (action === 'pet_care') {
+      const petRes = await interactWithPet(member, {
+        action: body?.petAction,
+        petName: body?.petName,
+        petType: body?.petType,
+      });
+      const [economy, topPets] = await Promise.all([
+        getMemberEconomyState(member.id),
+        getTopPetCompanions(8),
+      ]);
+      return Response.json({ ...petRes, balance: economy.balance, economy, topPets }, { headers: privateHeaders });
     }
     return Response.json({ error: 'INVALID_ACTION' }, { status: 400, headers: privateHeaders });
   } catch (error) {

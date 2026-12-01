@@ -1,12 +1,22 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { useMonitor } from '../monitor/monitor-provider.jsx';
+import { formatPersonalTradePlan, formatProLineTradePlan } from '../../market-data/line-share.mjs';
+import { computeLotAwareSizing, readSizingProfile, saveSizingProfile } from '../../market-data/sizing-profile.mjs';
 import styles from '../us/us-xray-drawer.module.css';
 
-const fmt = (v, d = 2) => (Number.isFinite(v) ? Number(v).toFixed(d) : '—');
+const fmt = (v, d = 2) => (Number.isFinite(Number(v)) ? Number(v).toFixed(d) : '—');
+const pctDiff = (base, target) => {
+  const b = Number(base);
+  const t = Number(target);
+  if (!Number.isFinite(b) || !Number.isFinite(t) || b <= 0) return '';
+  const p = ((t - b) / b) * 100;
+  return `${p >= 0 ? '+' : ''}${p.toFixed(1)}%`;
+};
 
 export default function MarketXrayDrawer({
   market = 'thai',
@@ -16,11 +26,19 @@ export default function MarketXrayDrawer({
   onSendToCompare,
   onOpenChart,
 }) {
-  const [budgetThb, setBudgetThb] = useState(20000);
-  const [copied, setCopied] = useState(false);
+  const [profile, setProfile] = useState(() => readSizingProfile());
+  const [copiedMode, setCopiedMode] = useState('');
   const [watchedFeedback, setWatchedFeedback] = useState('');
   const [liveRow, setLiveRow] = useState(null);
   const monitor = useMonitor();
+
+  useEffect(() => {
+    setProfile(readSizingProfile());
+  }, [row?.symbol]);
+
+  const updateProfile = (patch) => {
+    setProfile((prev) => saveSizingProfile({ ...prev, ...patch }));
+  };
 
   const active = useMemo(() => {
     if (!row) return null;
@@ -29,8 +47,8 @@ export default function MarketXrayDrawer({
     const entry = extra.plan?.entry ?? row.plan?.entry ?? row.scored?.entry ?? (price ? Number((price * 0.985).toFixed(2)) : null);
     const stopLoss = extra.plan?.stopLoss ?? row.plan?.stopLoss ?? row.scored?.sl ?? (entry ? Number((entry * 0.94).toFixed(2)) : null);
     const risk = entry && stopLoss ? Math.max(0.01, entry - stopLoss) : 0;
-    const tp1 = extra.plan?.minimumTarget ?? row.plan?.minimumTarget ?? row.scored?.tp1 ?? (entry ? Number((entry + risk * 2).toFixed(2)) : null);
-    const tp2 = extra.plan?.target2 ?? row.plan?.target2 ?? row.scored?.tp2 ?? (entry ? Number((entry + risk * 3).toFixed(2)) : null);
+    const tp1 = extra.plan?.minimumTarget ?? row.plan?.minimumTarget ?? row.scored?.tp1 ?? (entry ? Number((entry + risk * 1.5).toFixed(2)) : null);
+    const tp2 = extra.plan?.target2 ?? row.plan?.target2 ?? row.scored?.tp2 ?? (entry ? Number((entry + risk * 2.5).toFixed(2)) : null);
     return {
       ...row,
       ...extra,
@@ -46,6 +64,7 @@ export default function MarketXrayDrawer({
 
   useEffect(() => {
     setWatchedFeedback('');
+    setCopiedMode('');
     if (!row?.symbol) {
       setLiveRow(null);
       return undefined;
@@ -69,19 +88,19 @@ export default function MarketXrayDrawer({
   }, [row?.symbol, market, onClose]);
 
   const sim = useMemo(() => {
-    if (!active || !Number.isFinite(active.entry) || !Number.isFinite(active.stopLoss) || active.entry <= 0) return null;
-    const lotStep = market === 'dr' ? 1 : 100;
-    const rawUnits = Math.floor(budgetThb / active.entry);
-    const units = Math.max(0, Math.floor(rawUnits / lotStep) * lotStep);
-    const riskPerUnit = Math.max(0.01, active.entry - active.stopLoss);
-    return {
-      units,
-      unitLabel: market === 'dr' ? 'หน่วย' : 'หุ้น',
-      capital: Math.round(units * active.entry).toLocaleString('th-TH'),
-      lossThb: Math.round(units * riskPerUnit).toLocaleString('th-TH'),
-      tp1Thb: Math.round(units * riskPerUnit * 2).toLocaleString('th-TH'),
-    };
-  }, [active, budgetThb, market]);
+    if (!active || !Number.isFinite(Number(active.entry)) || !Number.isFinite(Number(active.stopLoss)) || Number(active.entry) <= 0) {
+      return null;
+    }
+    return computeLotAwareSizing({
+      market,
+      entry: active.entry,
+      stopLoss: active.stopLoss,
+      mode: profile.mode,
+      portfolioThb: profile.portfolioThb,
+      riskPct: profile.riskPct,
+      budgetThb: profile.budgetThb,
+    });
+  }, [active, market, profile]);
 
   if (!active) return null;
 
@@ -93,16 +112,51 @@ export default function MarketXrayDrawer({
   const entryPct = Math.max(4, Math.min(96, ((entry - sl) / span) * 100));
   const nowPct = Math.max(4, Math.min(96, ((cur - sl) / span) * 100));
   const bridge = active.bridge || null;
+  const smcTags = active.smc?.tags || [];
+  const passedCriteria = (active.criteria || []).filter(c => c.passed).map(c => c.label);
 
-  function copyPlan() {
-    const text = `[Nugaom หนุ่มนักออม 2R · ${active.symbol}]\n` +
-      `• ราคาปัจจุบัน: ฿${fmt(active.price)} (${active.changePct >= 0 ? '+' : ''}${fmt(active.changePct)}%)\n` +
-      `• งบลงทุนหนุ่มนักออม: ฿${Number(budgetThb).toLocaleString('th-TH')} (${sim?.units ?? '—'} ${sim?.unitLabel || 'หน่วย'})\n` +
-      `• Entry: ฿${fmt(active.entry)} | Stop Loss: ฿${fmt(active.stopLoss)}\n` +
-      `• TP1 (2R): ฿${fmt(active.tp1)} | TP2 (3R): ฿${fmt(active.tp2)}`;
+  function copyProLine() {
+    const text = formatProLineTradePlan({
+      market,
+      symbol: active.symbol,
+      name: active.name,
+      section: active.section,
+      price: active.price,
+      changePct: active.changePct,
+      entry: active.entry,
+      stopLoss: active.stopLoss,
+      tp1: active.tp1,
+      tp2: active.tp2,
+      stage: active.stage,
+      score: active.score ?? (active.scored?.totalScore != null ? Math.round(active.scored.totalScore / 2) : null),
+      rvol: active.rvol,
+      smcTags,
+      criteriaPassed: passedCriteria,
+    });
     navigator.clipboard?.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopiedMode('line');
+    setTimeout(() => setCopiedMode(''), 2000);
+  }
+
+  function copyPersonal() {
+    const text = formatPersonalTradePlan({
+      market,
+      symbol: active.symbol,
+      price: active.price,
+      entry: sim?.safeEntry ?? active.entry,
+      stopLoss: sim?.safeStop ?? active.stopLoss,
+      tp1: sim?.tp1 ?? active.tp1,
+      tp2: sim?.tp2 ?? active.tp2,
+      units: sim?.units ?? 0,
+      unitLabel: sim?.unitLabel || (market === 'dr' ? 'หน่วย' : 'หุ้น'),
+      capitalThb: sim?.capitalThb ?? 0,
+      riskThb: sim?.riskThb ?? 0,
+      tp1Thb: sim?.tp1Thb ?? 0,
+      modeLabel: profile.mode === 'budget' ? `งบ ฿${profile.budgetThb.toLocaleString('th-TH')}` : `คุมเสี่ยง ${profile.riskPct}% พอร์ต`,
+    });
+    navigator.clipboard?.writeText(text);
+    setCopiedMode('personal');
+    setTimeout(() => setCopiedMode(''), 2000);
   }
 
   function watchAndAlert() {
@@ -121,7 +175,7 @@ export default function MarketXrayDrawer({
     setTimeout(() => setWatchedFeedback(''), 2500);
   }
 
-  return (
+  const drawerNode = (
     <div
       className={styles.backdrop}
       onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
@@ -137,10 +191,10 @@ export default function MarketXrayDrawer({
               <h2>
                 {active.symbol}{' '}
                 <span className={styles.pill} style={{ fontSize: '10px', verticalAlign: 'middle' }}>
-                  {market === 'dr' ? 'DR80 / หุ้นโลก' : 'SET / หุ้นไทย'}
+                  {market === 'dr' ? 'DR80 / หุ้นโลก' : active.section === 'MAI_INITIAL' ? 'mai' : 'SET / หุ้นไทย'}
                 </span>
               </h2>
-              <small>{active.name || active.symbol}</small>
+              <small>{active.name || active.symbol}{active.sector ? ` · ${active.sector}` : ''}</small>
             </div>
           </div>
           <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="ปิดหน้าต่าง X-Ray">
@@ -164,6 +218,20 @@ export default function MarketXrayDrawer({
             {active.score != null && active.scored?.totalScore == null && <span className={styles.pill}>Score {active.score}/8</span>}
           </div>
         </div>
+
+        {(smcTags.length > 0 || active.smc?.activeOb || active.smc?.activeFvg) && (
+          <div className={styles.smcRow} aria-label="สถานะ Smart Money Concepts">
+            {smcTags.map((tag) => (
+              <span key={tag} className={styles.smcBadge}>⚡ {tag}</span>
+            ))}
+            {active.smc?.activeOb && (
+              <span className={styles.smcBadge}>OB ฿{fmt(active.smc.activeOb.bottom)}–฿{fmt(active.smc.activeOb.top)}</span>
+            )}
+            {active.smc?.activeFvg && (
+              <span className={styles.smcBadge}>FVG ฿{fmt(active.smc.activeFvg.bottom)}–฿{fmt(active.smc.activeFvg.top)}</span>
+            )}
+          </div>
+        )}
 
         {market === 'dr' && (bridge || Number.isFinite(active.underlyingUsd)) && (
           <div className={styles.bookGrid}>
@@ -207,8 +275,10 @@ export default function MarketXrayDrawer({
 
         <div className={styles.ladderCard}>
           <div className={styles.sectionTitle}>
-            <span>🎯 ระยะราคาแผน 2R</span>
-            <span style={{ color: '#38bdf8', fontSize: '11px' }}>Entry / SL / TP1 / TP2</span>
+            <span>🎯 แผน SL แคบ · TP1 (1.5R) / TP2 (2.5R)</span>
+            <span style={{ color: '#38bdf8', fontSize: '11px' }}>
+              SL {pctDiff(entry, sl)} · TP1 {pctDiff(entry, active.tp1)}
+            </span>
           </div>
           {tp2 > sl && (
             <div className={styles.ladderTrack}>
@@ -220,67 +290,136 @@ export default function MarketXrayDrawer({
             <div className={styles.ladderCol}>
               <span>STOP LOSS</span>
               <b style={{ color: '#fb7185' }}>฿{fmt(active.stopLoss)}</b>
+              <span>{pctDiff(entry, sl)}</span>
             </div>
             <div className={styles.ladderCol}>
               <span>ENTRY</span>
               <b style={{ color: '#38bdf8' }}>฿{fmt(active.entry)}</b>
+              <span>จุดรับ</span>
             </div>
             <div className={styles.ladderCol}>
-              <span>TP1 (2R)</span>
+              <span>TP1 (1.5R)</span>
               <b style={{ color: '#34d399' }}>฿{fmt(active.tp1)}</b>
+              <span>{pctDiff(entry, active.tp1)}</span>
             </div>
             <div className={styles.ladderCol}>
-              <span>TP2 (3R)</span>
+              <span>TP2 (2.5R)</span>
               <b style={{ color: '#34d399' }}>฿{fmt(active.tp2)}</b>
+              <span>{pctDiff(entry, active.tp2)}</span>
             </div>
           </div>
-        </div>
 
-        <div className={styles.simCard}>
-          <div className={styles.sectionTitle}>
-            <span>🎒 คำนวณงบไว (หนุ่มนักออม 2R)</span>
-            <span style={{ color: '#94a3b8', fontSize: '11px' }}>
-              {market === 'dr' ? 'ขั้นต่ำ 1 หน่วย' : 'ขั้นต่ำ 100 หุ้น (Board Lot)'}
-            </span>
-          </div>
-          <div className={styles.budgetRow}>
-            <span style={{ fontSize: '12px', color: '#cbd5e1' }}>งบลงทุน (บาท):</span>
-            <input
-              type="number"
-              min={500}
-              step={1000}
-              value={budgetThb}
-              onChange={(e) => setBudgetThb(Math.max(500, Number(e.target.value) || 0))}
-              className={styles.budgetInput}
-            />
-          </div>
-          {sim && (
-            <div className={styles.simOutputs}>
-              <div className={styles.bookCell}>
-                <span>ซื้อได้ ({sim.unitLabel})</span>
-                <strong>{sim.units.toLocaleString('th-TH')}</strong>
-              </div>
-              <div className={styles.bookCell}>
-                <span>เสี่ยงถ้าหลุด SL</span>
-                <strong style={{ color: '#fb7185' }}>-฿{sim.lossThb}</strong>
-              </div>
-              <div className={styles.bookCell}>
-                <span>กำไรถ้าชน TP1</span>
-                <strong style={{ color: '#34d399' }}>+฿{sim.tp1Thb}</strong>
-              </div>
+          {Array.isArray(active.criteria) && active.criteria.length > 0 && (
+            <div className={styles.criteriaList}>
+              {active.criteria.slice(0, 6).map((c) => (
+                <div key={c.id || c.label} className={styles.criteriaChip} data-pass={c.passed ? 'true' : 'false'} title={c.label}>
+                  {c.passed ? '✓' : '·'} {c.label}
+                </div>
+              ))}
             </div>
           )}
         </div>
 
+        <div className={styles.simCard}>
+          <div className={styles.sectionTitle}>
+            <span>🛡️ ขนาดไม้ส่วนตัว (จำค่าพอร์ตอัตโนมัติ)</span>
+            <span style={{ color: '#94a3b8', fontSize: '11px' }}>
+              {market === 'dr' ? 'ขั้นต่ำ 1 หน่วย' : 'ปัด 100 หุ้น'}
+            </span>
+          </div>
+          <div className={styles.modeSwitch}>
+            <button
+              type="button"
+              className={styles.modePill}
+              aria-pressed={profile.mode === 'risk'}
+              onClick={() => updateProfile({ mode: 'risk' })}
+            >
+              🛡️ คุมเสี่ยงพอร์ต ({profile.riskPct}%)
+            </button>
+            <button
+              type="button"
+              className={styles.modePill}
+              aria-pressed={profile.mode === 'budget'}
+              onClick={() => updateProfile({ mode: 'budget' })}
+            >
+              🎒 งบต่อไม้ (฿)
+            </button>
+          </div>
+
+          {profile.mode === 'risk' ? (
+            <div className={styles.budgetRow}>
+              <span style={{ fontSize: '12px', color: '#cbd5e1' }}>พอร์ตรวม (฿) / เสี่ยง %:</span>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  type="number"
+                  min={5000}
+                  step={10000}
+                  value={profile.portfolioThb}
+                  onChange={(e) => updateProfile({ portfolioThb: Math.max(1000, Number(e.target.value) || 10000) })}
+                  className={styles.budgetInput}
+                  style={{ width: '105px' }}
+                  aria-label="พอร์ตรวมบาท"
+                />
+                <input
+                  type="number"
+                  min={0.25}
+                  max={5}
+                  step={0.25}
+                  value={profile.riskPct}
+                  onChange={(e) => updateProfile({ riskPct: Math.max(0.25, Math.min(5, Number(e.target.value) || 1)) })}
+                  className={styles.budgetInput}
+                  style={{ width: '64px' }}
+                  aria-label="เปอร์เซ็นต์เสี่ยงต่อไม้"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className={styles.budgetRow}>
+              <span style={{ fontSize: '12px', color: '#cbd5e1' }}>งบต่อไม้ (บาท):</span>
+              <input
+                type="number"
+                min={500}
+                step={1000}
+                value={profile.budgetThb}
+                onChange={(e) => updateProfile({ budgetThb: Math.max(500, Number(e.target.value) || 0) })}
+                className={styles.budgetInput}
+              />
+            </div>
+          )}
+
+          {sim && (
+            <>
+              <div className={styles.simOutputs}>
+                <div className={styles.bookCell}>
+                  <span>ซื้อได้ ({sim.unitLabel})</span>
+                  <strong>{sim.units.toLocaleString('th-TH')}</strong>
+                </div>
+                <div className={styles.bookCell}>
+                  <span>เสี่ยง 1R (SL)</span>
+                  <strong style={{ color: '#fb7185' }}>-฿{Math.round(sim.riskThb).toLocaleString('th-TH')}</strong>
+                </div>
+                <div className={styles.bookCell}>
+                  <span>เป้า TP1 (1.5R)</span>
+                  <strong style={{ color: '#34d399' }}>+฿{Math.round(sim.tp1Thb).toLocaleString('th-TH')}</strong>
+                </div>
+              </div>
+              {sim.lotWarning && <div className={styles.lotWarn}>⚠️ {sim.lotWarning}</div>}
+            </>
+          )}
+        </div>
+
         <div className={styles.actionsFooter}>
-          <button type="button" className={styles.btnPrimary} onClick={() => { onSendToSizing?.(active); onClose?.(); }}>
-            🎒 เปิด Lab คำนวณไม้ หนุ่มนักออม
+          <button type="button" className={styles.btnSecondary} onClick={copyProLine}>
+            {copiedMode === 'line' ? '✓ คัดลอกส่ง LINE แล้ว!' : '📲 Copy ส่งกลุ่ม LINE'}
           </button>
-          <button type="button" className={styles.btnSecondary} onClick={copyPlan}>
-            {copied ? '✓ คัดลอกแผนแล้ว!' : '📋 Copy แผนเทรด'}
+          <button type="button" className={styles.btnPrimary} onClick={copyPersonal}>
+            {copiedMode === 'personal' ? '✓ คัดลอกแผนส่วนตัวแล้ว!' : '📝 Copy แผนส่วนตัว'}
           </button>
-          <button type="button" className={styles.btnSecondary} onClick={watchAndAlert}>
+          <button type="button" className={styles.btnGhost} style={{ gridColumn: 'span 1' }} onClick={watchAndAlert}>
             {watchedFeedback || '🔔 เฝ้า & พูดเตือน'}
+          </button>
+          <button type="button" className={styles.btnGhost} style={{ gridColumn: 'span 1' }} onClick={() => { onSendToSizing?.(active); onClose?.(); }}>
+            ⚖️ แบ่งไม้เข้า (Scale-in)
           </button>
           {onSendToCompare && (
             <button type="button" className={styles.btnGhost} onClick={() => { onSendToCompare?.(active.symbol); onClose?.(); }}>
@@ -294,4 +433,5 @@ export default function MarketXrayDrawer({
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(drawerNode, document.body) : drawerNode;
 }

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { analyzeIndicatorDetails } from '../../analysis/indicator-details.mjs';
 import { formatQuotePrice } from '../../markets/quote-format.mjs';
+import { formatProLineTradePlan } from '../../market-data/line-share.mjs';
 
 function number(value, digits = 2) {
   return typeof value === 'number' && Number.isFinite(value)
@@ -38,6 +39,7 @@ export default function ChartToolbox({
   asset,
   bars,
   analysis,
+  smc = null,
   tradePlan,
   freshness,
   latestDay,
@@ -49,6 +51,7 @@ export default function ChartToolbox({
 }) {
   const [expanded, setExpanded] = useState(true);
   const [tab, setTab] = useState('overview');
+  const [copiedLine, setCopiedLine] = useState(false);
 
   const details = useMemo(() => {
     const base = analyzeIndicatorDetails(bars, timeframe);
@@ -74,6 +77,7 @@ export default function ChartToolbox({
   const backtestHref = `/backtest?market=${backtestMarket}${originPath ? `&from=${encodeURIComponent(originPath)}` : ''}`;
 
   const overlayItems = [
+    { key: 'smc', label: 'SMC (OB / FVG / BOS)', value: smc?.available ? (smc.primarySetup || (smc.trend === 'bullish' ? 'โครงสร้าง Bullish' : 'เฝ้าดูโครงสร้าง')) : '—', desc: 'ปักจุด BOS / CHoCH / Sweep และโซนรับ Order Block / FVG', disabled: !smc?.available },
     { key: 'ema20', label: 'EMA 20', value: hasData ? formatQuotePrice(analysis.ema20, asset) : '—', desc: 'แนวโน้มระยะสั้น' },
     { key: 'ema50', label: 'EMA 50', value: hasData ? formatQuotePrice(analysis.ema50, asset) : '—', desc: 'แนวโน้มระยะกลาง' },
     { key: 'sma20', label: 'SMA 20', value: hasData ? formatQuotePrice(details.sma20, asset) : '—', desc: 'เส้นค่าเฉลี่ย 20 แท่ง' },
@@ -94,6 +98,31 @@ export default function ChartToolbox({
   const rsiValue = hasData ? Math.max(0, Math.min(100, analysis.rsi14)) : 50;
   const rsiNote = !hasData ? 'รอข้อมูล' : analysis.rsi14 >= 70 ? 'โซนตึงตัวสูง (Overbought)' : analysis.rsi14 <= 30 ? 'โซนขายมากเกิน (Oversold)' : 'โซนสมดุล';
 
+  function copyLinePlan() {
+    const entryVal = Number.isFinite(refEntry) ? refEntry : analysis?.price;
+    const stopVal = Number.isFinite(refStop) ? refStop : (Number.isFinite(entryVal) ? Number((entryVal * 0.95).toFixed(2)) : null);
+    const riskUnit = Number.isFinite(entryVal) && Number.isFinite(stopVal) ? Math.max(0.01, entryVal - stopVal) : null;
+    const tp1Val = Number.isFinite(refTarget) ? refTarget : (riskUnit ? Number((entryVal + riskUnit * 2).toFixed(2)) : null);
+    const tp2Val = riskUnit ? Number((entryVal + riskUnit * 3).toFixed(2)) : null;
+    const text = formatProLineTradePlan({
+      market: riskMarket,
+      symbol: asset?.symbol,
+      name: asset?.name,
+      price: analysis?.price,
+      entry: entryVal,
+      stopLoss: stopVal,
+      tp1: tp1Val,
+      tp2: tp2Val,
+      smcTags: smc?.tags || [],
+      criteriaPassed: smc?.activeOb
+        ? [`โซน OB ${formatQuotePrice(smc.activeOb.bottom, asset)}–${formatQuotePrice(smc.activeOb.top, asset)}`]
+        : [],
+    });
+    navigator.clipboard?.writeText(text);
+    setCopiedLine(true);
+    setTimeout(() => setCopiedLine(false), 2000);
+  }
+
   return (
     <section className="chart-toolbox tbx-modern" aria-label="เครื่องมือวิเคราะห์กราฟและเชื่อมต่อแผนเทรด">
       <div className="tbx-header">
@@ -107,6 +136,16 @@ export default function ChartToolbox({
           </p>
         </div>
         <div className="tbx-header-right">
+          {hasData && (
+            <button
+              type="button"
+              className="tbx-inline-toggle is-on"
+              onClick={copyLinePlan}
+              title="คัดลอกแผนเทรดพร้อมกรอบ 2R และ SMC สำหรับส่งกลุ่ม LINE"
+            >
+              {copiedLine ? '✓ คัดลอกส่ง LINE แล้ว!' : '📲 Copy ส่ง LINE'}
+            </button>
+          )}
           <span className={`tbx-status-pill ${current ? 'is-live' : hasData ? 'is-hist' : 'is-wait'}`}>
             {current ? '● ข้อมูลล่าสุด' : hasData ? '● ข้อมูลย้อนหลัง' : '○ รอฟีดราคา'}
           </span>
@@ -171,6 +210,42 @@ export default function ChartToolbox({
                       note={rsiNote}
                     />
                   </div>
+
+                  {smc?.available && (
+                    <div className="tbx-pivot-panel">
+                      <div className="tbx-subhead">
+                        <strong>โครงสร้าง Smart Money Concepts (SMC · {smc.trend === 'bullish' ? 'ขาขึ้น' : smc.trend === 'bearish' ? 'ขาลง' : 'ไซด์เวย์'})</strong>
+                        <button
+                          type="button"
+                          className={`tbx-inline-toggle ${indicators.smc ? 'is-on' : ''}`}
+                          aria-pressed={Boolean(indicators.smc)}
+                          onClick={() => onToggleIndicator?.('smc')}
+                        >
+                          {indicators.smc ? '✓ แสดงโซน SMC อยู่' : '+ วาดโซน SMC บนกราฟ'}
+                        </button>
+                      </div>
+                      <div className="tbx-pivot-chips">
+                        {smc.tags.map(tag => (
+                          <div key={tag} className="tbx-pivot-chip is-sup">
+                            <span>SETUP</span>
+                            <b>{tag}</b>
+                          </div>
+                        ))}
+                        {smc.activeOb && (
+                          <div className="tbx-pivot-chip is-sup">
+                            <span>BULLISH OB</span>
+                            <b>{formatQuotePrice(smc.activeOb.bottom, asset)}–{formatQuotePrice(smc.activeOb.top, asset)}</b>
+                          </div>
+                        )}
+                        {smc.activeFvg && (
+                          <div className="tbx-pivot-chip is-piv">
+                            <span>BULLISH FVG</span>
+                            <b>{formatQuotePrice(smc.activeFvg.bottom, asset)}–{formatQuotePrice(smc.activeFvg.top, asset)}</b>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {details.pivots?.standard && (
                     <div className="tbx-pivot-panel">

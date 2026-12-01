@@ -17,7 +17,7 @@ import NewsEventBoard from './news-event-board.jsx';
 import EventGuideModal from './event-guide-modal.jsx';
 import BgmPlayer from './bgm-player.jsx';
 import PlazaScannerBriefs from './plaza-scanner-briefs.jsx';
-import { SoundControl } from '../monitor/monitor-provider.jsx';
+import { NotificationBell, SoundControl } from '../monitor/monitor-provider.jsx';
 import TickerMessageBody from './ticker-message.jsx';
 import PlazaNameplate, { PlazaName } from './plaza-nameplate.jsx';
 import BroadcastComposer, { BroadcastRibbon } from './plaza-broadcast.jsx';
@@ -174,7 +174,8 @@ export default function TraderPlaza({ initialSnapshot }) {
   const [selectPlayers, setSelectPlayers] = useState(false);
   const [ambientFx, setAmbientFx] = useState(true);
   const [newsSpeaking, setNewsSpeaking] = useState(false);
-  const [eventModalTab, setEventModalTab] = useState(null); // null | 'quests' | 'battle2r' | 'shop' | 'guide'
+  const [eventModalTab, setEventModalTab] = useState(null); // null | 'quests' | 'petcare' | 'shop' | 'guide'
+  const [quickPetting, setQuickPetting] = useState(false);
 
   // Walkable character position (% of 3200x2100 world)
   const [pos, setPos] = useState({ x: 56, y: 65 });
@@ -218,6 +219,7 @@ export default function TraderPlaza({ initialSnapshot }) {
   const [roRooms, setRoRooms] = useState(initialSnapshot.roRooms || []);
   const [checkingIn, setCheckingIn] = useState(false);
   const [voting, setVoting] = useState(false);
+  const [claimingDrop, setClaimingDrop] = useState(false);
   const [notice, setNotice] = useState('');
   const [ideaSearch, setIdeaSearch] = useState('');
   const [coinTopupReturn, setCoinTopupReturn] = useState(null);
@@ -774,6 +776,78 @@ export default function TraderPlaza({ initialSnapshot }) {
     }
   }
 
+  async function handleClaimSupplyDrop() {
+    const drop = snapshot.economy?.supplyDrop;
+    if (drop?.spot) {
+      walkTo(drop.spot.x, drop.spot.y, { pan: 'center', customBubble: '+5 🪙!' });
+    }
+    if (!viewer.authenticated) {
+      setNotice('เข้า LINE 1 คลิกเพื่อเก็บกล่องเสบียง +5 🪙 ฟรีวันละ 3 รอบ!');
+      return;
+    }
+    if (claimingDrop || drop?.claimed) return;
+    setClaimingDrop(true);
+    try {
+      const res = await fetch('/api/community/economy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'supply_drop' }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        playPlazaChime('ding');
+        setSnapshot(prev => ({
+          ...prev,
+          economy: data.economy || { ...prev.economy, balance: data.balance },
+          viewer: { ...prev.viewer, coins: data.balance },
+        }));
+        setNotice(data.alreadyClaimed ? 'รับกล่องเสบียงรอบนี้ไปแล้ว รอเปิดรอบถัดไปได้เลย' : `${data.tip} (ยอดรวม 🪙 ${data.balance})`);
+      } else {
+        setNotice('เปิดกล่องเสบียงไม่สำเร็จ กรุณาลองอีกครั้ง');
+      }
+    } catch {
+      setNotice('เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setClaimingDrop(false);
+    }
+  }
+
+  async function handleQuickPet() {
+    if (!viewer.authenticated) {
+      setEventModalTab('petcare');
+      return;
+    }
+    if (quickPetting) return;
+    setQuickPetting(true);
+    try {
+      const res = await fetch('/api/community/economy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pet_care', petAction: 'pet' }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        playPlazaChime('ding');
+        setActiveEmote('❤️');
+        setTimeout(() => setActiveEmote(''), 1800);
+        setSnapshot(prev => ({
+          ...prev,
+          economy: data.economy || prev.economy,
+          petCompanion: data.pet || prev.petCompanion,
+          topPets: data.topPets || prev.topPets,
+          viewer: { ...prev.viewer, coins: data.balance ?? prev.viewer.coins },
+        }));
+        setNotice(data.feedback || 'ลูบหัวน้องคู่ใจเรียบร้อย! ♥');
+      } else {
+        setEventModalTab('petcare');
+      }
+    } catch {
+      setNotice('เชื่อมต่อไม่สำเร็จ กรุณาลองอีกครั้ง');
+    } finally {
+      setQuickPetting(false);
+    }
+  }
+
   const displayedResidents = useMemo(() => {
     const byId = new Map();
     const roomOwners = new Set(otherRoRooms.map(room => room.ownerId));
@@ -918,6 +992,7 @@ export default function TraderPlaza({ initialSnapshot }) {
               <button type="button" className={styles.btnGhost} onClick={() => setWardrobeOpen('gear')}>🎒 หมวกและของถือ</button>
               <button type="button" className={styles.btnGhost} onClick={openCoach}>🎧 คุยกับโค้ช</button>
               <BgmPlayer timeOfDay={timeOfDay} newsSpeaking={newsSpeaking} />
+              <NotificationBell />
               <SoundControl live />
               <PlazaScannerBriefs allowed={viewer.scannerBriefAccess} />
               <button
@@ -1177,6 +1252,18 @@ export default function TraderPlaza({ initialSnapshot }) {
                     <span aria-hidden="true">{prop.label.split(' ')[0]}</span> <span className={styles.propCaption}>{prop.label.slice(prop.label.indexOf(' ') + 1)}</span>
                   </button>
                 ))}
+                {snapshot.economy?.supplyDrop && !snapshot.economy.supplyDrop.claimed && (
+                  <button
+                    type="button"
+                    data-interactive="1"
+                    className={styles.supplyDropHotspot}
+                    style={{ left: `${snapshot.economy.supplyDrop.spot.x}%`, top: `${snapshot.economy.supplyDrop.spot.y}%` }}
+                    onClick={handleClaimSupplyDrop}
+                    disabled={claimingDrop}
+                  >
+                    <span>{snapshot.economy.supplyDrop.spot.label}</span>
+                  </button>
+                )}
                 {ambientFx && (
                   <div className={styles.ambientLayer} aria-hidden="true">
                     {AMBIENT_MOTES.map((m, i) => (
@@ -1332,7 +1419,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   </span>
                   <span className={styles.eventBoardLabel}>
                     <span>📋 บอร์ดกิจกรรมกลางลาน</span>
-                    <small>รับเหรียญ · ศึก 2R · คู่มือ &amp; คลาส</small>
+                    <small>รับเหรียญ · เลี้ยงน้อง · คู่มือ &amp; คลาส</small>
                   </span>
                 </button>
 
@@ -1487,6 +1574,58 @@ export default function TraderPlaza({ initialSnapshot }) {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* In-Game 1-Click Quick Activity Strip (Zero-Modal Gameplay) */}
+          <div className={styles.quickActivityStrip} role="region" aria-label="กิจกรรมด่วนในลาน">
+            <button
+              type="button"
+              className={viewer.checkedInToday ? styles.btnGhost : styles.btnPrimary}
+              disabled={!viewer.authenticated || checkingIn || viewer.checkedInToday}
+              onClick={handleCheckin}
+            >
+              {viewer.checkedInToday ? `✓ เช็กอินแล้ว (${viewer.days} วัน)` : checkingIn ? 'กำลังเช็กอิน…' : '⚡ เช็กอินวันนี้'}
+            </button>
+            <div className={styles.quickPollGroup} role="group" aria-label="โหวตทิศทางตลาดวันนี้">
+              <span>โหวตตลาด:</span>
+              <button
+                type="button"
+                className={`${styles.quickPollBtn} ${poll.myVote === 'bull' ? styles.quickPollActive : ''}`}
+                disabled={voting}
+                onClick={() => handlePollVote('bull')}
+              >
+                🐂 ขึ้น {bullPct}%
+              </button>
+              <button
+                type="button"
+                className={`${styles.quickPollBtn} ${poll.myVote === 'sideway' ? styles.quickPollActive : ''}`}
+                disabled={voting}
+                onClick={() => handlePollVote('sideway')}
+              >
+                ⚖️ นิ่ง {sidePct}%
+              </button>
+              <button
+                type="button"
+                className={`${styles.quickPollBtn} ${poll.myVote === 'bear' ? styles.quickPollActive : ''}`}
+                disabled={voting}
+                onClick={() => handlePollVote('bear')}
+              >
+                🐻 ลง {bearPct}%
+              </button>
+            </div>
+            {snapshot.economy?.supplyDrop && !snapshot.economy.supplyDrop.claimed && (
+              <button type="button" className={styles.btnPrimary} onClick={handleClaimSupplyDrop} disabled={claimingDrop}>
+                🎁 เก็บกล่องเสบียง +5🪙
+              </button>
+            )}
+            {snapshot.petCompanion?.petReady && viewer.authenticated && (
+              <button type="button" className={styles.btnPrimary} onClick={handleQuickPet} disabled={quickPetting}>
+                {quickPetting ? 'กำลังลูบหัว…' : '🤚 ลูบหัวน้อง +2🪙'}
+              </button>
+            )}
+            <button type="button" className={styles.btnGhost} onClick={() => setEventModalTab('petcare')}>
+              {snapshot.petCompanion?.petEmoji || '🐾'} เลี้ยงน้อง {snapshot.petCompanion ? `Lv.${snapshot.petCompanion.level}` : ''}
+            </button>
           </div>
 
           {/* Quick Say Bar directly below the Map */}
@@ -1793,7 +1932,7 @@ export default function TraderPlaza({ initialSnapshot }) {
           />
         )}
 
-        {/* Central Event Board, 2R Battle, Coin Shop & Interactive Guide Modal */}
+        {/* Central Event Board, Pet Care, Coin Shop & Interactive Guide Modal */}
         {eventModalTab && (
           <EventGuideModal
             initialTab={eventModalTab}
@@ -1801,17 +1940,19 @@ export default function TraderPlaza({ initialSnapshot }) {
             onStartQuest={startQuest}
             viewer={{ ...viewer, coins: snapshot.economy?.balance ?? viewer.coins }}
             economy={snapshot.economy}
-            weekly2R={snapshot.weekly2R || []}
+            petCompanion={snapshot.petCompanion || null}
+            topPets={snapshot.topPets || []}
             shopPerks={snapshot.shopPerks || []}
             onOpenGear={() => { setEventModalTab(null); setWardrobeOpen('gear'); }}
             coinTopupReturn={coinTopupReturn}
             onClose={() => { setCoinTopupReturn(null); setFocusReward(null); setEventModalTab(null); }}
             onNotice={setNotice}
-            onEconomyUpdated={({ economy: nextEcon, balance, ownedItems, weekly2R: nextBoard }) => {
+            onEconomyUpdated={({ economy: nextEcon, balance, ownedItems, petCompanion: nextPet, topPets: nextTopPets }) => {
               setSnapshot(prev => ({
                 ...prev,
                 economy: nextEcon || prev.economy,
-                weekly2R: nextBoard || prev.weekly2R,
+                petCompanion: nextPet || prev.petCompanion,
+                topPets: nextTopPets || prev.topPets,
                 viewer: {
                   ...prev.viewer,
                   coins: balance ?? nextEcon?.balance ?? prev.viewer.coins,

@@ -13,7 +13,8 @@ const tables=['members','ai_credit_accounts','ai_credit_events','ai_conversation
   'auto_pick_runs','auto_pick_signals','auto_pick_events','auto_pick_decisions','auto_pick_scan_progress','auto_pick_worker_heartbeat',
   'scanner_candles','historical_replay_summaries','request_limits','scanner_jobs','provider_cache','cloud_scanner_state','coach_portfolios','coach_trades','coach_operations','community_rooms','community_staff','support_threads','community_messages','community_reads','community_reports','community_operations',
   'tfex_trade_plans','tfex_risk_profiles','community_trade_ideas','community_idea_comments','community_idea_reactions','community_idea_bookmarks','community_message_reactions',
-  'signal_desk_observations','signal_desk_leases','signal_desk_profiles','signal_desk_preferences','signal_desk_profile_access','signal_desk_signals','signal_desk_events'];
+  'signal_desk_observations','signal_desk_leases','signal_desk_profiles','signal_desk_preferences','signal_desk_profile_access','signal_desk_signals','signal_desk_events',
+  'telegram_delivery_log','market_playbook_posts','market_playbook_plans','community_pet_companions'];
 const directory=resolve(process.env.D1_MIGRATION_DIR||'data/d1-migration');
 const quoteName=value=>'"'+value.replaceAll('"','""')+'"';
 function literal(value) {

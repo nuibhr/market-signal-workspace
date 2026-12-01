@@ -6,8 +6,13 @@ import { resolveGmIdentity } from './gm.mjs';
 import { readAppearance } from './appearance.mjs';
 
 export function recentBroadcasts(after = 0) {
-  return storage.all(`SELECT seq,alias,body,cost FROM plaza_broadcasts
+  return storage.all(`SELECT seq,alias,body,cost,created_at AS createdAt FROM plaza_broadcasts
     WHERE created_at >= ? AND seq > ? ORDER BY seq LIMIT 40`, Date.now() - 60000, after);
+}
+
+export function recentGmBroadcasts(after = 0, windowMs = 15 * 60_000) {
+  return storage.all(`SELECT seq,alias,body,cost,created_at AS createdAt FROM plaza_broadcasts
+    WHERE cost = 0 AND created_at >= ? AND seq > ? ORDER BY seq LIMIT 20`, Date.now() - windowMs, after);
 }
 
 export async function publishBroadcast(member, { text, requestId, expectedCost }) {

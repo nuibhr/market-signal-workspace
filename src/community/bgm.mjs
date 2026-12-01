@@ -114,6 +114,9 @@ export function createPlazaMusic(context, fetchTrack = fetch) {
     setVolume(volume) {
       output.gain.setTargetAtTime(volume, context.currentTime, .08);
     },
+    resume() {
+      return context.resume?.();
+    },
     close() {
       pause();
       output.disconnect();

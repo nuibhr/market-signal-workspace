@@ -27,4 +27,6 @@ if (process.env.COMMUNITY_2R_SETTLEMENT_ENABLED === 'true') {
   onError: () => console.error('community-2r settlement failed'),
  });
 }
-for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{stopWeekly2R?.();server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});
+const {startPlaybookTracking}=await import('../../src/playbook/monitor.mjs');
+const stopPlaybookTracking=startPlaybookTracking({onError:()=>console.error('playbook tracking failed')});
+for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{stopPlaybookTracking();stopWeekly2R?.();server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});

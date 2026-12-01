@@ -217,11 +217,11 @@ export default function AccountPage({initialData=null, returnTo=null}) {
                   <span className="account-mini-pill green">สมาชิกเริ่มต้น</span>
                 </div>
                 <div className="account-demo-breakdown-grid">
-                  <span>✅ สแกนหุ้นไทย EOD (SET100 / mai)</span>
+                  <span>✅ สแกนหุ้นไทย EOD &amp; Sector Heatmap</span>
                   <span>✅ สแกนหุ้น DR80 ท็อปเทคโลก</span>
-                  <span>✅ จุดเข้า Buy Zone, Stop Loss, Target 2R</span>
+                  <span>✅ จุดเข้า Buy Zone, Stop กระชับ, เป้า 1.5R / 2.5R</span>
+                  <span>✅ เสียงแจ้งเตือนน้องนักออม AI + กระดิ่ง Watchlist</span>
                   <span>✅ ถาม AI วิเคราะห์หุ้น 10 คำถาม/วัน</span>
-                  <span className="is-muted">❌ บอทแจ้งเตือนเสียงสไตล์เพื่อน</span>
                   <span className="is-muted">❌ Telegram VIP Bot ส่งการบ้านเช้า</span>
                   <span className="is-muted">❌ DR Arbitrage Fair Value Alert</span>
                   <span className="is-muted">❌ ตลาดสัญญา TFEX / S50 Options</span>

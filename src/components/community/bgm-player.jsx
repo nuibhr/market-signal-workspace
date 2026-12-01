@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPlazaMusic, nextShuffleTrack, PLAZA_TRACKS, startShuffleRound } from '../../community/bgm.mjs';
+import { createSilentKeepAliveAudio, updateMediaSession } from '../../monitor/pwa.mjs';
 import { useMonitor } from '../monitor/monitor-provider.jsx';
 import styles from './plaza.module.css';
 
@@ -15,6 +16,7 @@ export default function BgmPlayer({ newsSpeaking = false }) {
   const [volume, setVolume] = useState(0.32);
   const [restored, setRestored] = useState(false);
   const musicRef = useRef(null);
+  const keepAliveRef = useRef(null);
   const monitor = useMonitor();
   const announcement = newsSpeaking || monitor?.audio === 'starting' || monitor?.audio === 'speaking';
   const musicVolume = announcement ? volume * 0.22 : volume;
@@ -33,7 +35,17 @@ export default function BgmPlayer({ newsSpeaking = false }) {
       }
     } catch {}
     setRestored(true);
+    keepAliveRef.current = createSilentKeepAliveAudio(window);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && musicRef.current) {
+        musicRef.current.resume?.().catch?.(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      keepAliveRef.current?.dispose();
+      keepAliveRef.current = null;
       musicRef.current?.close().catch(() => {});
       musicRef.current = null;
     };
@@ -49,6 +61,27 @@ export default function BgmPlayer({ newsSpeaking = false }) {
   useEffect(() => {
     musicRef.current?.setVolume(musicVolume);
   }, [musicVolume]);
+
+  useEffect(() => {
+    if (!playing) {
+      keepAliveRef.current?.stop();
+      return;
+    }
+    keepAliveRef.current?.start();
+    updateMediaSession(window, {
+      title: PLAZA_TRACKS[trackIdx]?.title || 'Nugaom Plaza BGM',
+      artist: 'Nugaom Plaza BGM',
+      album: 'ลานนักเทรด',
+      playing: true,
+      onPlay: () => { void playTrack(trackIdx); },
+      onPause: () => {
+        musicRef.current?.pause();
+        setStatus('paused');
+      },
+      onPrevious: () => stepTrack(-1),
+      onNext: () => stepTrack(1),
+    });
+  }, [playing, trackIdx]);
 
   async function playTrack(index) {
     setStatus('loading');

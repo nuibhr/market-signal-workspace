@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 const EMPTY_LINES = Object.freeze([]);
 const TIMEFRAME_LABELS = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1D' };
 
-export default function CandlestickChart({ symbol, timeframe = '1d', bars = null, analysis = null, indicators = {}, chartStyle = 'candles', chartRange = 'recent', loading = false, scanning = false, scanMessage = '', source = 'ตลาด', timeZone = 'Asia/Bangkok', priceLines = EMPTY_LINES, markers = EMPTY_LINES, pricePrecision }) {
+export default function CandlestickChart({ symbol, timeframe = '1d', bars = null, analysis = null, smc = null, indicators = {}, chartStyle = 'candles', chartRange = 'recent', loading = false, scanning = false, scanMessage = '', source = 'ตลาด', timeZone = 'Asia/Bangkok', priceLines = EMPTY_LINES, markers = EMPTY_LINES, pricePrecision }) {
   const containerRef = useRef(null);
   const candles = useMemo(() => bars ?? [], [bars]);
 
@@ -54,7 +54,11 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
           priceFormat,
         });
       series.setData(chartStyle === 'line' ? candles.map(bar => ({ time: bar.time, value: bar.close })) : candles);
-      if (markers.length) createSeriesMarkers(series, markers);
+      const mergedMarkers = [
+        ...markers,
+        ...(indicators.smc && smc?.available && Array.isArray(smc.markers) ? smc.markers : []),
+      ];
+      if (mergedMarkers.length) createSeriesMarkers(series, mergedMarkers);
       const encoded = new TextEncoder().encode(JSON.stringify(candles.map(({time,open,high,low,close,volume}) => [time,open,high,low,close,volume])));
       if (globalThis.crypto?.subtle) {
         const digest = await crypto.subtle.digest('SHA-256', encoded);
@@ -103,6 +107,16 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
       for (const line of priceLines) {
         if (Number.isFinite(line.price) && line.price > 0) series.createPriceLine({ price: line.price, title: line.title, color: line.color, lineWidth: 2, lineStyle: LineStyle.Dashed, axisLabelVisible: true });
       }
+      if (indicators.smc && smc?.available) {
+        if (smc.activeOb) {
+          series.createPriceLine({ price: smc.activeOb.top, title: 'OB บน', color: '#34d399', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true });
+          series.createPriceLine({ price: smc.activeOb.bottom, title: 'OB ล่าง', color: '#10b981', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true });
+        }
+        if (smc.activeFvg) {
+          series.createPriceLine({ price: smc.activeFvg.top, title: 'FVG บน', color: '#fbbf24', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true });
+          series.createPriceLine({ price: smc.activeFvg.bottom, title: 'FVG ล่าง', color: '#f59e0b', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true });
+        }
+      }
       if (candles.length) {
         if (chartRange === 'all') chart.timeScale().fitContent();
         else chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, candles.length - 90), to: candles.length + 3 });
@@ -125,7 +139,7 @@ export default function CandlestickChart({ symbol, timeframe = '1d', bars = null
       observer?.disconnect();
       chart?.remove();
     };
-  }, [candles, analysis, bars, indicators, timeframe, chartStyle, chartRange, symbol, timeZone, priceLines, markers, pricePrecision]);
+  }, [candles, analysis, smc, bars, indicators, timeframe, chartStyle, chartRange, symbol, timeZone, priceLines, markers, pricePrecision]);
 
   return (
     <div className={`chart-surface ${scanning ? 'is-ai-scanning' : ''}`}>

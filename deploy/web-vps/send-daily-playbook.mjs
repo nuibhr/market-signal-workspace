@@ -28,7 +28,7 @@ try {
   }
 
   for (const { market, pickedSymbols, telegram } of data.results) {
-    const status = telegram?.sent ? 'SENT' : telegram?.skippedDuplicate ? 'ALREADY_SENT_OR_IN_PROGRESS' : telegram?.reason || 'FAILED';
+    const status = telegram?.reason === 'TRACKING_ACK_PENDING' ? telegram.reason : telegram?.sent ? 'SENT' : telegram?.skippedDuplicate ? 'ALREADY_SENT_OR_IN_PROGRESS' : telegram?.reason || 'FAILED';
     console.log(`${new Date().toISOString()} ${round} ${market} ${status} picks=${telegram?.picksCount ?? pickedSymbols?.length ?? 0}`);
     if (!['SENT', 'ALREADY_SENT_OR_IN_PROGRESS', 'NO_VALID_PICKS', 'SKIPPED_BY_REQUEST'].includes(status)) {
       process.exitCode = 1;

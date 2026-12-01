@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import MarketNavigation from '../../components/layout/market-navigation.jsx';
 import SmartBackLink from '../../components/layout/smart-back-link.jsx';
-import { SoundControl } from '../../components/monitor/monitor-provider.jsx';
+import { NotificationBell, SoundControl } from '../../components/monitor/monitor-provider.jsx';
 import EquityPortfolioDesk from '../../components/equity/equity-portfolio-desk.jsx';
 import styles from './open-account.module.css';
 
@@ -35,6 +35,7 @@ export default async function OpenAccountPage() {
         </Link>
 
         <div className={styles.topActions}>
+          <NotificationBell />
           <SoundControl />
           <SmartBackLink fallback="/thai" currentPathname="/open-account" className={styles.backBtn} />
         </div>

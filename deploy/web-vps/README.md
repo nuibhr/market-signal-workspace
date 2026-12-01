@@ -59,6 +59,26 @@ LINE member identity without broker details. It is disabled by default with
 TRIAL_ENROLLMENT_ENABLED=false. AI retains the existing membership quota.
 Bigdata costs and project-wide spending controls remain a separate launch item.
 
+## Telegram playbook tracking
+
+The daily playbook freezes the reference price and original levels before sending.
+It prefers a newer permitted 15-minute close if it is available before sending,
+and keeps the scan reference for the other picks.
+Only a Telegram-acknowledged post appears in /playbook. Updates are scoped to
+the same markets and scan allowance as the signed-in member. The VPS web process
+checks open plans every five minutes, using closed 15-minute bars with at least
+15 minutes of delay. Plans track for seven calendar days using the shared
+2026–2027 market calendar. Repeated unchanged open plans share their original
+status while each post keeps its reference price. Closed plans retain the last
+verified close. Posts from before this feature have no frozen plan to display.
+
+SQLite applies migration 31 when opening the database. With D1 or D1-over-HTTP,
+apply 0031_market_playbooks.sql to the database before starting the new web
+release. If Telegram accepts a message but the database acknowledgement fails,
+the worker logs the delivery ID, message ID and timestamp. Confirm the original
+message before recovering the acknowledgement. Retrying the acknowledgement
+via publishPlaybook never posts another Telegram message.
+
 ## Deploy and migrate
 
 Build with `docker build -t nugaom-workspace-web:RELEASE -f

@@ -271,7 +271,7 @@ export default function NewsEventBoard({ events = [], onOpenActivity, onShoutNew
                   {ev.coinReward > 0 && <span className={styles.optionBadge}>🪙 +{ev.coinReward} เหรียญ</span>}
                 </div>
                 <p style={{ margin: 0, fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.5 }}>{ev.summary}</p>
-                {ev.id === 'ev-2r-weekly' && <button type="button" className={styles.btnGhost} onClick={() => onOpenActivity('battle2r')}>ไปศึก 2R →</button>}
+                {(ev.id === 'ev-pet-care' || ev.id === 'ev-2r-weekly') && <button type="button" className={styles.btnGhost} onClick={() => onOpenActivity('petcare')}>🐾 ไปมุมเลี้ยงน้อง →</button>}
                 {ev.id === 'ev-vip-broker' && <Link href="/open-account" className={styles.btnGhost}>ไปเปิดพอร์ต →</Link>}
                 {ev.id === 'ev-7day-streak' && <button type="button" className={styles.btnGhost} onClick={() => onOpenActivity('quests', 'daily_checkin')}>ไปเช็กอินรับเหรียญ →</button>}
                 {ev.badgeReward && (

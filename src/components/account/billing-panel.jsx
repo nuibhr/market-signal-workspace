@@ -44,10 +44,10 @@ const COMPARISON_ROWS = [
     vip: { type: 'yes', label: 'โพยเช้า 09:30, เย็น 17:30, DR & TFEX สด' },
   },
   {
-    feature: 'เสียงพากย์สด "น้องนักออม AI" (Voice Alerts)',
+    feature: 'เสียงพากย์สด "น้องนักออม AI" & กระดิ่งแจ้งเตือน Watchlist',
     trial: { type: 'yes', label: 'เปิดให้ทดลองบนเว็บครบ' },
-    basic: { type: 'no', label: 'ไม่ได้รับ' },
-    vip: { type: 'yes', label: 'เสียงพากย์ไทยสดทันทีเมื่อเกิดสัญญาณ' },
+    basic: { type: 'yes', label: 'เปิดใช้งานบนเว็บ (พากย์เสียง + Watchlist)' },
+    vip: { type: 'yes', label: 'เสียงพากย์ไทยสดทันที + ส่งเข้า Telegram VIP' },
   },
   {
     feature: 'โควตาถามคำถาม "น้องนักออม AI"',
@@ -158,14 +158,13 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
     </div>
     <span className="package-ai-quota">โควตาถาม AI: 10 คำถาม / วัน</span>
     <ul className="package-feature-list">
-     <li><Check size={16} className="feat-icon-ok"/> สแกนหุ้นขาขึ้น Stage 2 (SET100 &amp; DR พื้นฐาน 3 หุ้น/รอบ)</li>
-     <li><Check size={16} className="feat-icon-ok"/> ค้นหาแนวรับ-แนวต้านด่วน (Stock Doctor)</li>
-     <li><Check size={16} className="feat-icon-ok"/> โต๊ะคำนวณไม้ 2R Position Sizing พื้นฐาน</li>
-     <li><Check size={16} className="feat-icon-ok"/> ดูกราฟเทคนิค &amp; อินดิเคเตอร์ D1/4H</li>
-     <li className="is-disabled"><X size={16} className="feat-icon-no"/> การบ้านหุ้นเด่นส่งเข้า Telegram VIP</li>
-     <li className="is-disabled"><X size={16} className="feat-icon-no"/> DR Arbitrage Fair Value Alert เต็มระบบ</li>
-     <li className="is-disabled"><X size={16} className="feat-icon-no"/> เสียงแจ้งเตือนน้องนักออม AI ทันที</li>
-     <li className="is-disabled"><X size={16} className="feat-icon-no"/> สิทธิ์ปลดล็อกโควตา AI 50 คำถาม/วัน</li>
+      <li><Check size={16} className="feat-icon-ok"/> สแกนหุ้นขาขึ้น + SMC &amp; Sector Heatmap โซนตลาด</li>
+      <li><Check size={16} className="feat-icon-ok"/> ค้นหาแนวรับ-แนวต้านด่วน (Live X-Ray)</li>
+      <li><Check size={16} className="feat-icon-ok"/> เสียงแจ้งเตือนน้องนักออม AI &amp; กระดิ่ง Watchlist บนเว็บ</li>
+      <li><Check size={16} className="feat-icon-ok"/> แผนเทรด Stop กระชับ (TP 1.5R/2.5R) &amp; กราฟ D1/4H</li>
+      <li className="is-disabled"><X size={16} className="feat-icon-no"/> การบ้านหุ้นเด่นส่งเข้า Telegram VIP</li>
+      <li className="is-disabled"><X size={16} className="feat-icon-no"/> DR Arbitrage Fair Value Alert เต็มระบบ</li>
+      <li className="is-disabled"><X size={16} className="feat-icon-no"/> สิทธิ์ปลดล็อกโควตา AI 50 คำถาม/วัน</li>
     </ul>
     {!account?<a href="/api/auth/line/start" className="account-secondary">เข้าสู่ระบบ LINE</a>:<button className="account-secondary" disabled={Boolean(busy)||!catalog?.configured||starterAnnualUnavailable} onClick={()=>go(managed?'portal':'checkout',starterPlan.id)}>{busy===starterPlan.id?'กำลังเปิด…':starterAnnualUnavailable?'รายปียังไม่เปิดใช้':rights?.planId==='starter'?'แพ็กเกจปัจจุบัน':managed?'เปลี่ยนเป็น BASIC':billingCycle==='year'?'สมัคร BASIC รายปี':'สมัครแพ็กเกจ BASIC'} <ArrowUpRight size={15}/></button>}
    </article>

@@ -4,14 +4,11 @@ import { NavEmblem } from '../layout/nav-emblems.jsx';
 import styles from '../layout/command-dock.module.css';
 
 export const US_VIEWS = [
-  { id: 'focus', mobileLabel: 'เรดาร์หุ้นสหรัฐฯ', hash: '#section-focus', emblem: 'radar', label: 'Smart Radar', note: 'สแกนผู้นำตลาด & Bid/Ask' },
+  { id: 'focus', mobileLabel: 'เรดาร์หุ้นสหรัฐฯ', hash: '#section-focus', emblem: 'radar', label: 'สแกน & Smart Radar', note: 'คัดหุ้นผู้นำ & Bid/Ask' },
   { id: 'heatmap', mobileLabel: 'ผังสีกลุ่มหุ้น', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังสี 11 กลุ่มอุตสาหกรรม' },
   { id: 'smartmoney', mobileLabel: 'ติดตามเงินสถาบัน', hash: '#section-smartmoney', emblem: 'smartmoney', label: 'Smart Money', note: 'เงินสถาบัน & ETF Flow' },
   { id: 'compare', mobileLabel: 'เทียบหุ้นสหรัฐฯ กับ DR', hash: '#section-compare', emblem: 'compare', label: 'Compare & DR80', note: 'ชนหุ้นแม่ vs กระดานไทย' },
-  { id: 'screener', hash: '#section-screener', emblem: 'screener', label: 'Screener', note: 'คัดกรอง Stage 2 ลึก' },
-  { id: 'weekly', hash: '#section-weekly', emblem: 'weekly', label: 'สรุปสัปดาห์', note: 'Recap & แผนสัปดาห์หน้า', badge: 'NEW' },
-  { id: 'sizing', mobileLabel: 'คำนวณขนาดไม้ 2R', hash: '#section-sizing', emblem: 'sizing', label: 'หนุ่มนักออม 2R', note: 'คำนวณไม้ & FX Simulator' },
-  { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟแท่งเทียน', note: 'Chart & AI วิเคราะห์' },
+  { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟ & SMC', note: 'แท่งเทียน · OB/FVG · AI' },
 ];
 
 export default function UsWorkspaceNav({ activeTab = 'focus', symbol, onTabChange, onScrollToChart }) {
@@ -42,7 +39,7 @@ export default function UsWorkspaceNav({ activeTab = 'focus', symbol, onTabChang
               <span>🇺🇸 US Command Center · หุ้นเมกา &amp; ETF</span>
               <span className={styles.scopePill}>หุ้นสหรัฐฯ และ ETF</span>
             </h1>
-            <p>ศูนย์คำสั่งลงทุนตลาดสหรัฐฯ ดูเรดาร์หุ้น เทียบกระดาน DR และวางแผนไม้แบบหนุ่มนักออม 2R</p>
+            <p>ศูนย์คำสั่งลงทุนตลาดสหรัฐฯ ดูเรดาร์หุ้น เงินสถาบัน เทียบกระดาน DR และกราฟ SMC</p>
           </div>
         </div>
         <span className={styles.focusChip}>

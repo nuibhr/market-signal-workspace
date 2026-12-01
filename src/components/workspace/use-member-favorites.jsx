@@ -73,6 +73,7 @@ export function useMemberFavorites({ready,memberId,marketId,onNotice}) {
       try{
         if(next.length===0||next.length===1&&!saved)localStorage.removeItem(GUEST_CLAIM);
         localStorage.setItem(GUEST_KEY,JSON.stringify(next));
+        try{window.dispatchEvent(new CustomEvent('nugaom:watchlist-updated'));}catch{}
         onNotice(saved?`นำ ${symbol} ออกจากหุ้นโปรดแล้ว`:`บันทึก ${symbol} ในเครื่องนี้แล้ว · เข้าสู่ระบบ LINE เพื่อเก็บตามบัญชี`);
       }
       catch{onNotice('เบราว์เซอร์นี้เก็บรายการถาวรไม่ได้');}
@@ -87,6 +88,7 @@ export function useMemberFavorites({ready,memberId,marketId,onNotice}) {
           body:JSON.stringify({market:targetMarket,symbol,saved:!saved})}),memberId);
         if(currentOwner.current===owner) {
           publish({owner,items:payload.items,ready:true});
+          try{window.dispatchEvent(new CustomEvent('nugaom:watchlist-updated'));}catch{}
           onNotice(saved?`นำ ${symbol} ออกจากหุ้นโปรดแล้ว`:`บันทึก ${symbol} ตามบัญชี LINE แล้ว`);
         }
       }catch{if(currentOwner.current===owner)onNotice('ยังบันทึกหุ้นโปรดไม่สำเร็จ กรุณาลองอีกครั้ง');}

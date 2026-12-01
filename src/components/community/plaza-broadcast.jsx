@@ -82,12 +82,12 @@ export default function BroadcastComposer({ viewer, onBalance }) {
 
   return <div className={styles.broadcastComposer}>
     <button type="button" className={styles.btnGhost} aria-expanded={open} onClick={() => setOpen(!open)}>
-      📣 ประกาศทั่วลาน · {cost ? '2 เหรียญ' : 'GM ฟรี'}
+      {cost ? '📣 ประกาศทั่วลาน · 2 เหรียญ' : '📣 ประกาศเสียง + ตัววิ่ง (GM ฟรี · ได้ยินทุกหน้า)'}
     </button>
     {open && (viewer.authenticated ? <form onSubmit={send} className={styles.quickSayBar}>
-      <input className={styles.quickSayInput} aria-label="ข้อความประกาศทั่วลาน" placeholder="ข้อความที่จะวิ่งผ่านหน้าจอทุกคนในลาน"
+      <input className={styles.quickSayInput} aria-label="ข้อความประกาศทั่วลาน" placeholder={cost ? 'ข้อความที่จะวิ่งผ่านหน้าจอทุกคนในลาน' : 'พิมพ์ประกาศ — ระบบจะอ่านออกเสียงและแจ้งเตือนทุกคนทุกหน้า'}
         maxLength={140} disabled={busy} value={text} onChange={e => { setText(e.target.value); setMessage(''); }} />
-      <button type="submit" className={styles.btnPrimary} disabled={busy || !text.trim()}>{busy ? 'กำลังส่ง…' : cost ? 'ประกาศ 2 เหรียญ' : 'ประกาศฟรี'}</button>
+      <button type="submit" className={styles.btnPrimary} disabled={busy || !text.trim()}>{busy ? 'กำลังส่ง…' : cost ? 'ประกาศ 2 เหรียญ' : 'ประกาศเสียง GM'}</button>
     </form> : <a className={styles.btnLine} href="/api/auth/line/start?returnTo=%2Fcommunity">เข้า LINE เพื่อประกาศ</a>)}
     {message && <span role="status">{message}</span>}
   </div>;

@@ -1,5 +1,5 @@
 "use client";
-import {SoundControl,AlertHistory} from "../monitor/monitor-provider.jsx";
+import {NotificationBell, SoundControl,AlertHistory} from "../monitor/monitor-provider.jsx";
 
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
@@ -559,6 +559,7 @@ export default function ForexWorkspace({ initialSymbol = null, initialSection = 
             <Link className="monitor-account" href="/account">
               บัญชีสมาชิก ↗
             </Link>
+            <NotificationBell />
             <SoundControl />
             <div className="market-clock">
               <i

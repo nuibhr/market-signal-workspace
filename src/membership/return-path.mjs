@@ -1,7 +1,7 @@
 const authOrigin = 'https://nugaom.invalid';
 const returnRoutes = new Set([
   '/', '/account', '/admin', '/admin/webull', '/backtest', '/calendar', '/coach', '/coaches',
-  '/community', '/daytrade', '/dr', '/markets', '/open-account', '/research', '/risk',
+  '/community', '/daytrade', '/dr', '/markets', '/open-account', '/playbook', '/research', '/risk',
   '/shared', '/team', '/tfex', '/thai', '/us',
 ]);
 

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sqliteDatabase } from '../storage/sqlite.mjs';
-import { publishBroadcast, recentBroadcasts } from './broadcasts.mjs';
+import { publishBroadcast, recentBroadcasts, recentGmBroadcasts } from './broadcasts.mjs';
+import { eventLabel, eventSpeech } from '../monitor/records.mjs';
 
 test('broadcast price, permissions, replay, simultaneous orders and public feed', async () => {
   const db = sqliteDatabase();
@@ -29,6 +30,11 @@ test('broadcast price, permissions, replay, simultaneous orders and public feed'
     const feed = await recentBroadcasts(a.seq);
     assert.ok(feed.some(row=>row.seq===gm.seq && row.cost===0 && row.body===order.text));
     assert.ok(!feed.some(row=>row.seq===a.seq));
+    const gmFeed = await recentGmBroadcasts(a.seq);
+    assert.ok(gmFeed.some(row=>row.seq===gm.seq && row.cost===0 && row.body===order.text));
+    assert.ok(!gmFeed.some(row=>row.seq===a.seq));
+    assert.equal(eventLabel({ type: 'GM_BROADCAST' }), 'ประกาศจาก GM');
+    assert.match(eventSpeech({ type: 'GM_BROADCAST', alias: 'หนุ่ย', body: order.text }), /ประกาศจาก จีเอ็ม หนุ่ย ข้อความทดสอบ/);
     assert.equal(db.prepare('SELECT SUM(amount) total FROM community_coin_ledger WHERE member_id=?').get(member.id).total,-2);
   } finally {
     db.prepare('DELETE FROM community_staff WHERE member_id=?').run(member.id);

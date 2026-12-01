@@ -21,17 +21,17 @@ test('extractPlaybookPicks normalizes plans for thai, dr, and us scan payloads',
   const thaiPicks = extractPlaybookPicks('thai', {
     rows: [{ symbol: 'WHAUP', price: 7.2, stage: 2, score: 7, plan: { entry: 7.2, minimumTarget: 7.96, stopLoss: 6.82 } }],
   });
-  assert.deepEqual(thaiPicks, [{ symbol: 'WHAUP', entry: 7.2, tp1: 7.96, sl: 6.82, note: 'Stage 2 · คะแนน 7/8' }]);
+  assert.deepEqual(thaiPicks, [{ symbol: 'WHAUP', instrumentId: 'SET100:WHAUP', referencePrice: 7.2, referenceAt: null, referenceSource: null, entry: 7.2, tp1: 7.96, sl: 6.82, note: 'Stage 2 · คะแนน 7/8' }]);
 
   const drPicks = extractPlaybookPicks('dr', {
     scoredDRs: [{ symbol: 'PANW80', currentPrice: 11.95, scored: { entry: 11.95, tp1: 13.04, sl: 10.99, totalScore: 14 } }],
   });
-  assert.deepEqual(drPicks, [{ symbol: 'PANW80', entry: 11.95, tp1: 13.04, sl: 10.99, note: 'DR Score 14/14' }]);
+  assert.deepEqual(drPicks, [{ symbol: 'PANW80', instrumentId: 'DR80:PANW80', referencePrice: 11.95, referenceAt: null, referenceSource: null, entry: 11.95, tp1: 13.04, sl: 10.99, note: 'DR Score 14/14' }]);
 
   const usPicks = extractPlaybookPicks('us', {
     rows: [{ symbol: 'NVDA', price: 145.98, entry: 146, tp1: 162, stopLoss: 138, stage: 2, rsRating: 88 }],
   });
-  assert.deepEqual(usPicks, [{ symbol: 'NVDA', entry: 146, tp1: 162, sl: 138, note: 'Stage 2 · RS 88' }]);
+  assert.deepEqual(usPicks, [{ symbol: 'NVDA', instrumentId: 'US_STOCKS:NVDA', referencePrice: 145.98, referenceAt: null, referenceSource: null, entry: 146, tp1: 162, sl: 138, note: 'Stage 2 · RS 88' }]);
 });
 
 test('broadcastMarketScanPlaybook sends formatted playbooks for thai, dr, us and deduplicates same round', async () => {
@@ -71,6 +71,8 @@ test('broadcastMarketScanPlaybook sends formatted playbooks for thai, dr, us and
   assert.equal(dispatches.length, 3);
   assert.match(dispatches[0].text, /โพยหุ้นไทย/);
   assert.match(dispatches[0].text, /#WHAUP/);
+  assert.match(dispatches[0].text, /แผนใหม่/);
+  assert.match(dispatches[0].text, /ติดตามผลโพยรอบนี้/);
   assert.match(dispatches[1].text, /โพย DR80 หุ้นโลก/);
   assert.match(dispatches[1].text, /#PANW80/);
   assert.match(dispatches[2].text, /โพยหุ้นอเมริกา/);

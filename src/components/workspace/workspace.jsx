@@ -1,4 +1,5 @@
 'use client';
+import { playbookHref } from '../../playbook/links.mjs';
 import AccessNotice from '../account/access-notice.jsx';
 import { requiredAccess } from '../account/access-state.mjs';
 import { lineLoginHref } from '../../membership/return-path.mjs';
@@ -10,12 +11,13 @@ import {useRouter} from 'next/navigation';
 import MarketNavigation from '../layout/market-navigation.jsx';
 import {marketPage,marketHref,scanDeskHref} from '../../markets/market-pages.mjs';
 import SignalDesk from '../signals/signal-desk.jsx';
-import {SoundControl} from '../monitor/monitor-provider.jsx';
+import {NotificationBell, SoundControl} from '../monitor/monitor-provider.jsx';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { ArrowRight, BookOpen, Layers3, Maximize2, Menu, Newspaper, Radar, RotateCw, Sparkles, Waves, X } from 'lucide-react';
 import { ALL_ASSETS, MARKET_ASSETS, MARKET_GROUPS, TFEX_SYMBOLS } from '../../markets/catalog.mjs';
 import { formatQuotePrice } from '../../markets/quote-format.mjs';
 import { analyzeCandles } from '../../analysis/technical.mjs';
+import { analyzeSmc } from '../../analysis/smc.mjs';
 import { loadChartCandles } from '../../market-data/chart-client.mjs';
 import SymbolSearch from './symbol-search.jsx';
 import UsAssetTabs from '../us/us-asset-tabs.jsx';
@@ -63,7 +65,7 @@ const FEATURE_ITEMS = [
 ];
 const FEATURE_ICONS = { scanner: Radar, 'multi-tf': Layers3, volume: Waves, news: Newspaper, 'news-guide': BookOpen };
 const ANALYSIS_FEATURE_ITEMS = FEATURE_ITEMS.slice(0, 3);
-const DEFAULT_INDICATORS = { ema20: true, ema50: false, sma20: false, bollinger: false, donchian: false, vwap: false, volume: true, levels: true };
+const DEFAULT_INDICATORS = { smc: true, ema20: true, ema50: false, sma20: false, bollinger: false, donchian: false, vwap: false, volume: true, levels: true };
 const displaySection = value => value === 'US_STOCKS' ? 'หุ้นสหรัฐฯ' : value === 'US_ETFS' ? 'ETF' : value;
 
 const isStockDesk = market => ['thai','dr','us'].includes(market);
@@ -168,6 +170,9 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   const [accountConfigured, setAccountConfigured] = useState(false);
   const [marketQuote, setMarketQuote] = useState(null);
   const [quoteState, setQuoteState] = useState('idle');
+  const [liveChartQuote, setLiveChartQuote] = useState(null);
+  const [autoRefreshQuote, setAutoRefreshQuote] = useState(true);
+  const [quoteUpdatedAt, setQuoteUpdatedAt] = useState(null);
 
   useEffect(() => {
     try {
@@ -196,22 +201,40 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
   const chartOpen = {thai:thaiView,dr:drTab,us:usTab}[marketId] === 'chart';
   const hasRealQuote = !quarterChart && hasQuoteConnection && quoteState === 'available' && marketQuote?.instrumentId === asset.instrumentId;
   const hasRealBars = hasCandleConnection && liveState === 'available' && liveSeries?.instrumentId === asset.instrumentId && liveSeries?.timeframe === timeframe && (liveSeries?.bars?.length ?? 0) > 0;
+  const liveQuoteMatch = !ownerPreview && liveChartQuote?.instrumentId === asset.instrumentId && Number.isFinite(liveChartQuote.price) && liveChartQuote.price > 0 ? liveChartQuote : null;
   const barChangePercent = hasRealBars && liveSeries.bars.length >= 2 && liveSeries.bars.at(-2)?.close > 0
     ? ((liveSeries.bars.at(-1).close - liveSeries.bars.at(-2).close) / liveSeries.bars.at(-2).close) * 100
     : null;
-  const displayedPrice = hasSettradeConnection
-    ? hasRealBars ? displayNumber(liveSeries.quote?.price ?? liveSeries.bars.at(-1).close) : '—'
-    : hasQuoteConnection ? hasRealQuote ? formatQuotePrice(marketQuote.price, asset) : hasRealBars ? formatQuotePrice(liveSeries.bars.at(-1).close, asset) : '—'
-    : hasRealBars ? formatQuotePrice(liveSeries.bars.at(-1).close, asset) : '—';
-  const resolvedChangePercent = hasSettradeConnection
-    ? (typeof liveSeries?.quote?.changePercent === 'number' ? liveSeries.quote.changePercent : barChangePercent)
-    : hasQuoteConnection && hasRealQuote && typeof marketQuote?.changePercent === 'number'
-      ? marketQuote.changePercent
-      : barChangePercent;
+  const displayedPrice = liveQuoteMatch
+    ? formatQuotePrice(liveQuoteMatch.price, asset)
+    : hasSettradeConnection
+      ? hasRealBars ? displayNumber(liveSeries.quote?.price ?? liveSeries.bars.at(-1).close) : '—'
+      : hasQuoteConnection ? hasRealQuote ? formatQuotePrice(marketQuote.price, asset) : hasRealBars ? formatQuotePrice(liveSeries.bars.at(-1).close, asset) : '—'
+      : hasRealBars ? formatQuotePrice(liveSeries.bars.at(-1).close, asset) : '—';
+  const resolvedChangePercent = liveQuoteMatch && typeof liveQuoteMatch.changePercent === 'number'
+    ? liveQuoteMatch.changePercent
+    : hasSettradeConnection
+      ? (typeof liveSeries?.quote?.changePercent === 'number' ? liveSeries.quote.changePercent : barChangePercent)
+      : hasQuoteConnection && hasRealQuote && typeof marketQuote?.changePercent === 'number'
+        ? marketQuote.changePercent
+        : barChangePercent;
   const displayedChange = typeof resolvedChangePercent === 'number' && Number.isFinite(resolvedChangePercent)
     ? `${resolvedChangePercent >= 0 ? '+' : ''}${displayNumber(resolvedChangePercent)}%`
     : '—';
-  const displayBars = hasRealBars ? liveSeries.bars : null;
+  const displayBars = useMemo(() => {
+    if (!hasRealBars) return null;
+    if (!liveQuoteMatch || !liveSeries.bars.length) return liveSeries.bars;
+    const bars = liveSeries.bars;
+    const last = bars[bars.length - 1];
+    if (!last || last.close === liveQuoteMatch.price) return bars;
+    const patchedLast = {
+      ...last,
+      close: liveQuoteMatch.price,
+      high: Math.max(last.high, liveQuoteMatch.price),
+      low: Math.min(last.low, liveQuoteMatch.price),
+    };
+    return [...bars.slice(0, -1), patchedLast];
+  }, [hasRealBars, liveSeries, liveQuoteMatch]);
   const latestBar = hasRealBars ? liveSeries.bars.at(-1) : null;
   const latestBarLabel = hasRealBars ? formatLatestBar(liveSeries) : '—';
   const displayedQuote = hasRealQuote ? marketQuote : hasSettradeConnection && hasRealBars && typeof liveSeries.quote?.price === 'number' ? liveSeries.quote : null;
@@ -228,6 +251,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     const value=analyzeCandles(liveSeries.bars,timeframe==='1d'?liveSeries.quote?.price:null,TIMEFRAME_DESCRIPTIONS[timeframe],{timeframe,dailyBars:timeframe==='1d'?liveSeries.bars:pivotContext?.instrumentId===asset.instrumentId?pivotContext.bars:[]});
     return value&&['thai','dr','us'].includes(asset.id)?{...value,levels:{...value.levels,rrPlan:null}}:value;
   },[hasRealBars,liveSeries,timeframe,pivotContext,asset.instrumentId,asset.id]);
+  const smcAnalysis = useMemo(() => hasRealBars ? analyzeSmc(liveSeries.bars) : null, [hasRealBars, liveSeries]);
   const tradePlan = ['thai','dr','us'].includes(asset.id)?null:planContext?.instrumentId === asset.instrumentId ? planContext.plan : null;
   const currentAnalysis = Boolean(analysis) && liveSeries?.freshness === 'recent' && !liveSeries?.chartOnly;
   const currentAiResult = currentAnalysis && aiResult?.symbol === asset.symbol && aiResult.timeframe === timeframe && aiResult.latestDay === liveSeries?.latestDay && aiResult.latestTime === (liveSeries?.latestTime ?? null) ? aiResult : null;
@@ -566,7 +590,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     const controller = new AbortController();
     setLiveState('loading');
     let loaded = false, pending = false, lastSlot = -1, timer;
-    const interval = 15 * 60_000;
+    const interval = ['15m', '1h'].includes(timeframe) ? 5 * 60_000 : 15 * 60_000;
     const slot = () => Math.floor((Date.now() - 45_000) / interval);
     async function loadCandles() {
       if (pending || controller.signal.aborted) return;
@@ -644,6 +668,55 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       .catch(error => { if (error.name !== 'AbortError') { setMarketQuote(null); setQuoteState('unavailable'); } });
     return () => controller.abort();
   }, [asset.instrumentId, asset.symbol, hasQuoteConnection, hasTfexConnection, reloadNonce]);
+
+  useEffect(() => {
+    setLiveChartQuote(null);
+    setQuoteUpdatedAt(null);
+    if (!autoRefreshQuote || marketLocked || ownerPreview) return undefined;
+    let disposed = false;
+    const controller = new AbortController();
+    const intervalMs = ['tfex', 'forex'].includes(asset.id) ? 30_000 : 60_000;
+    let lastFetchAt = 0;
+
+    async function pollLiveQuote(force = false) {
+      if (disposed || controller.signal.aborted) return;
+      if (!force && document.visibilityState !== 'visible') return;
+      if (!force && Date.now() - lastFetchAt < intervalMs - 2000) return;
+      lastFetchAt = Date.now();
+      const endpoint = hasTfexConnection
+        ? `/api/tfex/quotes?symbols=${encodeURIComponent(asset.symbol)}`
+        : `/api/quote?symbol=${encodeURIComponent(asset.symbol)}`;
+      try {
+        const res = await fetch(endpoint, { cache: 'no-store', signal: controller.signal });
+        if (!res.ok || disposed) return;
+        const payload = await res.json();
+        const quote = hasTfexConnection ? payload.quotes?.find(item => item.symbol === asset.symbol) : payload;
+        if (!disposed && quote?.status === 'available' && Number.isFinite(quote.price) && quote.price > 0) {
+          setLiveChartQuote({
+            instrumentId: asset.instrumentId,
+            price: quote.price,
+            changePercent: quote.changePercent ?? null,
+            observedAt: quote.observedAt || quote.dataAsOf || null,
+            source: quote.source || null,
+          });
+          setQuoteUpdatedAt(Date.now());
+        }
+      } catch {}
+    }
+
+    pollLiveQuote(true);
+    const id = window.setInterval(() => pollLiveQuote(false), intervalMs);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') pollLiveQuote(false);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      disposed = true;
+      controller.abort();
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [asset.instrumentId, asset.id, asset.symbol, autoRefreshQuote, hasTfexConnection, marketLocked, ownerPreview, reloadNonce]);
 
   useEffect(() => {
     setAiResult(null);
@@ -831,6 +904,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
               </a>
             )}
             <a className="monitor-account topbar-membership" href={loginHref}>บัญชีสมาชิก ↗</a>
+            <NotificationBell />
             <SoundControl/>
             <div className="market-clock"><i className={hasRealBars || hasRealQuote ? 'status-dot connected' : 'status-dot'} /> {hasRealBars ? `${liveSeries.fallback ? 'DELAYED / BACKUP' : liveSeries.chartOnly ? String(liveSeries.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live') : hasSettradeConnection ? 'SETTRADE' : String(liveSeries.source || '').replace(/webull\s*(openapi|production|live)?/gi, 'Nugaom Live')} · ${TIMEFRAME_LABELS[timeframe]}` : hasRealQuote ? `${hasTfexConnection ? 'TFEX' : marketQuote?.provider === 'webull' ? 'LIVE QUOTE' : 'FMP'} · QUOTE` : 'DATA · PREVIEW'}</div>
           </div>
@@ -869,8 +943,10 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
 
           {ownerPreview&&<OwnerDataPreview market={marketId} onSelect={selectLedgerSymbol}/>}
           {marketPicker && <div id="scan-desk" />}
+          {['dr','us'].includes(marketId) && marketView===scanView &&
+            <Link className="playbook-shortcut" href={playbookHref(marketId)}>ติดตามโพยที่ส่งจริง ↗</Link>}
           {marketLocked && !chartOpen && <AccessNotice kind={marketAccess} feature={`ตลาด ${market.label}`} returnTo={authReturn} loginHref={loginHref} />}
-          {marketId==='thai'&&<div id="section-overview" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='stage2'}><ThaiScreenerDashboard apiUrl={ownerPreview?'/api/owner-preview?market=thai&view=thai':'/api/thai-screener'} ownerPreview={ownerPreview} authenticated={rights?.authenticated} compact visible={thaiView==='stage2'} signalAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.autoPickFeed):null} voiceAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.voiceAlerts):null} telegramVipAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.telegramVip):null} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={symbol=>selectLedgerSymbol(symbol,'thai')} onOpenStyleScanner={()=>navigateTo('scanner')} onResults={()=>navigateTo('results')} selectedSymbol={asset.symbol} favoritesRequest={favoritesOpenRequest} onRowsLoaded={setThaiRows} onOpenXray={setThaiXrayRow} onSendToSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}}/></div>}
+          {marketId==='thai'&&<div id="section-overview" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='stage2'}><ThaiScreenerDashboard apiUrl={ownerPreview?'/api/owner-preview?market=thai&view=thai':'/api/thai-screener'} ownerPreview={ownerPreview} authenticated={rights?.authenticated} compact visible={thaiView==='stage2'} signalAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.autoPickFeed):null} voiceAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.voiceAlerts):null} telegramVipAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.telegramVip):null} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={symbol=>selectLedgerSymbol(symbol,'thai')} onOpenStyleScanner={()=>navigateTo('scanner')} onResults={()=>navigateTo('results')} onOpenHeatmap={()=>chooseThaiView('heatmap')} selectedSymbol={asset.symbol} favoritesRequest={favoritesOpenRequest} onRowsLoaded={setThaiRows} onOpenXray={setThaiXrayRow} onSendToSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}}/></div>}
           {marketId==='thai'&&thaiView==='heatmap'&&<MarketSectorHeatmap market="thai" rows={thaiRows} onOpenXray={setThaiXrayRow} onSelectChart={selectAsset}/>}
           {marketId==='thai'&&thaiView==='compare'&&<MarketCompareLab market="thai" seedRows={thaiRows} initialSymbols={thaiCompareSymbols} onOpenXray={setThaiXrayRow} onSelectSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}} onSelectChart={selectAsset}/>}
           {marketId==='thai'&&thaiView==='weekly'&&<WeeklyWrapupHub initialMarket="thai" fixedMarket onSelect={selectAsset}/>}
@@ -1033,6 +1109,20 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                   </button>
                   <button
                     type="button"
+                    className={`chart-tool-btn ${autoRefreshQuote ? 'active' : ''}`}
+                    onClick={() => setAutoRefreshQuote(v => !v)}
+                    title={autoRefreshQuote ? 'กำลังรีเฟรชราคาล่าสุดอัตโนมัติ (คลิกเพื่อหยุดชั่วคราว)' : 'เปิดการรีเฟรชราคาล่าสุดอัตโนมัติ'}
+                    style={autoRefreshQuote ? { borderColor: 'rgba(52,211,153,0.45)', color: '#6ee7b7' } : undefined}
+                  >
+                    <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 99, background: autoRefreshQuote ? '#34d399' : '#64748b' }} />
+                    <span>
+                      {autoRefreshQuote
+                        ? `สดทุก ${['tfex', 'forex'].includes(asset.id) ? '30วิ' : '1น.'}${quoteUpdatedAt ? ` · ${new Date(quoteUpdatedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                        : 'หยุดรีเฟรชอัตโนมัติ'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     className="chart-tool-btn chart-refresh-btn"
                     aria-label={hasTfexConnection ? 'รีเฟรชกราฟ TFEX' : 'รีเฟรชแท่งราคา'}
                     title="รีเฟรชแท่งราคาและข้อมูลล่าสุด"
@@ -1050,7 +1140,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                 : <p role="status" className="chart-data-note">{liveError === 'DISPLAY_RIGHTS_NOT_CONFIRMED'
                   ? 'แหล่งข้อมูลนี้ยังไม่เปิดสิทธิ์เผยแพร่' : quarterChart?'ยังไม่มีราคา 15 นาทีสำหรับหุ้นนี้':'ข้อมูลแท่งราคายังไม่พร้อม กรุณาลองรีเฟรชกราฟ'} {quarterChart && <button type="button" onClick={()=>setTimeframe('1d')}>ดูกราฟรายวัน</button>}</p>
               )}
-              <CandlestickChart symbol={asset.symbol} timeframe={timeframe} bars={displayBars} analysis={analysis} indicators={chartIndicators} chartStyle={chartStyle} chartRange={chartRange} loading={hasCandleConnection && liveState === 'loading'} scanning={aiScanning} scanMessage={aiScanStepText} unavailable={hasCandleConnection && liveState === 'unavailable'} source={sourceLabel} />
+              <CandlestickChart symbol={asset.symbol} timeframe={timeframe} bars={displayBars} analysis={analysis} smc={smcAnalysis} indicators={chartIndicators} chartStyle={chartStyle} chartRange={chartRange} loading={hasCandleConnection && liveState === 'loading'} scanning={aiScanning} scanMessage={aiScanStepText} unavailable={hasCandleConnection && liveState === 'unavailable'} source={sourceLabel} />
               <details className="chart-options"><summary>เครื่องมือกราฟและอินดิเคเตอร์</summary>
                 <div className="chart-secondary-tools">
                   <button
@@ -1084,7 +1174,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                     </button>
                   )}
                 </div>
-                <div className="indicator-strip"><span>CHART</span><button className={chartStyle === 'candles' ? 'selected' : ''} aria-pressed={chartStyle === 'candles'} onClick={() => setChartStyle('candles')}>Candles</button><button className={chartStyle === 'line' ? 'selected' : ''} aria-pressed={chartStyle === 'line'} onClick={() => setChartStyle('line')}>Line</button><span>OVERLAYS</span>{[['ema20', 'EMA 20'], ['ema50', 'EMA 50'], ['sma20', 'SMA 20'], ['bollinger', 'Bollinger'], ['donchian', 'Donchian 20'], ['vwap', 'VWAP*'], ['volume', 'Volume'], ['levels', 'แนวรับ / ต้าน']].map(([key, label]) => <button key={key} className={chartIndicators[key] ? 'selected' : ''} disabled={!analysis || key === 'volume' && asset.id==='forex' || key === 'vwap' && !analysis?.vwapSeries?.length} aria-pressed={Boolean(chartIndicators[key])} title={key === 'vwap' ? 'VWAP สะสมเฉพาะแท่งที่โหลดและมี Volume' : undefined} onClick={() => toggleIndicator(key)}>{label}</button>)}<button onClick={() => setIndicators(Object.fromEntries(Object.keys(DEFAULT_INDICATORS).map(key => [key, false])))}>ล้าง</button><button onClick={() => { setIndicators(DEFAULT_INDICATORS); setChartStyle('candles'); }}>ค่าเริ่มต้น</button></div></details>
+                <div className="indicator-strip"><span>CHART</span><button className={chartStyle === 'candles' ? 'selected' : ''} aria-pressed={chartStyle === 'candles'} onClick={() => setChartStyle('candles')}>Candles</button><button className={chartStyle === 'line' ? 'selected' : ''} aria-pressed={chartStyle === 'line'} onClick={() => setChartStyle('line')}>Line</button><span>OVERLAYS</span>{[['smc', 'SMC (OB/FVG)'], ['ema20', 'EMA 20'], ['ema50', 'EMA 50'], ['sma20', 'SMA 20'], ['bollinger', 'Bollinger'], ['donchian', 'Donchian 20'], ['vwap', 'VWAP*'], ['volume', 'Volume'], ['levels', 'แนวรับ / ต้าน']].map(([key, label]) => <button key={key} className={chartIndicators[key] ? 'selected' : ''} disabled={!analysis || key === 'smc' && !smcAnalysis?.available || key === 'volume' && asset.id==='forex' || key === 'vwap' && !analysis?.vwapSeries?.length} aria-pressed={Boolean(chartIndicators[key])} title={key === 'vwap' ? 'VWAP สะสมเฉพาะแท่งที่โหลดและมี Volume' : undefined} onClick={() => toggleIndicator(key)}>{label}</button>)}<button onClick={() => setIndicators(Object.fromEntries(Object.keys(DEFAULT_INDICATORS).map(key => [key, false])))}>ล้าง</button><button onClick={() => { setIndicators(DEFAULT_INDICATORS); setChartStyle('candles'); }}>ค่าเริ่มต้น</button></div></details>
               {hasTfexConnection && <div className="tfex-quote-note">กราฟใช้แท่ง OHLCV ที่มีเวลาแท่งจาก TFEX Open API · เวลา quote ล่าสุดอาจไม่ระบุ · AutoPick ยังรอยืนยันสัญญานำ วันหมดอายุ และความเสี่ยงต่อสัญญา</div>}
               <div className="ohlc-strip"><span>O <b>{latestBar ? formatQuotePrice(latestBar.open,asset) : '—'}</b></span><span>H <b>{latestBar ? formatQuotePrice(latestBar.high,asset) : '—'}</b></span><span>L <b>{latestBar ? formatQuotePrice(latestBar.low,asset) : '—'}</b></span><span>C <b>{latestBar ? formatQuotePrice(latestBar.close,asset) : '—'}</b></span><span>V <b>{latestBar && asset.id!=='forex' ? displayNumber(latestBar.volume, 0) : '—'}</b></span><span className="source-time">{hasRealBars ? `${TIMEFRAME_LABELS[timeframe]} · ${latestBarLabel}` : hasTfexConnection ? 'กำลังรอ TFEX OHLC' : hasCandleConnection ? liveState === 'loading' ? 'LOADING' : 'NO FEED' : 'NO FEED'}</span></div>
               {analysis && <div className="chart-monitor-summary"><span>SUP <b>{formatQuotePrice(analysis.support,asset)}</b></span><span>RES <b>{formatQuotePrice(analysis.resistance,asset)}</b></span><span>RSI 14 <b>{displayNumber(analysis.rsi14, 1)}</b></span><span>MACD <b>{displayNumber(analysis.macdHistogram, 3)}</b></span></div>}
@@ -1107,7 +1197,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
               <AnalysisRail chartOnly={Boolean(liveSeries?.chartOnly)} asset={asset} analysis={analysis} tradePlan={tradePlan} tradePlanState={hasSettradeConnection && timeframe === '1d' && (liveState === 'loading' || planContextState === 'loading') ? 'loading' : planContextState} aiState={analysis ? aiState : 'idle'} aiResult={aiResult} marketContext={aiResult?.marketContext || chartMarketContext} contextLoading={chartContextState === 'loading'} sourceState={liveState} barsCount={hasRealBars ? liveSeries.bars.length : 0} latestDay={latestBarLabel} timeframe={TIMEFRAME_LABELS[timeframe]} timeframeId={timeframe} freshness={liveSeries?.freshness} currentPrice={hasRealQuote && !hasTfexConnection ? marketQuote?.price : hasRealBars ? liveSeries.quote?.price ?? liveSeries.bars.at(-1)?.close : null} sourceLabel={hasRealQuote ? marketQuote.source : sourceLabel} onOpenAutomation={() => navigateTo('autopick')} onRunAiScan={handleRunInteractiveAiScan} aiScanning={aiScanning} aiScanCount={aiScanNonce} />
 
             <div className="chart-toolbox-band">
-              <ChartToolbox chartOnly={Boolean(liveSeries?.chartOnly)} asset={asset} bars={displayBars} analysis={analysis} tradePlan={tradePlan} freshness={liveSeries?.freshness} latestDay={latestBarLabel} timeframe={TIMEFRAME_LABELS[timeframe]} indicators={chartIndicators} onToggleIndicator={toggleIndicator} onOpenAutomation={() => navigateTo('autopick')} />
+              <ChartToolbox chartOnly={Boolean(liveSeries?.chartOnly)} asset={asset} bars={displayBars} analysis={analysis} smc={smcAnalysis} tradePlan={tradePlan} freshness={liveSeries?.freshness} latestDay={latestBarLabel} timeframe={TIMEFRAME_LABELS[timeframe]} indicators={chartIndicators} onToggleIndicator={toggleIndicator} onOpenAutomation={() => navigateTo('autopick')} />
             </div>
 
             {(marketId === 'dr' ? drTab === 'chart' : !['thai', 'us'].includes(marketId)) && <LiveMarketWatch market={market} asset={asset} favorites={favorites} favoritesOpenRequest={favoritesOpenRequest} favoritesSynced={Boolean(memberAccount)} selectedQuote={hasRealQuote ? marketQuote : hasRealBars ? liveSeries.quote : null} series={hasRealBars ? liveSeries : null} analysis={analysis} timeframe={TIMEFRAME_LABELS[timeframe]} onSelect={selectAsset} onToggleFavorite={toggleFavorite} onRefreshQuote={() => setReloadNonce(value => value + 1)} onOpenScanner={() => setPopup('scanner')} onOpenSearch={() => { setSymbolQuery(''); setSymbolCategory(marketId); setPopup('search'); }} />}

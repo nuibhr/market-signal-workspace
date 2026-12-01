@@ -23,6 +23,7 @@ export function tradeReference(event) {
 }
 
 export function eventLabel(event) {
+  if(event.type==='GM_BROADCAST')return 'ประกาศจาก GM';
   if(event.type==='NEWS')return event.breaking?'Breaking News':event.publicHeadline?'ข่าวตลาดใหม่':'ข่าวสำคัญ';
   if(event.type==='INTRADAY_PLAN')return event.triggerLabel||'แผนหุ้นระหว่างวัน';
   if(event.type==='TARGET')return (event.ledger==='swing'||event.signalId)?'ถึง TP1 · ปิดบางส่วน':event.mode==='daytrade'?'ถึง TP · ปิดไม้':'ถึง TP';
@@ -30,6 +31,12 @@ export function eventLabel(event) {
 }
 
 export function eventSpeech(event) {
+  if(event.type==='GM_BROADCAST') {
+    const body = String(event.body || '').trim();
+    if (!body) return null;
+    const speakerName = String(event.alias || 'ทีมงาน').trim();
+    return `ประกาศจาก จีเอ็ม ${speakerName} ${body}`;
+  }
   if(event.type==='NEWS') {
     if(!isThaiText(event.title)) return null;
     const clean = cleanNewsTitle(event.title) || event.title;

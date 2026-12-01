@@ -4,6 +4,7 @@ import { runCalibrated2RBacktest } from '../../../backtest/calibrated-2r.mjs';
 import { timestamp } from './pipeline.mjs';
 import { ALL_ASSETS, US_ETFS, US_STOCKS } from '../../../markets/catalog.mjs';
 import { evaluateMinerviniStage2 } from '../../../analysis/minervini-stage2.mjs';
+import { analyzeSmc } from '../../../analysis/smc.mjs';
 import { calcAtr, calcEma, calcMacd, calcRsi, scoreDRCandidate, THAI_DIVIDEND_PORTFOLIO_MODEL } from '../../../dr/strategy-tracker.mjs';
 import { DR_SPECS } from '../../../dr/strategy-feed.mjs';
 import { buildUsEodPlan } from '../../../auto-pick/us-engine.mjs';
@@ -294,28 +295,53 @@ export function enrichThaiRow(r) {
   if (!Array.isArray(r.bars) || r.bars.length < 20 || !Number.isFinite(price)) return baseRow;
   const evalNow = r.livePriceDay ? Date.now() + 36 * 3600 * 1000 : Date.now();
   const s2 = evaluateMinerviniStage2(r.bars, { now: evalNow });
+  const smcRaw = analyzeSmc(r.bars);
+  const smc = smcRaw.available ? {
+    trend: smcRaw.trend,
+    recentBos: smcRaw.recentBos,
+    recentChoch: smcRaw.recentChoch,
+    fvgRetest: smcRaw.fvgRetest,
+    obRetest: smcRaw.obRetest,
+    sweep: smcRaw.sweep,
+    tags: smcRaw.tags,
+    primarySetup: smcRaw.primarySetup,
+    activeOb: smcRaw.activeOb,
+    activeFvg: smcRaw.activeFvg,
+  } : null;
   const closes = r.bars.map(b => b.close), highs = r.bars.map(b => b.high), lows = r.bars.map(b => b.low);
   const rsi = calcRsi(closes), macd = calcMacd(closes), atr14 = calcAtr(highs, lows, closes, 14);
   const scored = scoreDRCandidate({ symbol: r.symbol, currentPrice: price, changePct: changePercent ?? 0, closes, highs, lows });
-  const rawPlan = s2.plan ?? (scored ? { entry: scored.entry, stopLoss: scored.sl, minimumTarget: scored.tp1, target2: scored.tp2, entryLabel: scored.entryReason, basis: 'closed-D1-reference' } : null);
+  const smcEntry = smcRaw.fvgRetest && smcRaw.activeFvg
+    ? Math.min(price, smcRaw.activeFvg.top)
+    : smcRaw.obRetest && smcRaw.activeOb
+      ? Math.min(price, smcRaw.activeOb.top)
+      : null;
+  const smcStop = smcRaw.activeOb?.bottom && smcRaw.activeOb.bottom < (smcEntry ?? price)
+    ? smcRaw.activeOb.bottom * 0.992
+    : smcRaw.activeFvg?.bottom && smcRaw.activeFvg.bottom < (smcEntry ?? price)
+      ? smcRaw.activeFvg.bottom * 0.99
+      : null;
+  const recentLow7 = Math.min(...lows.slice(-7));
+  const rawPlan = s2.plan ?? (scored ? { entry: smcEntry ?? scored.entry, stopLoss: smcStop ?? Math.max(recentLow7 * 0.99, scored.sl), minimumTarget: scored.tp1, target2: scored.tp2, entryLabel: smcEntry ? 'SMC โซนรับ' : scored.entryReason, basis: 'closed-D1-reference' } : null);
   let plan = null;
   if (rawPlan && Number.isFinite(rawPlan.entry)) {
     const entry = tickPrice(rawPlan.entry, 'thai', false);
-    const minRisk = Math.max(atr14 * 1.1, entry * 0.028);
-    const maxRisk = entry * 0.078;
-    const clampedRisk = Math.min(maxRisk, Math.max(minRisk, entry - (rawPlan.stopLoss ?? entry * 0.95)));
+    const minRisk = Math.max(atr14 * 0.85, entry * 0.025);
+    const maxRisk = entry * 0.045;
+    const clampedRisk = Math.min(maxRisk, Math.max(minRisk, entry - (rawPlan.stopLoss ?? entry * 0.96)));
     const stopLoss = tickPrice(Math.max(0.01, entry - clampedRisk), 'thai', false);
     const risk = Number(Math.max(0.01, entry - stopLoss).toFixed(2));
-    const minimumTarget = tickPrice(entry + 2 * risk, 'thai', true);
-    const target2 = tickPrice(Math.max(rawPlan.target2 ?? 0, entry + 3 * risk), 'thai', true);
+    const minimumTarget = tickPrice(entry + 1.5 * risk, 'thai', true);
+    const target2 = tickPrice(entry + 2.5 * risk, 'thai', true);
     const stopPercent = Number((risk / Math.max(0.01, entry) * 100).toFixed(2));
-    plan = { ...rawPlan, entry, stopLoss, minimumTarget, target2, stopPercent, netRiskPerUnit: risk };
+    const waitPullback = price > entry * 1.035;
+    plan = { ...rawPlan, entry, stopLoss, minimumTarget, target2, stopPercent, netRiskPerUnit: risk, targetR1: 1.5, targetR2: 2.5, waitPullback };
   }
   const rvol = Number.isFinite(s2.rvol) ? Number(s2.rvol.toFixed(2)) : null;
   const stage = s2.stage ?? (scored?.emaAligned ? 2 : scored?.emaScore >= 2 ? 1 : 3);
   const score = s2.score ?? (scored ? Math.min(8, Math.round(scored.totalScore / 2)) : null);
   const templatePass = Boolean(s2.templatePass || (stage === 2 && (score ?? 0) >= 5));
-  return { ...baseRow, priceDay: r.livePriceDay ?? s2.priceDay ?? baseRow.priceDay, stage, score, criteria: s2.criteria ?? [], templatePass, plan, planFrame: 'D1', rs: s2.rs ?? null, rsi, macdHistogram: macd?.histogram ?? null, rvol, ema20: s2.ema20 ?? scored?.ema25 ?? null, ema50: s2.ema50 ?? scored?.ema50 ?? null, ema200: s2.ema200 ?? null, atr14: Number.isFinite(atr14) ? Number(atr14.toFixed(2)) : null, volumeBreakout: (rvol ?? 0) >= 1.3, pullback: Boolean(s2.ema20 && price >= s2.ema20 * 0.97 && price <= s2.ema20 * 1.03) };
+  return { ...baseRow, priceDay: r.livePriceDay ?? s2.priceDay ?? baseRow.priceDay, stage, score, criteria: s2.criteria ?? [], templatePass, plan, planFrame: 'D1', rs: s2.rs ?? null, rsi, macdHistogram: macd?.histogram ?? null, rvol, ema20: s2.ema20 ?? scored?.ema25 ?? null, ema50: s2.ema50 ?? scored?.ema50 ?? null, ema200: s2.ema200 ?? null, atr14: Number.isFinite(atr14) ? Number(atr14.toFixed(2)) : null, volumeBreakout: (rvol ?? 0) >= 1.3, pullback: Boolean(s2.ema20 && price >= s2.ema20 * 0.97 && price <= s2.ema20 * 1.03), smc };
 }
 export function enrichUsRow(r) {
   if (!Array.isArray(r.bars) || r.bars.length < 20 || !Number.isFinite(r.price)) return r;
@@ -325,15 +351,28 @@ export function enrichUsRow(r) {
   const kind = info?.sectionId === 'US_ETFS' ? 'etf' : 'stock';
   const evalNow = r.livePriceDay ? Date.now() + 36 * 3600 * 1000 : Date.now();
   const a = evaluateMinerviniStage2(r.bars, { now: evalNow });
+  const smcRaw = analyzeSmc(r.bars);
+  const smc = smcRaw.available ? {
+    trend: smcRaw.trend,
+    recentBos: smcRaw.recentBos,
+    recentChoch: smcRaw.recentChoch,
+    fvgRetest: smcRaw.fvgRetest,
+    obRetest: smcRaw.obRetest,
+    sweep: smcRaw.sweep,
+    tags: smcRaw.tags,
+    primarySetup: smcRaw.primarySetup,
+    activeOb: smcRaw.activeOb,
+    activeFvg: smcRaw.activeFvg,
+  } : null;
   const p = buildUsEodPlan({ symbol: r.symbol, bars: r.bars });
   const closes = r.bars.map(b => b.close), highs = r.bars.map(b => b.high), lows = r.bars.map(b => b.low);
   const atr14 = calcAtr(highs, lows, closes, 14);
   const scored = scoreDRCandidate({ symbol: r.symbol, currentPrice: price, changePct: changePercent, closes, highs, lows });
   const rawEntry = p.entry ?? scored?.entry ?? price;
   const entry = Number(rawEntry.toFixed(2));
-  const rawStop = p.stopLoss ?? scored?.sl ?? (entry * 0.94);
-  const minRisk = Math.max(atr14 * 1.2, entry * 0.035);
-  const maxRisk = entry * 0.078;
+  const rawStop = p.stopLoss ?? scored?.sl ?? (entry * 0.96);
+  const minRisk = Math.max(atr14 * 0.9, entry * 0.028);
+  const maxRisk = entry * 0.05;
   const clampedRisk = Math.min(maxRisk, Math.max(minRisk, entry - rawStop));
   const stopLoss = Number((entry - clampedRisk).toFixed(2));
   const risk = Number((entry - stopLoss).toFixed(2));
@@ -351,15 +390,15 @@ export function enrichUsRow(r) {
   const stageLabel = stage === 2 ? 'Stage 2 ขาขึ้นแข็งแกร่ง' : stage === 1 ? 'Stage 1 สะสมฐานราคา' : stage === 3 ? 'Stage 3 พักตัวกรอบบน' : 'Stage 4 ขาลงควรระวัง';
   const sectorMeta = resolveUsSector(r.symbol, kind);
   return {
-    ...r, price, priceDay, changePct: changePercent, changePercent, name: info?.name ?? r.name ?? r.symbol, sector: info?.sector ?? sectorMeta.label, sectorId: sectorMeta.id, exchange: info?.exchange ?? 'NASDAQ', kind,
+    ...r, price, priceDay, changePct: changePercent, changePercent, smc, name: info?.name ?? r.name ?? r.symbol, sector: info?.sector ?? sectorMeta.label, sectorId: sectorMeta.id, exchange: info?.exchange ?? 'NASDAQ', kind,
     isUp: changePercent >= 0, topPick: stage === 2 && (score ?? 0) >= 5, stage, stageLabel, pattern: p.classification || scored?.reason?.split(' | ')[0] || 'Stage 2 Setup',
     rsRating, rvol, proximityHigh, entry, stopLoss, riskPercent: Number((risk / entry * 100).toFixed(2)),
-    tp1: Number((entry + 2 * risk).toFixed(2)), tp1Reward: Number((2 * risk).toFixed(2)), tp2: Number((entry + 3 * risk).toFixed(2)),
+    tp1: Number((entry + 1.5 * risk).toFixed(2)), tp1Reward: Number((1.5 * risk).toFixed(2)), tp2: Number((entry + 2.5 * risk).toFixed(2)),
     trailingGuide: `ขยับ Stop Loss บังทุนเมื่อแตะ $${(entry + risk).toFixed(2)} และรันเทรนด์ตาม EMA20`,
     catalyst: `ข้อมูลจริง ${r.source} · แท่งปิด ${priceDay}`,
     healthScore: score !== null ? Math.round((score / 8) * 100) : null, status: stage === 2 ? 'bullish' : stage === 4 ? 'bearish' : 'neutral',
     trendSummary: (a.criteria || []).length ? (a.criteria || []).map(c => (c.passed ? '✓ ' : '— ') + c.label.replace('SET', 'SPY')).join(' · ') : (scored?.reason ?? 'วิเคราะห์จากแท่งเทียนรายวัน'),
-    actionPlan: `จุดอ้างอิง $${entry.toFixed(2)} · Stop Loss $${stopLoss.toFixed(2)} · เป้า 2R $${(entry + 2 * risk).toFixed(2)}`,
+    actionPlan: `จุดอ้างอิง $${entry.toFixed(2)} · Stop Loss $${stopLoss.toFixed(2)} · เป้า 1.5R $${(entry + 1.5 * risk).toFixed(2)}`,
     caution: `ราคาจริงจาก ${r.source} ณ ${priceDay}`,
     quadrant: stage === 2 ? 'leading' : stage === 1 ? 'improving' : stage === 3 ? 'weakening' : 'lagging',
     theme: info?.name ?? r.name ?? r.symbol, flowNetUSD: ret !== null ? (ret >= 0 ? `+${ret.toFixed(1)}% (20D)` : `${ret.toFixed(1)}% (20D)`) : 'EOD Verified',

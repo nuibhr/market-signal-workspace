@@ -258,11 +258,13 @@ export function formatTelegramMarketPlaybookMessage({
   picks = [],
   regime = 'ตลาดเอื้อ (SET100 / Global)',
   appOrigin = defaultAppOrigin(),
+  trackingPath,
+  date = new Date(),
 } = {}) {
-  const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const cat = TELEGRAM_MARKET_CATEGORIES[category] || TELEGRAM_MARKET_CATEGORIES.thai;
   const roundTitle = TELEGRAM_ROUND_LABELS[round] || TELEGRAM_ROUND_LABELS.morning_0930;
-  const dateStr = new Date().toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium' });
+  const dateStr = date.toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium' });
   const unit = category === 'us' || category === 'forex' ? '$' : category === 'tfex' ? 'จุด' : '฿';
 
   const lines = (picks || []).slice(0, 5).map((item, idx) => {
@@ -270,11 +272,13 @@ export function formatTelegramMarketPlaybookMessage({
     const rawEntry = item.entry ?? '—';
     const rawTp = item.tp1 ?? item.target ?? '—';
     const rawSl = item.sl ?? item.stop ?? '—';
-    const entry = Number.isFinite(Number(rawEntry)) ? Number(rawEntry).toLocaleString('en-US', { maximumFractionDigits: 2 }) : esc(rawEntry);
-    const tp1 = Number.isFinite(Number(rawTp)) ? Number(rawTp).toLocaleString('en-US', { maximumFractionDigits: 2 }) : esc(rawTp);
-    const sl = Number.isFinite(Number(rawSl)) ? Number(rawSl).toLocaleString('en-US', { maximumFractionDigits: 2 }) : esc(rawSl);
+    const entry = Number.isFinite(Number(rawEntry)) ? Number(rawEntry).toLocaleString('en-US', { maximumFractionDigits: 4 }) : esc(rawEntry);
+    const tp1 = Number.isFinite(Number(rawTp)) ? Number(rawTp).toLocaleString('en-US', { maximumFractionDigits: 4 }) : esc(rawTp);
+    const sl = Number.isFinite(Number(rawSl)) ? Number(rawSl).toLocaleString('en-US', { maximumFractionDigits: 4 }) : esc(rawSl);
     const note = item.note ? ` · <i>${esc(item.note)}</i>` : '';
-    return `${idx + 1}. <b><code>#${sym}</code></b>${note}\n   🟢 แนวรับ/จุดเข้า: <code>${entry} ${unit}</code> | 🎯 เป้า TP1: <code>${tp1} ${unit}</code> | 🔴 จุดคัท SL: <code>${sl} ${unit}</code>`;
+    const kind = item.kind === 'continued' ? ' · <b>เฝ้าต่อ</b>' : item.kind === 'new' ? ' · <b>แผนใหม่</b>' : '';
+    const reference = item.referencePrice == null ? '' : ` · อ้างอิง ${item.referencePrice.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${unit}`;
+    return `${idx + 1}. <b><code>#${sym}</code></b>${kind}${note}${reference}\n   🟢 แนวรับ/จุดเข้า: <code>${entry} ${unit}</code> | 🎯 เป้า TP1: <code>${tp1} ${unit}</code> | 🔴 จุดคัท SL: <code>${sl} ${unit}</code>`;
   });
 
   return `📣 <b>[${esc(cat.badge)}]</b>\n<b>${esc(roundTitle)}</b>
@@ -286,7 +290,7 @@ ${lines.length ? lines.join('\n\n') : '• กำลังอัปเดตร�
 ────────────────────────
 💡 <b>วินัย 2R Management:</b> ตั้งรับที่โซนแนวรับ ไม่ไล่ราคา แบ่งขายล็อกกำไร 50% ที่ TP1 และยก Stop บังทุนเสมอ
 🏷️ <b>หมวดหมู่:</b> ${esc(cat.hashtag)}
-🔗 <b>เปิดกราฟ &amp; ฟังเสียงอ่านโพย:</b> <a href="${appOrigin}${cat.path}">เปิดหน้า ${esc(cat.badge)} ↗</a>`;
+${trackingPath ? `🔗 <a href="${esc(appOrigin + trackingPath)}">ติดตามผลโพยรอบนี้ ↗</a>` : `🔗 <a href="${esc(appOrigin + cat.path)}">เปิดหน้า ${esc(cat.badge)} ↗</a>`}`;
 }
 
 export function formatTelegramStockOrbSignalMessage({
@@ -423,7 +427,7 @@ export async function sendTelegramMessage({ token, chatId, messageThreadId = nul
     throw Object.assign(new Error(errorMsg), { code: 'TELEGRAM_DISPATCH_FAILED', details: data });
   }
 
-  return { success: true, messageId: data.result?.message_id };
+  return { success: true, messageId: data.result?.message_id, messageDate: data.result?.date };
 }
 
 export async function verifyTelegramBot({ token, fetcher = fetch } = {}) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   costumes,
@@ -16,20 +16,18 @@ import {
   spritePath,
 } from '../../community/appearance.mjs';
 import styles from './plaza.module.css';
-import Weekly2RResults from './weekly-2r-results.jsx';
 
 const TABS = [
   { id: 'quests', label: '🎁 ภารกิจ & รับเหรียญ' },
-  { id: 'battle2r', label: '⚔️ ศึก 2R ประจำสัปดาห์' },
+  { id: 'petcare', label: '🐾 เลี้ยงสัตว์คู่ใจ' },
   { id: 'shop', label: '🪙 ร้านแลกเหรียญ' },
   { id: 'guide', label: '📖 คู่มือ & ยศ' },
 ];
 
-const MARKETS = [
-  ['thai', '🇹🇭 หุ้นไทย (SET/mai)'],
-  ['dr', '🌐 DR หุ้นโลก'],
-  ['tfex', '📈 TFEX (S50/GO)'],
-  ['us', '🇺🇸 หุ้นสหรัฐฯ & ETF'],
+const PET_SPECIES = [
+  { id: 'cat', emoji: '🐱', label: 'แมวกวักปันผล', sprite: '/community/pets/pet-cat.webp' },
+  { id: 'owl', emoji: '🦉', label: 'นกฮูกสแกนดึก', sprite: '/community/pets/pet-owl.webp' },
+  { id: 'bull', emoji: '🐂', label: 'ลูกกระทิงทอง', sprite: '/community/pets/pet-bull.webp' },
 ];
 
 export default function EventGuideModal({
@@ -38,7 +36,8 @@ export default function EventGuideModal({
   onStartQuest,
   viewer,
   economy,
-  weekly2R = [],
+  petCompanion = null,
+  topPets = [],
   shopPerks = [],
   coinTopupReturn,
   onClose,
@@ -99,34 +98,62 @@ export default function EventGuideModal({
     }
   }
 
-  // 2R Battle Form
-  const [market, setMarket] = useState('thai');
-  const [symbol, setSymbol] = useState('');
-  const [direction, setDirection] = useState('LONG');
-  const [entryPrice, setEntryPrice] = useState('');
-  const [stopLoss, setStopLoss] = useState('');
-  const [targetPrice, setTargetPrice] = useState('');
-  const [thesis, setThesis] = useState('');
-  const [submittedId, setSubmittedId] = useState(null);
+  // Pet Companion State
+  const [petNameInput, setPetNameInput] = useState(petCompanion?.petName || 'น้องเหมียวปันผล');
+  const [petTypeInput, setPetTypeInput] = useState(petCompanion?.petType || 'cat');
+  useEffect(() => {
+    if (petCompanion?.petName) setPetNameInput(petCompanion.petName);
+    if (petCompanion?.petType) setPetTypeInput(petCompanion.petType);
+  }, [petCompanion?.petName, petCompanion?.petType]);
 
   const ownedItems = viewer.ownedItems || [];
   const metrics = viewer.metrics || { days: viewer.days || 0, ideasCount: 0, tpHits: 0, reactionsCount: 0 };
   const balance = economy?.balance ?? viewer.coins ?? 0;
   const priorityPasses = economy?.priorityPasses ?? 0;
 
-  const rrCalc = useMemo(() => {
-    const levels = [entryPrice, stopLoss, targetPrice].map(value => Math.round(Number(value) * 10_000));
-    if (levels.some(value => !Number.isSafeInteger(value) || value <= 0)) {
-      return null;
+  async function handlePetAction(petAction, extra = {}) {
+    if (!viewer.authenticated || busyId) return;
+    setBusyId(`pet:${petAction}`);
+    setError('');
+    setOkMsg('');
+    try {
+      const res = await fetch('/api/community/economy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pet_care', petAction, ...extra }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg =
+          data.error === 'INSUFFICIENT_COINS'
+            ? 'เหรียญนักออมยังไม่พอครับ — กดลูบหัวน้องฟรีหรือรับเหรียญรายวันก่อนได้'
+            : data.error === 'PET_COOLDOWN'
+              ? 'ลูบหัวน้องไปแล้วรอบนี้ พัก 3 ชั่วโมงค่อยกลับมาลูบใหม่นะครับ'
+              : data.error === 'FEED_COOLDOWN'
+                ? 'น้องยังอิ่มอยู่เลย อีก 2 ชั่วโมงค่อยป้อนขนมใหม่ครับ'
+                : data.error === 'TRAIN_COOLDOWN'
+                  ? 'น้องเพิ่งฝึกสกิลเสร็จ พัก 4 ชั่วโมงค่อยฝึกใหม่นะครับ'
+                  : data.error === 'PET_NAME_TOO_SHORT'
+                    ? 'ตั้งชื่อสัตว์เลี้ยงอย่างน้อย 2 ตัวอักษรครับ'
+                    : 'อัปเดตสัตว์เลี้ยงไม่สำเร็จ กรุณาลองใหม่';
+        setError(msg);
+        return;
+      }
+      const msg = data.feedback || 'ดูแลสัตว์เลี้ยงเรียบร้อย!';
+      setOkMsg(msg);
+      onNotice?.(msg);
+      onEconomyUpdated?.({
+        economy: data.economy,
+        balance: data.balance,
+        petCompanion: data.pet,
+        topPets: data.topPets,
+      });
+    } catch {
+      setError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
+    } finally {
+      setBusyId('');
     }
-    const [e, s, t] = levels;
-    const risk = direction === 'SHORT' ? s - e : e - s;
-    const reward = direction === 'SHORT' ? e - t : t - e;
-    if (risk <= 0 || reward <= 0) return { valid: false, rr: 0, reason: direction === 'LONG' ? 'LONG ต้องตั้ง SL ต่ำกว่า Entry และ TP สูงกว่า Entry' : 'SHORT ต้องตั้ง SL สูงกว่า Entry และ TP ต่ำกว่า Entry' };
-    const rr = Number((reward / risk).toFixed(2));
-    const valid = reward / 2 >= risk;
-    return { valid, rr, reason: valid ? '' : 'ผลตอบแทนต้องอย่างน้อยสองเท่าของความเสี่ยง' };
-  }, [entryPrice, stopLoss, targetPrice, direction]);
+  }
 
   async function handleClaim(rewardId) {
     if (!viewer.authenticated || busyId) return;
@@ -197,72 +224,35 @@ export default function EventGuideModal({
     }
   }
 
-  async function handleSubmit2R(e) {
-    e.preventDefault();
-    if (!viewer.authenticated || busyId) return;
-    if (!rrCalc?.valid) {
-      setError(rrCalc?.reason || 'กรุณากรอก Entry / SL / TP ให้ได้อัตราส่วน R:R ≥ 1:2');
-      return;
-    }
-    setBusyId('submit-2r');
-    setError('');
-    setOkMsg('');
-    try {
-      const res = await fetch('/api/community/economy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'submit-2r',
-          market,
-          symbol,
-          direction,
-          entryPrice: Number(entryPrice),
-          stopLoss: Number(stopLoss),
-          targetPrice: Number(targetPrice),
-          thesis,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        const msg =
-          data.error === 'INVALID_SYMBOL'
-            ? 'เลือกสัญลักษณ์ที่มีข้อมูลราคาในตลาดนี้'
-            : data.error === 'WEEKLY_2R_SOURCE_UNAVAILABLE'
-            ? 'ตลาดนี้ยังไม่มีแหล่งราคาที่ใช้ยืนยันผลได้'
-            : data.error === 'RR_BELOW_2R'
-            ? 'อัตราส่วน R:R ต้องได้อย่างน้อย 1:2.0 ครับ'
-            : data.error === 'MEMBERSHIP_REQUIRED'
-              ? 'ต้องเป็นสมาชิกทดลอง 7 วัน หรือ VIP ก่อนส่งแผนเข้าศึก 2R'
-              : 'ส่งแผนไม่สำเร็จ กรุณาตรวจสอบสัญลักษณ์และราคา';
-        setError(msg);
-        return;
-      }
-      setSymbol('');
-      setEntryPrice('');
-      setStopLoss('');
-      setTargetPrice('');
-      setThesis('');
-      const msg = `ส่งแผนเข้าศึก 2R (R:R 1:${data.rr}) เรียบร้อย! ไปกดรับ +30 🪙 ที่แท็บภารกิจได้เลย ⚔️`;
-      setOkMsg(msg);
-      onNotice?.(msg);
-      setSubmittedId(data.ideaId);
-      onEconomyUpdated?.({ economy: data.economy, weekly2R: data.leaderboard });
-    } catch {
-      setError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ');
-    } finally {
-      setBusyId('');
-    }
-  }
+  const activePet = petCompanion || {
+    petType: 'cat',
+    petLabel: 'แมวกวักปันผล',
+    petEmoji: '🐱',
+    petName: 'น้องเหมียวปันผล',
+    sprite: '/community/pets/pet-cat.webp',
+    level: 1,
+    exp: 0,
+    expInLevel: 0,
+    expToNext: 100,
+    hunger: 85,
+    mood: 90,
+    careStreak: 0,
+    caredToday: false,
+    stageTitle: '🥚 คู่หูมือใหม่',
+    petReady: true,
+    feedReady: true,
+    trainReady: true,
+  };
 
   const buyableCostumes = costumes.filter(c => c.coinPrice > 0 && (!viewer.gmKind || isCostumeUnlocked(c.id, viewer)));
   const buyablePets = pets.filter(p => p.coinPrice > 0 && (!viewer.gmKind || isPetUnlocked(p.id, viewer)));
 
   return (
-    <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label="บอร์ดกิจกรรมกลางลาน ร้านเหรียญ และคู่มือ">
+    <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label="บอร์ดกิจกรรมกลางลาน เลี้ยงสัตว์คู่ใจ ร้านเหรียญ และคู่มือ">
       <div className={styles.modalCard} style={{ maxWidth: 820 }}>
         <div className={styles.modalHeader}>
           <div>
-            <h3>📋 บอร์ดกิจกรรมกลางลาน · ศึก 2R · ร้านแลกเหรียญ</h3>
+            <h3>📋 บอร์ดกิจกรรมกลางลาน · เลี้ยงสัตว์คู่ใจ · ร้านแลกเหรียญ</h3>
             <p className={styles.sectionSub}>
               {viewer.rank?.emblem || '🌱'} {viewer.rank?.label || 'นักฝึกหัด'} (Lv.{viewer.level}) · 🪙 เหรียญนักออม: <strong style={{ color: '#fde68a' }}>{balance} 🪙</strong>
               {priorityPasses > 0 ? ` · ⚡ บัตรคิวพิเศษ GM: ${priorityPasses} ใบ` : ''}
@@ -345,9 +335,9 @@ export default function EventGuideModal({
                   <button type="button" className={styles.btnGhost} onClick={() => onStartQuest(q.id)}>
                     {q.id === 'daily_poll' ? 'ไปโหวตทิศทางตลาด' : viewer.canPost ? 'ไปทักทายในซุ้ม' : 'ไปคุยกับโค้ช'} →
                   </button>
-                ) : q.id === 'weekly_2r_submit' ? (
-                  <button type="button" className={styles.btnGhost} onClick={() => setTab('battle2r')}>
-                    ไปส่งแผน 2R →
+                ) : q.id === 'daily_pet_care' ? (
+                  <button type="button" className={styles.btnGhost} onClick={() => setTab('petcare')}>
+                    🐾 ไปเลี้ยงน้อง →
                   </button>
                 ) : (
                   <span className={styles.optionBadge}>+{q.coins} 🪙</span>
@@ -356,98 +346,181 @@ export default function EventGuideModal({
             ))}
 
             <div style={{ padding: 12, borderRadius: 12, background: 'rgba(15,23,42,0.65)', border: '1px solid rgba(56,189,248,0.2)', fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.6 }}>
-              💡 <b>ความเร็วในการสะสมเหรียญ (สายฟรีเล่นสนุก):</b> เล่นวันละ 2 นาทีได้ 35 🪙/วัน · เล่นครบ 7 วัน + ส่งแผน 2R รับรวม <b>~325 🪙/สัปดาห์</b> → แลก <b>+3 เครดิตถามน้องออม AI (100 🪙)</b> หรือ <b>ชุดนักวิชาการ (120 🪙)</b> ได้ตั้งแต่สัปดาห์แรก!
+              💡 <b>ความเร็วในการสะสมเหรียญ (สายฟรีเล่นสนุก):</b> เล่นวันละ 2 นาที + ลูบหัวดูแลสัตว์เลี้ยงได้ <b>45+ 🪙/วัน</b> · ครบ 7 วันรับรวม <b>~365 🪙/สัปดาห์</b> → แลก <b>+3 เครดิตถามน้องออม AI (100 🪙)</b> หรือ <b>ชุดนักวิชาการ (120 🪙)</b> ได้ตั้งแต่สัปดาห์แรก!
             </div>
           </div>
         )}
 
-        {/* TAB 2: WEEKLY 2R BATTLE */}
-        {tab === 'battle2r' && (
-          <div style={{ display: 'grid', gap: 16 }}>
-            <div style={{ padding: 14, borderRadius: 14, background: 'rgba(15, 23, 42, 0.78)', border: '1px solid rgba(245, 194, 107, 0.3)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-                <div>
-                  <strong style={{ fontSize: 15, color: '#fde68a' }}>⚔️ ส่งแผนเข้าศึก 2R ประจำสัปดาห์ (ง่ายๆ 4 ช่อง)</strong>
-                  <p className={styles.sectionSub} style={{ margin: '2px 0 0' }}>
-                    ส่งแผนอัตราส่วนอย่างน้อย 1:2 แล้วกดรับ 30 เหรียญ ระบบตรวจแท่งราคา 15 นาทีจากตลาดทุกเช้าเป็นเวลา 7 วัน ผลจะรอจนตรวจข้อมูลครบ เมื่อถึงเป้าหมาย ระบบให้ 100 เหรียญและ 2 เครดิต AI อัตโนมัติสัปดาห์ละครั้ง หากแท่งเดียวแตะทั้งเป้าและจุดตัดขาดทุน จะนับเป็นตัดขาดทุน
-                  </p>
+        {/* TAB 2: PET COMPANION RAISING */}
+        {tab === 'petcare' && (
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', border: '1px solid rgba(251, 191, 36, 0.28)', background: '#09111f' }}>
+              <img
+                src="/community/pets/pet-care-banner.jpg"
+                alt="มุมเลี้ยงสัตว์คู่ใจ Nugaom"
+                style={{ width: '100%', height: 156, objectFit: 'cover', objectPosition: 'center', opacity: 0.48, display: 'block' }}
+              />
+              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(6,11,22,0.92) 0%, rgba(6,11,22,0.58) 60%, rgba(6,11,22,0.88) 100%)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', gap: 14, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <div style={{ width: 82, height: 82, borderRadius: 18, background: 'rgba(15,23,42,0.82)', border: '1px solid rgba(52,211,153,0.45)', display: 'grid', placeItems: 'center', flexShrink: 0, boxShadow: '0 8px 24px rgba(0,0,0,0.45)' }}>
+                    <img src={activePet.sprite || '/community/pets/pet-cat.webp'} alt={activePet.petName} style={{ width: 64, height: 64, objectFit: 'contain' }} />
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 18, color: '#fff' }}>{activePet.petEmoji} {activePet.petName}</strong>
+                      <span className={styles.optionBadge} style={{ background: 'rgba(250,204,21,0.16)', color: '#fde68a', borderColor: 'rgba(250,204,21,0.35)' }}>
+                        Lv.{activePet.level} · {activePet.stageTitle}
+                      </span>
+                    </div>
+                    <p className={styles.sectionSub} style={{ margin: '4px 0 0' }}>
+                      สายพันธุ์: {activePet.petLabel} · ดูแลต่อเนื่อง {activePet.careStreak || 0} วัน · เติบโตทุกการลูบหัว ให้อาหาร และฝึกสกิล
+                    </p>
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right', minWidth: 120 }}>
+                  <div style={{ fontSize: 11, color: '#94a3b8' }}>EXP เลเวลถัดไป</div>
+                  <strong style={{ fontSize: 15, color: '#34d399' }}>{activePet.expInLevel ?? 0} / {activePet.expToNext ?? 100} EXP</strong>
                 </div>
               </div>
-
-              <form className={styles.formGrid} onSubmit={handleSubmit2R}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
-                  <label className={styles.field}>
-                    ตลาด
-                    <select value={market} onChange={e => setMarket(e.target.value)}>
-                      {MARKETS.map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
-                    </select>
-                  </label>
-                  <label className={styles.field}>
-                    ชื่อหุ้น / สัญญา
-                    <input required maxLength={20} value={symbol} onChange={e => setSymbol(e.target.value.toUpperCase())} placeholder="เช่น PTT, NVDA80" />
-                  </label>
-                  <label className={styles.field}>
-                    ฝั่งแผน
-                    <select value={direction} onChange={e => setDirection(e.target.value)}>
-                      <option value="LONG">🟢 LONG (มองขึ้น)</option>
-                      <option value="SHORT">🔴 SHORT (มองลง)</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10 }}>
-                  <label className={styles.field}>
-                    จุดเข้า (Entry)
-                    <input required type="number" step="any" min="0.0001" value={entryPrice} onChange={e => setEntryPrice(e.target.value)} placeholder="100" />
-                  </label>
-                  <label className={styles.field}>
-                    จุดตัดขาดทุน (SL)
-                    <input required type="number" step="any" min="0.0001" value={stopLoss} onChange={e => setStopLoss(e.target.value)} placeholder="95" />
-                  </label>
-                  <label className={styles.field}>
-                    เป้าหมายทำกำไร (TP)
-                    <input required type="number" step="any" min="0.0001" value={targetPrice} onChange={e => setTargetPrice(e.target.value)} placeholder="112" />
-                  </label>
-                </div>
-
-                {rrCalc && (
-                  <div
-                    style={{
-                      padding: '8px 12px',
-                      borderRadius: 10,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      background: rrCalc.valid ? 'rgba(16,185,129,0.16)' : 'rgba(244,63,94,0.14)',
-                      border: `1px solid ${rrCalc.valid ? 'rgba(52,211,153,0.45)' : 'rgba(244,63,94,0.4)'}`,
-                      color: rrCalc.valid ? '#6ee7b7' : '#fda4af',
-                    }}
-                  >
-                    {rrCalc.valid ? `✅ ผ่านกฎ 2R! อัตราส่วน Risk : Reward = 1 : ${rrCalc.rr}` : `⚠️ ${rrCalc.reason}`}
-                  </div>
-                )}
-
-                <label className={styles.field}>
-                  เหตุผลสั้นๆ (ไม่บังคับ)
-                  <input maxLength={240} value={thesis} onChange={e => setThesis(e.target.value)} placeholder="เช่น ยืนเหนือ EMA200 วอลุ่มเข้า Stage 2..." />
-                </label>
-
-                {viewer.authenticated ? (
-                  <button type="submit" className={styles.btnPrimary} disabled={busyId === 'submit-2r' || !rrCalc?.valid}>
-                    {busyId === 'submit-2r' ? 'กำลังส่งแผน…' : '⚔️ ส่งแผนเข้าศึก 2R ประจำสัปดาห์'}
-                  </button>
-                ) : (
-                  <a href="/api/auth/line/start?returnTo=%2Fcommunity" className={styles.btnLine}>
-                    💚 เข้า LINE เพื่อส่งแผนเข้าศึก 2R รับ +30 🪙 ฟรี →
-                  </a>
-                )}
-              </form>
             </div>
 
-            {submittedId && <button type="button" className={styles.btnPrimary}
-              onClick={() => { setRewardToFocus('weekly_2r_submit'); setTab('quests'); setOkMsg(''); }}>
-              🎁 กลับไปดูรางวัลส่งแผน
-            </button>}
-            <Weekly2RResults fallbackPlans={weekly2R} authenticated={viewer.authenticated} submittedId={submittedId} />
+            {/* Stat Bars */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+              <div style={{ padding: 12, borderRadius: 12, background: 'rgba(15,23,42,0.72)', border: '1px solid rgba(148,163,184,0.18)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
+                  <span>🍖 ความอิ่ม (Hunger)</span>
+                  <strong style={{ color: activePet.hunger >= 60 ? '#34d399' : '#fbbf24' }}>{activePet.hunger}%</strong>
+                </div>
+                <div style={{ height: 8, borderRadius: 99, background: 'rgba(148,163,184,0.18)', overflow: 'hidden' }}>
+                  <div style={{ width: `${activePet.hunger}%`, height: '100%', background: 'linear-gradient(90deg, #f59e0b, #34d399)', borderRadius: 99 }} />
+                </div>
+              </div>
+              <div style={{ padding: 12, borderRadius: 12, background: 'rgba(15,23,42,0.72)', border: '1px solid rgba(148,163,184,0.18)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
+                  <span>💚 อารมณ์ดี (Bond Mood)</span>
+                  <strong style={{ color: '#38bdf8' }}>{activePet.mood}%</strong>
+                </div>
+                <div style={{ height: 8, borderRadius: 99, background: 'rgba(148,163,184,0.18)', overflow: 'hidden' }}>
+                  <div style={{ width: `${activePet.mood}%`, height: '100%', background: 'linear-gradient(90deg, #ec4899, #38bdf8)', borderRadius: 99 }} />
+                </div>
+              </div>
+              <div style={{ padding: 12, borderRadius: 12, background: 'rgba(15,23,42,0.72)', border: '1px solid rgba(148,163,184,0.18)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 6 }}>
+                  <span>⭐ พลังเติบโต (Lv.{activePet.level})</span>
+                  <strong style={{ color: '#c084fc' }}>{activePet.exp} EXP รวม</strong>
+                </div>
+                <div style={{ height: 8, borderRadius: 99, background: 'rgba(148,163,184,0.18)', overflow: 'hidden' }}>
+                  <div style={{ width: `${Math.min(100, activePet.expInLevel || 0)}%`, height: '100%', background: 'linear-gradient(90deg, #8b5cf6, #34d399)', borderRadius: 99 }} />
+                </div>
+              </div>
+            </div>
+
+            {/* 3 Care Actions */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+              <button
+                type="button"
+                className={activePet.petReady ? styles.btnPrimary : styles.btnGhost}
+                style={{ justifyContent: 'space-between', padding: '12px 14px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}
+                disabled={!viewer.authenticated || busyId === 'pet:pet' || !activePet.petReady}
+                onClick={() => handlePetAction('pet')}
+              >
+                <span style={{ fontSize: 14, fontWeight: 800 }}>🤚 ลูบหัวน้อง (ฟรี +2 🪙)</span>
+                <small style={{ fontSize: 11.5, opacity: 0.86 }}>
+                  {activePet.petReady ? '+15 EXP · +15 อารมณ์ · คูลดาวน์ 3 ชม.' : '⏳ ลูบหัวไปแล้วรอบนี้ รอคูลดาวน์ 3 ชม.'}
+                </small>
+              </button>
+
+              <button
+                type="button"
+                className={activePet.feedReady && balance >= 10 ? styles.btnPrimary : styles.btnGhost}
+                style={{ justifyContent: 'space-between', padding: '12px 14px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}
+                disabled={!viewer.authenticated || busyId === 'pet:feed' || !activePet.feedReady || balance < 10}
+                onClick={() => handlePetAction('feed')}
+              >
+                <span style={{ fontSize: 14, fontWeight: 800 }}>🍖 ป้อนขนมปลา (-10 🪙)</span>
+                <small style={{ fontSize: 11.5, opacity: 0.86 }}>
+                  {!activePet.feedReady ? '⏳ น้องอิ่มอยู่ รออีก 2 ชม.' : '+25 EXP · +35 ความอิ่ม · +15 อารมณ์'}
+                </small>
+              </button>
+
+              <button
+                type="button"
+                className={activePet.trainReady && balance >= 20 ? styles.btnPrimary : styles.btnGhost}
+                style={{ justifyContent: 'space-between', padding: '12px 14px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}
+                disabled={!viewer.authenticated || busyId === 'pet:train' || !activePet.trainReady || balance < 20}
+                onClick={() => handlePetAction('train')}
+              >
+                <span style={{ fontSize: 14, fontWeight: 800 }}>🎓 ฝึกสกิลอ่านเทรนด์ (-20 🪙)</span>
+                <small style={{ fontSize: 11.5, opacity: 0.86 }}>
+                  {!activePet.trainReady ? '⏳ พักฝึก 4 ชม.' : '+55 EXP! · +20 อารมณ์ (-10 อิ่ม)'}
+                </small>
+              </button>
+            </div>
+
+            {!viewer.authenticated && (
+              <a href="/api/auth/line/start?returnTo=%2Fcommunity" className={styles.btnLine}>
+                💚 เข้า LINE เพื่อรับน้องคู่ใจ + เริ่มดูแลฟรี →
+              </a>
+            )}
+
+            {/* Rename & Species Customization */}
+            {viewer.authenticated && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handlePetAction('rename', { petName: petNameInput, petType: petTypeInput });
+                }}
+                style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: 12, borderRadius: 12, background: 'rgba(15,23,42,0.68)', border: '1px solid rgba(148,163,184,0.18)' }}
+              >
+                <select
+                  value={petTypeInput}
+                  onChange={e => setPetTypeInput(e.target.value)}
+                  style={{ padding: '8px 10px', borderRadius: 10, background: '#0f172a', color: '#e2e8f0', border: '1px solid rgba(148,163,184,0.28)' }}
+                >
+                  {PET_SPECIES.map(sp => (
+                    <option key={sp.id} value={sp.id}>{sp.emoji} {sp.label}</option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={petNameInput}
+                  onChange={e => setPetNameInput(e.target.value)}
+                  placeholder="ตั้งชื่อน้องคู่ใจ (2-24 ตัวอักษร)"
+                  style={{ flex: '1 1 180px', padding: '8px 12px', borderRadius: 10, background: '#0f172a', color: '#fff', border: '1px solid rgba(148,163,184,0.28)' }}
+                />
+                <button type="submit" className={styles.btnGhost} disabled={busyId === 'pet:rename'}>
+                  {busyId === 'pet:rename' ? 'กำลังบันทึก…' : '✏️ บันทึกชื่อ & สายพันธุ์'}
+                </button>
+              </form>
+            )}
+
+            {/* Top Companions Leaderboard */}
+            <div style={{ padding: 12, borderRadius: 14, background: 'rgba(15,23,42,0.68)', border: '1px solid rgba(52,211,153,0.2)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <strong style={{ fontSize: 13.5, color: '#6ee7b7' }}>🏆 อันดับสัตว์เลี้ยงคู่ใจประจำลาน</strong>
+                <small style={{ fontSize: 11, color: '#94a3b8' }}>เรียงตามเลเวลและ EXP สะสมจริง</small>
+              </div>
+              {topPets?.length ? (
+                <div style={{ display: 'grid', gap: 6 }}>
+                  {topPets.slice(0, 6).map((p, idx) => (
+                    <div key={p.memberId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.03)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 13, fontWeight: 800, color: idx === 0 ? '#fde047' : '#94a3b8', minWidth: 20 }}>#{idx + 1}</span>
+                        <img src={p.sprite} alt="" width={28} height={28} style={{ objectFit: 'contain' }} />
+                        <div>
+                          <div style={{ fontSize: 12.5, fontWeight: 700, color: '#f8fafc' }}>{p.petEmoji} {p.petName}</div>
+                          <small style={{ fontSize: 11, color: '#94a3b8' }}>เจ้าของ: {p.ownerName} · {p.stageTitle}</small>
+                        </div>
+                      </div>
+                      <span className={styles.optionBadge} style={{ color: '#34d399' }}>Lv.{p.level} · {p.exp} EXP</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: 12.5, color: '#94a3b8' }}>ยังไม่มีสถิติคู่หูในตาราง — ลูบหัวน้องเป็นคนแรกของลานได้เลย!</p>
+              )}
+            </div>
           </div>
         )}
 
@@ -553,7 +626,7 @@ export default function EventGuideModal({
               1. <b>คลิกพื้นหรือกดปุ่มลูกศร ↑ ↓ ← →</b> เพื่อเดินเล่นบนลาน · คลิกบน Mini-Map เพื่อวาร์ปไปจุดนั้นทันที<br />
               2. <b>กด &ldquo;💬 ตั้งห้องถามบนหัว&rdquo;</b> เพื่อตั้งหัวข้อถาม ป้ายจะลอยติดหัวคุณและเดินตามไปได้ทุกที่ — ห้องจะเปลี่ยนสีจาก 🟠 รอตอบ → 🔵 GM เคาะคุย → 🟢 มีคนตอบแล้ว<br />
               3. <b>ระบบเปลี่ยนคลาส:</b> ทุกคนเริ่มต้นเป็น <b>🌱 โนวิส (Lv.1)</b> เมื่อเช็กอิน/สแกนครบ 3 วัน (Lv.2) จะเลือกเปลี่ยนคลาสขั้น 1 ได้ 4 สาย และอัปต่อเป็นคลาสขั้นสูง (Lv.4) / คลาสตำนาน (Lv.6)!<br />
-              4. <b>เก็บเหรียญ 🪙 ฟรีทุกวัน</b> จากเช็กอิน (+10), โหวตตลาด (+10), คุยซุ้ม/ตั้งห้อง (+15), ครบ 7 วันโบนัส (+50), ส่งแผนศึก 2R (+30) เอาไปแลกเครดิตถามน้องออม AI, บัตรคิวพิเศษ GM หรือชุด/สัตว์เลี้ยงถาวร!
+              4. <b>เก็บเหรียญ 🪙 ฟรีทุกวัน</b> จากเช็กอิน (+10), โหวตตลาด (+10), คุยซุ้ม/ตั้งห้อง (+15), ดูแลสัตว์เลี้ยง (+10), ครบ 7 วันโบนัส (+50) เอาไปแลกเครดิตถามน้องออม AI, ขนมเลี้ยงน้อง หรือชุด/สัตว์เลี้ยงถาวร!
             </div>
 
             <div>

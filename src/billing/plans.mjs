@@ -1,6 +1,6 @@
-export const BASIC_FEATURES=['manualDailyScan','autoPickFeed','aiQuestions'];
-export const TRIAL_FEATURES=[...BASIC_FEATURES,'communityPosting','voiceAlerts'];
-export const PAID_FEATURES=[...BASIC_FEATURES,'communityPosting','telegramVip','voiceAlerts'];
+export const BASIC_FEATURES=['manualDailyScan','autoPickFeed','aiQuestions','voiceAlerts'];
+export const TRIAL_FEATURES=[...BASIC_FEATURES,'communityPosting'];
+export const PAID_FEATURES=[...BASIC_FEATURES,'communityPosting','telegramVip'];
 export const BASIC_MARKETS=['thai','dr'];
 export const ALL_MARKETS=['thai','dr','us','tfex','forex'];
 export const TRIAL_DAYS=7;

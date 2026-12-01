@@ -6,6 +6,10 @@ import {
   TELEGRAM_MARKET_CATEGORIES,
 } from './broadcaster.mjs';
 import { telegramHistory } from './history.mjs';
+import { publishPlaybook, reservePlaybook } from '../playbook/store.mjs';
+import { playbookReferencePrices } from '../playbook/prices.mjs';
+import { playbookHref } from '../playbook/links.mjs';
+import { ALL_ASSETS } from '../markets/catalog.mjs';
 import { dayKeyForMarket } from '../market-data/contracts/v1/universe-scanner.mjs';
 
 export function extractPlaybookPicks(market, compatPayload, limit = 5, round = 'morning_0930') {
@@ -42,7 +46,17 @@ export function extractPlaybookPicks(market, compatPayload, limit = 5, round = '
     }
 
     if (!r.symbol || ![entry, tp1, sl].every((n) => Number.isFinite(n) && n > 0)) continue;
-    allPicks.push({ symbol: r.symbol, entry, tp1, sl, note });
+    [entry, tp1, sl] = [entry, tp1, sl].map(n => Number(n.toFixed(4)));
+    if (!(sl > 0 && sl < entry && entry < tp1)) continue;
+    const reference = Number(market === 'dr' ? r.currentPrice ?? r.price : r.price);
+    const referenceMs = Date.parse(r.observedAt ?? r.dataAsOf);
+    const instrument = ALL_ASSETS.find(asset => asset.id === market && asset.symbol === r.symbol);
+    allPicks.push({
+      symbol: r.symbol, instrumentId: instrument?.instrumentId ?? null, entry, tp1, sl, note,
+      referencePrice: reference > 0 && Number.isFinite(reference) ? Number(reference.toFixed(4)) : null,
+      referenceAt: Number.isFinite(referenceMs) ? new Date(referenceMs).toISOString() : null,
+      referenceSource: r.source ?? null,
+    });
   }
   if (allPicks.length <= limit) return allPicks.slice(0, limit);
   const start = round === 'evening_1730' ? 5 : round === 'afternoon_1330' ? 3 : 0;
@@ -59,9 +73,9 @@ export async function broadcastMarketScanPlaybook(
     force = false,
     env = process.env,
     send = sendTelegramMessage,
-    history = telegramHistory,
     actorId = 'system-scanner',
     now = Date.now(),
+    evidence = {},
   } = {}
 ) {
   if (!TELEGRAM_MARKET_CATEGORIES[market]) {
@@ -85,50 +99,57 @@ export async function broadcastMarketScanPlaybook(
   const cat = TELEGRAM_MARKET_CATEGORIES[market];
   const summary = `[${cat.badge}] ${round} · ${picks.map((p) => p.symbol).join(', ')}`;
 
-  const claimed = await history.start({ id: deliveryId, actor: actorId, summary });
-  if (!claimed) {
+  const pricedPicks = await playbookReferencePrices(market, picks, { now, evidence, env });
+  const frozenPicks = await reservePlaybook({ id: deliveryId, actor: actorId, summary, market, round, now, picks: pricedPicks });
+  if (!frozenPicks) {
     return { ok: true, sent: false, skippedDuplicate: true, market, round, dayKey, deliveryId, picksCount: picks.length };
   }
 
   const defaultRegime =
     market === 'thai'
-      ? 'SET100 + mai · สแกนครบทั้งตลาดคัดไม่ซ้ำ'
+      ? 'SET100 + mai · แผนจากแท่งรายวัน'
       : market === 'dr'
-        ? 'DR80 หุ้นโลก · สแกนครบ 141 ตัวไม่ซ้ำ'
-        : 'US S&P 500 Stage 2 · สแกนครบไม่ซ้ำ';
+        ? 'DR80 หุ้นโลก · แผนจากแท่งรายวัน'
+        : 'US Stage 2 · แผนจากแท่งรายวัน';
 
   const text = formatTelegramMarketPlaybookMessage({
     category: market,
     round,
-    picks,
+    picks: frozenPicks,
     regime: regime || defaultRegime,
     appOrigin: env.APP_ORIGIN || 'https://nugaom.io',
+    trackingPath: playbookHref(market, deliveryId),
+    date: new Date(now),
   });
 
+  let res;
   try {
-    const res = await send({
-      token,
-      chatId: dest.chatId,
-      messageThreadId: dest.messageThreadId,
-      text,
-      parseMode: 'HTML',
-    });
-    await history.finish(deliveryId, 'SENT', res.messageId);
-    return {
-      ok: true,
-      sent: true,
-      market,
-      round,
-      dayKey,
-      deliveryId,
-      messageId: res.messageId,
-      chatIdMasked: String(dest.chatId).slice(0, 5) + '***',
-      messageThreadId: dest.messageThreadId,
-      picks: picks.map((p) => p.symbol),
-      picksCount: picks.length,
-    };
+    res = await send({ token, chatId: dest.chatId, messageThreadId: dest.messageThreadId, text, parseMode: 'HTML' });
+    if (!Number.isInteger(res?.messageId) || res.messageId <= 0) throw Error('TELEGRAM_MESSAGE_ID_MISSING');
   } catch (err) {
-    await history.finish(deliveryId, 'FAILED', null);
-    return { ok: false, sent: false, market, round, dayKey, deliveryId, error: err?.message || 'TELEGRAM_DISPATCH_FAILED' };
+    if (err?.details?.ok === false) await telegramHistory.finish(deliveryId, 'FAILED', null);
+    return { ok: false, sent: false, market, round, dayKey, deliveryId, reason: 'TELEGRAM_DISPATCH_FAILED' };
+  }
+
+  const publishedMs = Number.isSafeInteger(res.messageDate) && res.messageDate > 0
+    ? res.messageDate * 1000
+    : Date.now();
+  // Retry the database acknowledgement only. Telegram may already have accepted
+  // the message, so an acknowledgement failure must never send a second post.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await publishPlaybook(deliveryId, res.messageId, publishedMs);
+      return {
+        ok: true, sent: true, market, round, dayKey, deliveryId, messageId: res.messageId,
+        chatIdMasked: String(dest.chatId).slice(0, 5) + '***',
+        messageThreadId: dest.messageThreadId, picks: picks.map(p => p.symbol), picksCount: picks.length,
+      };
+    } catch {
+      if (attempt === 2) {
+        console.error('Playbook acknowledgement pending', deliveryId, res.messageId, publishedMs);
+        return { ok: false, sent: true, market, round, dayKey, deliveryId, messageId: res.messageId,
+          reason: 'TRACKING_ACK_PENDING', picksCount: picks.length };
+      }
+    }
   }
 }

@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import { playbookHref } from '../../playbook/links.mjs';
 import AccessNotice from '../account/access-notice.jsx';
 import { lineLoginHref } from '../../membership/return-path.mjs';
 import { readPublicScanSample } from '../../market-data/public-scan-client.mjs';
@@ -17,9 +19,12 @@ import {
   morningBriefPicks,
   stopAllSignalSpeech,
 } from '../../auto-pick/speech.mjs';
-import {soundPreference,subscribeSoundPreference,SOUND_PREFERENCE_KEY} from '../../monitor/preferences.mjs';
-import {useMonitor} from '../monitor/monitor-provider.jsx';
+import { soundPreference, subscribeSoundPreference, SOUND_PREFERENCE_KEY } from '../../monitor/preferences.mjs';
+import { formatProLineTradePlan } from '../../market-data/line-share.mjs';
+import { THAI_SECTOR_GROUPS, resolveThaiSector } from '../../markets/thai-dr-sectors.mjs';
+import { useMonitor } from '../monitor/monitor-provider.jsx';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
+import StockRadarCard from '../market-command/stock-radar-card.jsx';
 import styles from './thai-screener.module.css';
 
 const n=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:d}):'—';
@@ -29,18 +34,26 @@ const stageNames={1:'Stage 1 · สะสมฐาน',2:'Stage 2 · ขาข�
 
 const presets = [
   ['all', '✨ หุ้นทั้งหมด (SET100)'],
-  ['breakout', '🔥 หุ้นซิ่งจ่อเบรกไฮ (Breakout)'],
+  ['buyzone', '🎯 อยู่ใน Buy Zone พร้อมเข้า'],
+  ['smc-bos', '⚡ SMC โครงสร้างขาขึ้น (BOS/CHoCH)'],
+  ['smc-zone', '🧲 SMC ย่อโซนรับ (OB / FVG)'],
+  ['smc-sweep', '💧 SMC กวาดสภาพคล่อง (Sweep)'],
   ['stage2', '🚀 หุ้นต้นน้ำรอบใหญ่ (Stage 2)'],
+  ['breakout', '🔥 หุ้นซิ่งจ่อเบรกไฮ (Breakout)'],
   ['dividend', '💎 หุ้นปลอดภัย ปันผลแกร่ง (3%+)'],
-  ['pullback', '🎯 ย่อรับแนวรับ (Pullback EMA)'],
+  ['pullback', '📈 ย่อรับแนวรับ (Pullback EMA)'],
 ];
 
 const PRESET_TIPS = {
-  all: 'แสดงภาพรวมหุ้นทั้งหมดในจักรวาล SET100 + mai พร้อมคะแนน Trend Template และแผน 2R มาตรฐาน',
+  all: 'แสดงภาพรวมหุ้นทั้งหมดในจักรวาล SET100 + mai พร้อมคะแนน Composite Score และแผน Stop กระชับ 1.5R / 2.5R',
+  buyzone: '🎯 พร้อมเทรดทันที: คัดเฉพาะหุ้นที่ราคาล่าสุดกำลังย่ออยู่ในโซนรับ Entry และยังไม่หลุด Stop Loss',
+  'smc-bos': '⚡ สาย Smart Money: คัดหุ้นที่ปิดแท่งทะลุ Swing High เดิม (BOS) หรือเปลี่ยนเทรนด์เป็นขาขึ้น (CHoCH) ล่าสุด',
+  'smc-zone': '🧲 สายดักโซนสถาบัน: คัดหุ้นที่กำลังย่อลงมาทดสอบโซน Bullish Order Block (OB) หรือช่องว่าง Fair Value Gap (FVG)',
+  'smc-sweep': '💧 สายจับจุดกลับตัวไว: คัดหุ้นที่ไส้เทียนแทงกวาด Stop Low แล้วดึงปิดกลับยืนเหนือแนวรับเดิมได้ในแท่งเดียว (Liquidity Sweep)',
   breakout: '🔥 สำหรับสายเก็งกำไร 1–3 วัน: คัดหุ้นวอลุ่มเข้าผิดปกติ (RVOL > 1.5×) กราฟสะสมจ่อทะลุแนวต้าน',
   stage2: '🚀 สำหรับสายถือรันเทรนด์ 2–4 สัปดาห์: คัดหุ้นโครงสร้างขาขึ้นเต็มตัว ยืนเหนือ EMA ทุกเส้น และแข็งแกร่งกว่าดัชนี SET',
   dividend: '💎 สำหรับพนักงานประจำ / สายนอนหลับสบาย: คัดหุ้น SET100 พื้นฐานแกร่ง P/E ต่ำ ปันผลสม่ำเสมอ ≥3% ความเสี่ยงต่ำ',
-  pullback: '🎯 สำหรับสายรอจังหวะได้เปรียบ: หุ้นขาขึ้นที่ย่อตัวลงมาแตะแนวรับ EMA20 หรือ EMA50 จุด Stop Loss แคบ',
+  pullback: '📈 สำหรับสายรอจังหวะได้เปรียบ: หุ้นขาขึ้นที่ย่อตัวลงมาแตะแนวรับ EMA20 หรือ EMA50 จุด Stop Loss แคบ',
 };
 
 export function getDoctorAnalysis(row) {
@@ -93,31 +106,58 @@ export function getDoctorAnalysis(row) {
   return { support, stop, stopPct, target1, target1Pct, target2, target2Pct, tone, title, advice };
 }
 
-export function filterThaiRows(rows,{preset='all',query='',savedOnly=false,favorites=[],sector='all',peMax=80,rsiMin=0,rsiMax=100,sort='quality'}={}){
+export function filterThaiRows(rows,{preset='all',query='',savedOnly=false,favorites=[],sector='all',sectorGroup='all',peMax=80,rsiMin=0,rsiMax=100,sort='quality'}={}){
  const result=rows.filter(r=>(preset==='all'||!['stale','unavailable'].includes(r.status))&&(!query||`${r.symbol} ${r.name}`.toLowerCase().includes(query.toLowerCase()))&&(!savedOnly||favorites.includes(r.symbol))&&
-  (sector==='all'||(sector==='unknown'?!r.sector:r.sector===sector))&&(peMax===80||Number.isFinite(r.pe)&&r.pe<=peMax)&&
+  (sector==='all'||(sector==='unknown'?!r.sector:r.sector===sector))&&
+  (sectorGroup==='all'||resolveThaiSector(r.symbol,r.sector,r.sectorLabel).id===sectorGroup)&&
+  (peMax===80||Number.isFinite(r.pe)&&r.pe<=peMax)&&
   (rsiMin===0&&rsiMax===100||Number.isFinite(r.rsi)&&r.rsi>=rsiMin&&r.rsi<=rsiMax)&&
-  (preset==='all'||preset==='stage2'&&r.templatePass||preset==='breakout'&&r.volumeBreakout||preset==='pullback'&&r.pullback||preset==='dividend'&&r.pe>0&&r.pe<=15&&r.dividendPercent>=3));
+  (preset==='all'||preset==='buyzone'&&Boolean(r.plan&&Number.isFinite(r.price)&&r.price<=r.plan.entry*1.015&&r.price>=r.plan.stopLoss)||preset==='stage2'&&r.templatePass||preset==='breakout'&&r.volumeBreakout||preset==='pullback'&&r.pullback||preset==='dividend'&&r.pe>0&&r.pe<=15&&r.dividendPercent>=3||preset==='smc-bos'&&Boolean(r.smc?.recentBos||r.smc?.recentChoch)||preset==='smc-zone'&&Boolean(r.smc?.obRetest||r.smc?.fvgRetest)||preset==='smc-sweep'&&Boolean(r.smc?.sweep)));
  const value=r=>sort==='rvol'?r.rvol:sort==='rs'?r.rs?.excessReturnPercent:sort==='change'?r.changePercent:r.score;
  return result.sort((a,b)=>sort==='symbol'?a.symbol.localeCompare(b.symbol):(Number.isFinite(value(b))?value(b):-Infinity)-(Number.isFinite(value(a))?value(a):-Infinity)||a.symbol.localeCompare(b.symbol));
 }
 
-export function ThaiScreenerTable({rows,favorites=[],selectedSymbol,onSelect,onToggleFavorite,onSpeakRow,showMetrics=true}){
- return <div className={styles.tableScroll}><table className={`${styles.table} table-zebra table-pin-rows`} data-detailed={showMetrics}><thead><tr><th>หุ้น / กลุ่ม</th><th>ราคาปิด D1 / %Chg</th><th>EMA Template</th><th>Stage</th>{showMetrics&&<><th>RSI14</th><th>P/E / Div%</th><th>RVOL / RS vs SET</th></>}<th>แผน 2R · Entry / SL / TP1</th><th>กราฟ</th></tr></thead><tbody>{rows.map(r=><tr key={r.symbol} data-selected={r.symbol===selectedSymbol}>
+export function ThaiScreenerTable({rows,favorites=[],selectedSymbol,onSelect,onToggleFavorite,onSpeakRow,onOpenXray,showMetrics=true}){
+ const [copiedSym,setCopiedSym]=useState('');
+ const copyLine=r=>{
+  const text=formatProLineTradePlan({
+   market:'thai',
+   symbol:r.symbol,
+   name:r.name,
+   section:r.section,
+   price:r.price,
+   changePct:r.changePercent,
+   entry:r.plan?.entry,
+   stopLoss:r.plan?.stopLoss,
+   tp1:r.plan?.minimumTarget,
+   tp2:r.plan?.target2,
+   stage:r.stage,
+   score:r.score,
+   rvol:r.rvol,
+   smcTags:r.smc?.tags||[],
+   criteriaPassed:(r.criteria||[]).filter(c=>c.passed).map(c=>c.label),
+  });
+  navigator.clipboard?.writeText(text);
+  setCopiedSym(r.symbol);
+  setTimeout(()=>setCopiedSym(prev=>prev===r.symbol?'':prev),1800);
+ };
+ return <div className={styles.tableScroll}><table className={`${styles.table} table-zebra table-pin-rows`} data-detailed={showMetrics}><thead><tr><th>หุ้น / กลุ่ม</th><th>ราคาปิด D1 / %Chg</th><th>EMA Template</th><th>Stage / SMC</th>{showMetrics&&<><th>RSI14</th><th>P/E / Div%</th><th>RVOL / RS vs SET</th></>}<th>แผน 2R · Entry / SL / TP1</th><th>กราฟ &amp; แชร์</th></tr></thead><tbody>{rows.map(r=><tr key={r.symbol} data-selected={r.symbol===selectedSymbol}>
   <th><div className={styles.identity}><button type="button" className={styles.star} aria-label={`${favorites.includes(r.symbol)?'เลิกติดตาม':'ติดตาม'} ${r.symbol}`} aria-pressed={favorites.includes(r.symbol)} onClick={()=>onToggleFavorite?.(r.symbol,'thai')}>{favorites.includes(r.symbol)?'★':'☆'}</button><InstrumentLogo asset={{market:'thai',symbol:r.symbol}}/><span><b>{r.symbol}</b><small title={r.sectorLabel??'ยังไม่มีข้อมูลกลุ่ม'}>{r.sector??'—'} · {r.section==='SET100'?'SET100':r.section==='MAI_INITIAL'?'mai':'—'}</small></span></div></th>
   <td><b>{n(r.price)}</b><small data-tone={r.changePercent>0?'up':r.changePercent<0?'down':'neutral'}>{r.changePercent>0?'+':''}{n(r.changePercent)}% · {r.priceDay??'รอข้อมูล'}</small><small>{r.source??'ยังไม่มีแหล่งข้อมูล'}</small></td>
   <td><details className={styles.criteria}><summary><span className={styles.badge} data-tone={r.templatePass?'up':'neutral'}>{r.score===null?'—':`${r.score}/8`}</span></summary><ul>{r.criteria.map(c=><li key={c.id} data-tone={c.passed===true?'up':c.passed===false?'down':'neutral'}>{c.passed===true?'✓':c.passed===false?'×':'—'} {c.label}</li>)}</ul>{!r.criteria.length&&<p>รอประวัติ D1 อย่างน้อย 220 วัน</p>}</details></td>
-  <td><span className={styles.badge} data-tone={r.stage===2?'up':r.stage===4?'down':'neutral'}>{r.preview?'ตัวอย่าง':stageNames[r.stage]??'ประวัติไม่ครบ'}</span><small>{r.status==='stale'?'ข้อมูลเก่า':r.preview?'ผลสแกนสาธารณะ':r.status==='partial'?'รอ RS / ประวัติ 52 สัปดาห์':r.status==='unavailable'?'รอตรวจข้อมูล':r.templatePass?'ผ่านคัดกรอง · ยังไม่ใช่ Entry':'แผนเฝ้า · รอเงื่อนไข'}</small></td>
+  <td><span className={styles.badge} data-tone={r.stage===2?'up':r.stage===4?'down':'neutral'}>{r.preview?'ตัวอย่าง':stageNames[r.stage]??'ประวัติไม่ครบ'}</span>{r.smc?.primarySetup&&<small data-tone="up">⚡ {r.smc.primarySetup}</small>}<small>{r.status==='stale'?'ข้อมูลเก่า':r.preview?'ผลสแกนสาธารณะ':r.status==='partial'?'รอ RS / ประวัติ 52 สัปดาห์':r.status==='unavailable'?'รอตรวจข้อมูล':r.templatePass?'ผ่านคัดกรอง · ยังไม่ใช่ Entry':'แผนเฝ้า · รอเงื่อนไข'}</small></td>
   {showMetrics&&<><td>{n(r.rsi,1)}</td><td>{n(r.pe)}<small>Div {n(r.dividendPercent)}%</small></td>
   <td><b>{n(r.rvol)}×</b><small data-tone={r.rs?.outperforming?'up':'neutral'}>RS {r.rs?.excessReturnPercent>0?'+':''}{n(r.rs?.excessReturnPercent)}%</small></td></>}
-  <td>{r.plan?<><b>{n(r.plan.entry)} / {n(r.plan.stopLoss)} / {n(r.plan.minimumTarget)}</b><small>{r.planFrame} · Stop {n(r.plan.stopPercent)}% · 2R สุทธิ / ขายครึ่ง</small></>:<small>{r.preview?'แผนเต็มตามสิทธิ์สมาชิก':'ยังไม่มีแผนผ่าน Stop ≤8% / พื้นที่ 2R'}</small>}</td>
-  <td><div style={{display:'flex',gap:'6px',alignItems:'center'}}><button type="button" className={styles.chartButton} onClick={()=>onSelect?.(r.symbol)} aria-label={`ดูกราฟ ${r.symbol}`}>ดูกราฟ ↗</button>{onSpeakRow&&r.plan&&<button type="button" className={styles.chartButton} onClick={()=>onSpeakRow(r)} aria-label={`ฟังแผนแนวรับแนวต้าน ${r.symbol}`} title={`ฟังเสียงแนวรับ-แนวต้าน ${r.symbol}`}>🔊</button>}</div></td>
+  <td>{r.plan?<><b>{n(r.plan.entry)} / {n(r.plan.stopLoss)} / {n(r.plan.minimumTarget)}</b><small>{r.planFrame} · SL -{n(r.plan.stopPercent)}% · เป้า {r.plan.targetR1??1.5}R{r.plan.waitPullback?' · รอย่อเข้าโซน':''}</small></>:<small>{r.preview?'แผนเต็มตามสิทธิ์สมาชิก':'ยังไม่มีแผนผ่าน Stop ≤5%'}</small>}</td>
+  <td><div style={{display:'flex',gap:'6px',alignItems:'center',flexWrap:'wrap'}}><button type="button" className={styles.chartButton} onClick={()=>onSelect?.(r.symbol)} aria-label={`ดูกราฟ ${r.symbol}`}>ดูกราฟ ↗</button>{onOpenXray&&<button type="button" className={styles.chartButton} onClick={()=>onOpenXray(r)} aria-label={`X-Ray ${r.symbol}`} title={`เจาะลึก X-Ray ${r.symbol}`}>🩺</button>}{r.plan&&<button type="button" className={styles.chartButton} onClick={()=>copyLine(r)} aria-label={`Copy แผน ${r.symbol} ส่งกลุ่ม LINE`} title="Copy แผนเทรดส่งกลุ่ม LINE">{copiedSym===r.symbol?'✓ LINE':'📲 LINE'}</button>}{onSpeakRow&&r.plan&&<button type="button" className={styles.chartButton} onClick={()=>onSpeakRow(r)} aria-label={`ฟังแผนแนวรับแนวต้าน ${r.symbol}`} title={`ฟังเสียงแนวรับ-แนวต้าน ${r.symbol}`}>🔊</button>}</div></td>
  </tr>)}</tbody></table></div>;
 }
 
-export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',ownerPreview=false,signalAccess=null,authenticated=false,voiceAccess=null,telegramVipAccess=null,favorites=[],onToggleFavorite,onSelect,selectedSymbol,favoritesRequest=0,onOpenStyleScanner,onResults,compact=false,visible=true,onRowsLoaded=null,onOpenXray=null,onSendToSizing=null}){
+export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',ownerPreview=false,signalAccess=null,authenticated=false,voiceAccess=null,telegramVipAccess=null,favorites=[],onToggleFavorite,onSelect,selectedSymbol,favoritesRequest=0,onOpenStyleScanner,onResults,onOpenHeatmap=null,compact=false,visible=true,onRowsLoaded=null,onOpenXray=null,onSendToSizing=null}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0),[fetchCycle,setFetchCycle]=useState(0);
- const [preset,setPreset]=useState('all'),[query,setQuery]=useState(''),[savedOnly,setSavedOnly]=useState(false),[sector,setSector]=useState('all'),[peMax,setPeMax]=useState(80),[rsiMin,setRsiMin]=useState(0),[rsiMax,setRsiMax]=useState(100),[sort,setSort]=useState('quality'),[page,setPage]=useState(1);
+ const [preset,setPreset]=useState('all'),[query,setQuery]=useState(''),[savedOnly,setSavedOnly]=useState(false),[sector,setSector]=useState('all'),[sectorGroup,setSectorGroup]=useState('all'),[peMax,setPeMax]=useState(80),[rsiMin,setRsiMin]=useState(0),[rsiMax,setRsiMax]=useState(100),[sort,setSort]=useState('quality'),[page,setPage]=useState(1);
+ const [viewMode,setViewMode]=useState('cards'); // 'cards' | 'table'
+ const [liveQuoteMap,setLiveQuoteMap]=useState({});
  const [showMetrics,setShowMetrics]=useState(!compact);
  const [capital,setCapital]=useState('20000'),[risk,setRisk]=useState('500');
 
@@ -196,8 +236,8 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
  function speakText(text){
   if(voiceAccess===false){
    setToastData({
-    title:'🔒 เสียงพากย์สดเฉพาะสมาชิก PRO VIP (฿399/ด.)',
-    desc:'แพ็กเกจ BASIC และช่วงทดลองฟรีไม่รวมเสียงแจ้งเตือนสด อัปเกรดได้ที่หน้าบัญชีของคุณ (/account#membership-plans)',
+    title:'🔒 เสียงพากย์สดสำหรับสมาชิกแพ็กเกจ BASIC ฿159+ / ทดลอง 7 วัน',
+    desc:'เข้าสู่ระบบ LINE เพื่อเปิดสิทธิ์เสียงแจ้งเตือนน้องนักออม AI (/account#membership-plans)',
    });
    return;
   }
@@ -257,18 +297,39 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
   }).catch(() => { if (!controller.signal.aborted) setSample(null); });
   return () => controller.abort();
  }, [signalAccess, visible, ownerPreview]);
- const displayRows=useMemo(() => isUnlocked ? data?.rows ?? [] : sample ? [{
+ const rawDisplayRows=useMemo(() => isUnlocked ? data?.rows ?? [] : sample ? [{
   symbol: sample.instrument.symbol, changePercent: sample.data?.changePct, score: null, criteria: [],
   priceDay: sample.timestamps?.dataAsOf?.slice(0,10), source: sample.source?.providerId,
   status: sample.status.freshness === 'STALE' ? 'stale' : 'preview', preview: true,
  }] : [], [isUnlocked, data, sample]);
- const filtered=useMemo(()=>filterThaiRows(displayRows,{preset,query,savedOnly,favorites,sector,peMax,rsiMin,rsiMax,sort}),[displayRows,preset,query,savedOnly,favorites,sector,peMax,rsiMin,rsiMax,sort]);
- useEffect(()=>setPage(1),[preset,query,savedOnly,sector,peMax,rsiMin,rsiMax,sort]);
- const pages=Math.max(1,Math.ceil(filtered.length/7)),current=Math.min(page,pages),selected=displayRows.find(r=>r.symbol===selectedSymbol)||displayRows[0],sizing=isUnlocked&&selected?.plan?sizeReferencePlan(selected.plan,{capital:Number(capital),riskBudget:Number(risk),lotSize:100}):null;
+ const displayRows=useMemo(()=>rawDisplayRows.map(r=>{
+  const lq=liveQuoteMap[r.symbol];
+  return lq && Number.isFinite(lq.price) ? { ...r, price: lq.price, changePercent: lq.changePercent ?? r.changePercent } : r;
+ }),[rawDisplayRows,liveQuoteMap]);
+ const pageSize=viewMode==='cards'?6:7;
+ const filtered=useMemo(()=>filterThaiRows(displayRows,{preset,query,savedOnly,favorites,sector,sectorGroup,peMax,rsiMin,rsiMax,sort}),[displayRows,preset,query,savedOnly,favorites,sector,sectorGroup,peMax,rsiMin,rsiMax,sort]);
+ useEffect(()=>setPage(1),[preset,query,savedOnly,sector,sectorGroup,peMax,rsiMin,rsiMax,sort,viewMode]);
+ const pages=Math.max(1,Math.ceil(filtered.length/pageSize)),current=Math.min(page,pages),selected=displayRows.find(r=>r.symbol===selectedSymbol)||displayRows[0],sizing=isUnlocked&&selected?.plan?sizeReferencePlan(selected.plan,{capital:Number(capital),riskBudget:Number(risk),lotSize:100}):null;
  const sectors=[...new Set(displayRows.map(r=>r.sector).filter(Boolean))].sort(),hasPe=displayRows.some(r=>Number.isFinite(r.pe));
+ const presetCounts=useMemo(()=>{
+  const map={};
+  for(const [id] of presets){
+   map[id]=filterThaiRows(displayRows,{preset:id,sectorGroup}).length;
+  }
+  return map;
+ },[displayRows,sectorGroup]);
+ const sectorMapStats=useMemo(()=>{
+  return THAI_SECTOR_GROUPS.map(g=>{
+   const items=displayRows.filter(r=>resolveThaiSector(r.symbol,r.sector,r.sectorLabel).id===g.id);
+   if(!items.length)return null;
+   const advancing=items.filter(r=>(r.changePercent??0)>0).length;
+   const inBuyZone=items.filter(r=>r.plan&&Number.isFinite(r.price)&&r.price<=r.plan.entry*1.015&&r.price>=r.plan.stopLoss).length;
+   return {id:g.id,shortLabel:g.shortLabel,total:items.length,advancing,inBuyZone};
+  }).filter(Boolean);
+ },[displayRows]);
  const regime=stats?.index&&stats.index.trend!=='unknown'&&stats.observed>=stats.expected*.8?(stats.index.trend==='up'&&stats.advance>stats.decline?'ตลาดเอื้อ':stats.index.trend==='down'?'ระวังขาลง':'ตลาดผสม'):'รอข้อมูลดัชนี SET';
- const reset=()=>{setPreset('all');setQuery('');setSavedOnly(false);setSector('all');setPeMax(80);setRsiMin(0);setRsiMax(100);};
- const refreshKey=data?[...new Set([selectedSymbol,...filtered.slice((current-1)*7,current*7).map(r=>r.symbol)])].filter(Boolean).slice(0,8).join(','):'';
+ const reset=()=>{setPreset('all');setQuery('');setSavedOnly(false);setSector('all');setSectorGroup('all');setPeMax(80);setRsiMin(0);setRsiMax(100);};
+ const refreshKey=data?[...new Set([selectedSymbol,...filtered.slice((current-1)*pageSize,current*pageSize).map(r=>r.symbol)])].filter(Boolean).slice(0,8).join(','):'';
 
  useEffect(()=>{
   if(ownerPreview||signalAccess!==true||!visible||!refreshKey)return;
@@ -278,6 +339,31 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    .catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   return()=>controller.abort();
  },[signalAccess,visible,refreshKey,revision,fetchCycle,ownerPreview]);
+
+ useEffect(()=>{
+  if(ownerPreview||!isUnlocked||!visible||!refreshKey)return undefined;
+  let disposed=false;
+  const controller=new AbortController();
+  const pollVisibleQuotes=async()=>{
+   if(disposed||controller.signal.aborted||document.visibilityState!=='visible')return;
+   try{
+    const res=await fetch(`/api/stock-doctor?symbols=${encodeURIComponent(refreshKey)}&market=thai`,{cache:'no-store',signal:controller.signal});
+    if(!res.ok||disposed)return;
+    const payload=await readApiJson(res);
+    if(Array.isArray(payload?.rows)){
+     setLiveQuoteMap(prev=>{
+      const next={...prev};
+      for(const r of payload.rows){
+       if(r?.symbol&&Number.isFinite(r.price))next[r.symbol]={price:r.price,changePercent:r.changePercent??null};
+      }
+      return next;
+     });
+    }
+   }catch{}
+  };
+  const id=window.setInterval(pollVisibleQuotes,90_000);
+  return()=>{disposed=true;controller.abort();window.clearInterval(id);};
+ },[isUnlocked,visible,refreshKey,ownerPreview]);
 
  const topFocus=useMemo(()=>{
   const candidates=rows.filter(r=>(r.templatePass||r.stage===2)&&r.plan&&!['unavailable','stale'].includes(r.status));
@@ -406,30 +492,87 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
  const doctorAnalysis=doctorResult&&!doctorResult.notInList?getDoctorAnalysis(doctorResult):null;
 
  const scanControls = <>
-   <nav className={styles.presets} aria-label="รูปแบบคัดกรอง">
-    {presets.map(([id,label])=><button key={id} type="button" aria-pressed={preset===id} onClick={()=>setPreset(id)}>{label}</button>)}
+   {sectorMapStats.length>0&&(
+    <div className={styles.scanMapCard} aria-label="แผนที่คัดสแกนรายกลุ่ม">
+     <div className={styles.scanMapHead}>
+      <div>
+       <strong>🗺️ แผนที่คัดสแกนรายกลุ่ม (คลิกโซนเพื่อกรองการ์ดทันที)</strong>
+       <small>กดเลือกอุตสาหกรรมเพื่อโฟกัสหุ้นเด่น &amp; หุ้นใน Buy Zone พร้อมรีเฟรชราคาล่าสุดอัตโนมัติ</small>
+      </div>
+      {onOpenHeatmap&&(
+       <button type="button" className={styles.scanMapBtn} onClick={onOpenHeatmap}>
+        🗺️ ขยาย Sector Heatmap เต็มจอ ↗
+       </button>
+      )}
+     </div>
+     <div className={styles.scanMapPills}>
+      <button type="button" className={`${styles.scanZonePill} ${sectorGroup==='all'?styles.scanZonePillActive:''}`} onClick={()=>setSectorGroup('all')}>
+       <span className={styles.scanZoneTitle}><span>🌐 ทุกกลุ่ม SET</span><span>{displayRows.length}</span></span>
+       <span className={styles.scanZoneMeta}>ดูทั้งหมด</span>
+      </button>
+      {sectorMapStats.map(z=>(
+       <button key={z.id} type="button" className={`${styles.scanZonePill} ${sectorGroup===z.id?styles.scanZonePillActive:''}`} onClick={()=>setSectorGroup(prev=>prev===z.id?'all':z.id)}>
+        <span className={styles.scanZoneTitle}><span>{z.shortLabel}</span><span>{z.total}</span></span>
+        <span className={styles.scanZoneMeta}>
+         <span style={{color:'#34d399'}}>🟢 {z.advancing}</span>
+         {z.inBuyZone>0&&<span style={{color:'#38bdf8'}}>🎯 {z.inBuyZone} Buy Zone</span>}
+        </span>
+       </button>
+      ))}
+     </div>
+    </div>
+   )}
+
+   <nav className={styles.presets} aria-label="สูตรคัดสแกนหุ้น">
+    {presets.map(([id,label])=><button key={id} type="button" aria-pressed={preset===id} onClick={()=>setPreset(id)}>{label}{presetCounts[id]>0?` (${presetCounts[id]})`:''}</button>)}
    </nav>
 
    {PRESET_TIPS[preset]&&<div className={styles.presetGuidance}>
-    <span>💡 <strong>คำแนะนำระบบ:</strong> {PRESET_TIPS[preset]}</span>
+    <span>💡 <strong>สูตรนี้คัดอะไร:</strong> {PRESET_TIPS[preset]}</span>
    </div>}
 
-   <div className={styles.filters}><label className={styles.search}>ค้นหาหุ้น<input aria-label="ค้นหาหุ้นไทยในตาราง" value={query} placeholder="ชื่อย่อ / บริษัท เช่น PTT" onChange={e=>setQuery(e.target.value)}/></label><details className={styles.advancedFilters}><summary>ตัวกรองเพิ่ม{[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length>0?' · ใช้อยู่ '+[sector!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length:''}</summary><div className={styles.advancedControls}><label>Sector · provider<select aria-label="กรองกลุ่มหุ้น" value={sector} onChange={e=>setSector(e.target.value)}><option value="all">ทุกกลุ่ม</option>{sectors.map(s=><option key={s}>{s}</option>)}<option value="unknown">ข้อมูลกลุ่มไม่พร้อม</option></select></label><label>P/E ≤ {peMax===80?'ทั้งหมด':peMax}<input type="range" aria-label="P/E สูงสุด" min="1" max="80" value={peMax} disabled={!hasPe} onChange={e=>setPeMax(Number(e.target.value))}/>{!hasPe&&<small>กำลังรอข้อมูล P/E</small>}</label><label>RSI {rsiMin}–{rsiMax}<div className={styles.ranges}><input type="range" aria-label="RSI ต่ำสุด" min="0" max="100" value={rsiMin} onChange={e=>setRsiMin(Math.min(Number(e.target.value),rsiMax))}/><input type="range" aria-label="RSI สูงสุด" min="0" max="100" value={rsiMax} onChange={e=>setRsiMax(Math.max(Number(e.target.value),rsiMin))}/></div></label><label>เรียงตาม<select aria-label="เรียงหุ้นไทย" value={sort} onChange={e=>setSort(e.target.value)}><option value="quality">EMA Score</option><option value="rvol">RVOL</option><option value="rs">RS vs SET</option><option value="change">% เปลี่ยนแปลง</option><option value="symbol">ชื่อย่อ</option></select></label></div></details><button type="button" aria-pressed={savedOnly} onClick={()=>setSavedOnly(v=>!v)}>★ หุ้นโปรด {favorites.length}</button><button type="button" aria-pressed={showMetrics} onClick={()=>setShowMetrics(v=>!v)}>{showMetrics?'ซ่อน RSI / P/E / RVOL':'แสดง RSI / P/E / RVOL'}</button><button type="button" onClick={reset}>ล้างตัวกรอง</button></div>
+   <div className={styles.viewSwitchRow}>
+    <div className={styles.viewSwitchGroup} role="group" aria-label="สลับมุมมองการ์ดหรือตาราง">
+     <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='cards'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('cards')}>🃏 การ์ดเรดาร์ (แนะนำ)</button>
+     <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='table'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('table')}>📋 ตารางไว</button>
+    </div>
+    <div className={styles.filters} style={{margin:0}}><label className={styles.search}>ค้นหาหุ้น<input aria-label="ค้นหาหุ้นไทยในตาราง" value={query} placeholder="ชื่อย่อ / บริษัท เช่น PTT" onChange={e=>setQuery(e.target.value)}/></label><details className={styles.advancedFilters}><summary>ตัวกรองเพิ่ม{[sector!=='all',sectorGroup!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length>0?' · ใช้อยู่ '+[sector!=='all',sectorGroup!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length:''}</summary><div className={styles.advancedControls}><label>Sector · provider<select aria-label="กรองกลุ่มหุ้น" value={sector} onChange={e=>setSector(e.target.value)}><option value="all">ทุกกลุ่ม</option>{sectors.map(s=><option key={s}>{s}</option>)}<option value="unknown">ข้อมูลกลุ่มไม่พร้อม</option></select></label><label>P/E ≤ {peMax===80?'ทั้งหมด':peMax}<input type="range" aria-label="P/E สูงสุด" min="1" max="80" value={peMax} disabled={!hasPe} onChange={e=>setPeMax(Number(e.target.value))}/>{!hasPe&&<small>กำลังรอข้อมูล P/E</small>}</label><label>RSI {rsiMin}–{rsiMax}<div className={styles.ranges}><input type="range" aria-label="RSI ต่ำสุด" min="0" max="100" value={rsiMin} onChange={e=>setRsiMin(Math.min(Number(e.target.value),rsiMax))}/><input type="range" aria-label="RSI สูงสุด" min="0" max="100" value={rsiMax} onChange={e=>setRsiMax(Math.max(Number(e.target.value),rsiMin))}/></div></label><label>เรียงตาม<select aria-label="เรียงหุ้นไทย" value={sort} onChange={e=>setSort(e.target.value)}><option value="quality">คะแนน &amp; EMA</option><option value="rvol">RVOL</option><option value="rs">RS vs SET</option><option value="change">% เปลี่ยนแปลง</option><option value="symbol">ชื่อย่อ</option></select></label></div></details><button type="button" aria-pressed={savedOnly} onClick={()=>setSavedOnly(v=>!v)}>★ หุ้นโปรด {favorites.length}</button>{viewMode==='table'&&<button type="button" aria-pressed={showMetrics} onClick={()=>setShowMetrics(v=>!v)}>{showMetrics?'ซ่อน RSI / P/E / RVOL':'แสดง RSI / P/E / RVOL'}</button>}<button type="button" onClick={reset}>ล้างตัวกรอง</button></div>
+   </div>
    {preset==='dividend'&&<p className={styles.notice}>เกณฑ์นี้ใช้ Dividend ≥3% และ P/E ≤15 จากข้อมูล provider ไม่ใช่การยืนยันสมาชิกดัชนี SETHD ข้อมูลที่ขาดจะไม่ผ่านตัวกรอง</p>}
  </>;
+ const pageRows=filtered.slice((current-1)*pageSize,current*pageSize);
  const scanResults = <section id="thai-scan-results" aria-label="ผลสแกนหุ้นไทย">
-   {compact ? (
-    <details className={styles.scanControlToggle}>
-      <summary>ตัวกรองผลสแกน</summary>
-      {scanControls}
-    </details>
-   ) : scanControls}
+   <Link className="playbook-shortcut" href={playbookHref('thai')}>ติดตามโพยที่ส่งจริง ↗</Link>
+   {scanControls}
    {error&&error!=='MEMBERSHIP_REQUIRED'&&<p role="alert" className={styles.notice}>ยังอ่านข้อมูลไม่ได้ กรุณาลองโหลดผลล่าสุด · {error}</p>}
-  {(signalAccess===false||error==='MEMBERSHIP_REQUIRED')&&<div role="status" className={styles.message}><b>ตัวอย่างตารางสแกนและแผน 2R</b><p>ตารางเต็มใช้สิทธิ์ทดลองหรือแพ็กเกจสมาชิก</p><a href={authenticated ? '/account' : lineLoginHref('/thai')}>{authenticated ? 'ตรวจสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'} ↗</a></div>}
-   <ThaiScreenerTable showMetrics={showMetrics} rows={filtered.slice((current-1)*7,current*7)} favorites={favorites} selectedSymbol={selectedSymbol} onSelect={onSelect} onToggleFavorite={onToggleFavorite} onSpeakRow={row=>speakText(buildStockSupportResistanceSpeech(row))}/>
+  {(signalAccess===false||error==='MEMBERSHIP_REQUIRED')&&<div role="status" className={styles.message}><b>ตัวอย่างการ์ดเรดาร์ &amp; สแกนแผน 1.5R/2.5R</b><p>ตารางและสูตรสแกนเต็มใช้สิทธิ์ทดลอง 7 วัน หรือแพ็กเกจสมาชิก</p><a href={authenticated ? '/account' : lineLoginHref('/thai')}>{authenticated ? 'ตรวจสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'} ↗</a></div>}
+   {viewMode==='cards'?(
+    <div className={styles.radarCardsGrid}>
+     {pageRows.map((r,idx)=>(
+      <StockRadarCard
+       key={r.symbol}
+       row={r}
+       rank={(current-1)*pageSize+idx+1}
+       market="thai"
+       selected={r.symbol===selectedSymbol}
+       isWatched={favorites.includes(r.symbol)}
+       sectorLabel={resolveThaiSector(r.symbol,r.sector,r.sectorLabel).shortLabel}
+       onToggleWatchlist={row=>{
+        onToggleFavorite?.(row.symbol,'thai');
+        monitor?.watchSymbol?.(row.symbol);
+       }}
+       onOpenXray={onOpenXray}
+       onSpeak={row=>speakText(buildStockSupportResistanceSpeech(row))}
+       onSelectChart={sym=>onSelect?.(sym)}
+      />
+     ))}
+    </div>
+   ):(
+    <ThaiScreenerTable showMetrics={showMetrics} rows={pageRows} favorites={favorites} selectedSymbol={selectedSymbol} onSelect={onSelect} onToggleFavorite={onToggleFavorite} onOpenXray={onOpenXray} onSpeakRow={row=>speakText(buildStockSupportResistanceSpeech(row))}/>
+   )}
 
-   {!filtered.length&&<p role="status" className={styles.message}>ยังไม่มีหุ้นผ่านตัวกรองนี้ ลองล้างตัวกรองหรือรอข้อมูลครบ</p>}
-   <footer className={styles.pagination}><span>{filtered.length}/{displayRows.length} ตัว · หน้าละ 7 · {!isUnlocked?'โหมดตัวอย่างผู้เยี่ยมชม (ปลดล็อกแผน 2R ด้วยสิทธิ์สมาชิก)':rawRows.length?(data?.dataMode==='daily-snapshot'?'ผลส่วนกลางรอบรายวัน · ใช้ร่วมกันทั้งวัน':'คัดใหม่รายตัวทุก 10 นาทีตามคิว'):'ชุดอ้างอิง SET100 พร้อมโลโก้และแผน 2R'}</span><div><button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button><span>{current}/{pages}</span><button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button></div></footer>
+   {!filtered.length&&<p role="status" className={styles.message}>ยังไม่มีหุ้นผ่านตัวกรองนี้ ลองล้างตัวกรองหรือสลับสูตรด้านบน</p>}
+   <footer className={styles.pagination}><span>{filtered.length}/{displayRows.length} ตัว · หน้าละ {pageSize} · {!isUnlocked?'โหมดตัวอย่างผู้เยี่ยมชม (ปลดล็อกแผนด้วยสิทธิ์สมาชิก)':rawRows.length?(data?.dataMode==='daily-snapshot'?'ผลส่วนกลางรอบรายวัน + รีเฟรชราคาสด':'คัดใหม่รายตัวทุก 10 นาที + รีเฟรชราคาสด'):'ชุดอ้างอิง SET100 พร้อมโลโก้และแผนเทรด'}</span><div><button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button><span>{current}/{pages}</span><button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button></div></footer>
  </section>;
 
  return <section id="section-auto-pick" className={`${styles.dashboard} ${compact?styles.compact:''}`} aria-label="Thai Stock Screener">
@@ -458,7 +601,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
      >
       {speechState==='speaking'?'🔊 กำลังอ่านโพยหุ้น…':'🔊 กดฟังเสียงสรุปโพยหุ้นในแผน'}
      </button>}
-     {isUnlocked&&voiceAccess===false&&<a href="/account#membership-plans" className={styles.voicePlayPrimary} style={{textDecoration:'none'}}>🔒 เสียงพากย์สดเฉพาะ PRO VIP (฿399)</a>}
+     {isUnlocked&&voiceAccess===false&&<a href="/account#membership-plans" className={styles.voicePlayPrimary} style={{textDecoration:'none'}}>🔒 เสียงพากย์สดสำหรับสมาชิก (Starter ฿159+)</a>}
      {speechState==='speaking'&&(
       <button
        type="button"

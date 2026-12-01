@@ -55,7 +55,7 @@ export default function CommunityShowcase() {
         </div>
         <div className={styles.copy}>
           <h2 id="plaza-showcase-title">ลานนักเทรด<br /><span>Nugaom</span></h2>
-          <p>เลือกตัวละครแล้วออกเดินเล่น แวะห้องคุยหุ้น ฟังข่าวตลาด หรือส่งแผนเข้าศึก 2R ประจำสัปดาห์</p>
+          <p>เลือกตัวละครแล้วออกเดินเล่น เลี้ยงสัตว์คู่ใจ ฟังข่าวหุ้นเสียง AI และส่งคำถามถึง GM ในลานเดียว</p>
           <Link href="/community" className={styles.enter}>เข้าลานนักเทรด <ArrowUpRight size={20} /></Link>
           <Link href="/open-account" className={styles.vip}>ดูสิทธิ์รับชุดแม่ทัพทอง VIP ↗</Link>
         </div>

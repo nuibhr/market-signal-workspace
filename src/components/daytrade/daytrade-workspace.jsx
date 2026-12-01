@@ -7,7 +7,7 @@ import MemberAvatar from '../account/member-avatar.jsx';
 import DaytradePanel from './daytrade-panel.jsx';
 import DrStrategyRadar from '../dr/dr-strategy-radar.jsx';
 import ProToolsNav from '../layout/pro-tools-nav.jsx';
-import {SoundControl} from '../monitor/monitor-provider.jsx';
+import {NotificationBell, SoundControl} from '../monitor/monitor-provider.jsx';
 import styles from './daytrade.module.css';
 const markets=[['forex','Forex / Metals']];
 export default function DaytradeWorkspace({ market = 'thai', initialSymbol = null, viewer = null, access = null }) {
@@ -29,6 +29,7 @@ export default function DaytradeWorkspace({ market = 'thai', initialSymbol = nul
           <p>สแกนจากราคาจริง · แผนเดียวต่อสินทรัพย์ · จุดเข้า SL/TP และประวัติครบในหน้าเดียว</p>
         </div>
         <div className="monitor-header-actions">
+          <NotificationBell />
           <SoundControl />
           <a href={viewer ? "/account" : lineLoginHref(returnTo)}>{viewer ? <MemberAvatar account={viewer} /> : 'เข้าสู่ระบบ LINE ↗'}</a>
         </div>

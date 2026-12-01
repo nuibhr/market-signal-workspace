@@ -1,30 +1,19 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { formatPersonalTradePlan, formatProLineTradePlan } from '../../market-data/line-share.mjs';
+import { computeLotAwareSizing, readSizingProfile, saveSizingProfile } from '../../market-data/sizing-profile.mjs';
 import styles from '../us/us-sizing-fx-lab.module.css';
 
 const THAI_PROFILES = [
-  { id: 'thai-2r', name: '🎒 หนุ่มนักออม Risk 2R (คุมเสี่ยง %)', feature: 'คำนวณขนาดไม้ปัดเป็น 100 หุ้นอัตโนมัติ ตามงบเสี่ยง 1%–2%' },
-  { id: 'thai-budget', name: '💰 งบต่อไม้ (หนุ่มนักออม Budget)', feature: 'กำหนดงบต่อไม้เป็นบาท ปัดเข้า Board Lot 100 หุ้นทันที' },
+  { id: 'thai-2r', name: '🛡️ คุมเสี่ยงพอร์ต 2R (จำค่าพอร์ตอัตโนมัติ)', feature: 'คำนวณขนาดไม้ปัดเป็น 100 หุ้นตาม % เสี่ยงของพอร์ต' },
+  { id: 'thai-budget', name: '🎒 งบคงที่ต่อไม้ (Budget)', feature: 'กำหนดงบต่อไม้เป็นบาท ปัดเข้า Board Lot 100 หุ้นทันที' },
 ];
 
 const DR_PROFILES = [
-  { id: 'dr-fractional', name: '🎒 หนุ่มนักออม DR (ขั้นต่ำ 1 หน่วย)', feature: 'ซื้อขาย DR บนกระดานไทยเริ่มต้นเพียง 1 หน่วย แบ่งไม้ย่อยได้แม่นยำ' },
-  { id: 'dr-risk2r', name: '🛡️ โควตาเสี่ยง 2R (Risk %)', feature: 'คุมความเสี่ยงไม่เกิน 1%–2% ของพอร์ตรวมทั้งพอร์ต' },
+  { id: 'dr-fractional', name: '🎒 หนุ่มนักออม DR (ขั้นต่ำ 1 หน่วย)', feature: 'ซื้อขาย DR บนกระดานไทยเริ่มต้น 1 หน่วย แบ่งไม้ย่อยได้แม่นยำ' },
+  { id: 'dr-risk2r', name: '🛡️ คุมเสี่ยงพอร์ต 2R (Risk %)', feature: 'คุมความเสี่ยงไม่เกิน 1%–2% ของพอร์ตรวมทั้งพอร์ต' },
 ];
-
-function snapThaiTick(price) {
-  if (!Number.isFinite(price) || price <= 0) return 0;
-  let tick = 0.01;
-  if (price >= 400) tick = 2;
-  else if (price >= 200) tick = 1;
-  else if (price >= 100) tick = 0.5;
-  else if (price >= 25) tick = 0.25;
-  else if (price >= 10) tick = 0.1;
-  else if (price >= 5) tick = 0.05;
-  else if (price >= 2) tick = 0.02;
-  return Number((Math.round(price / tick) * tick).toFixed(2));
-}
 
 export default function NugaomSizingLab({
   market = 'thai',
@@ -36,15 +25,25 @@ export default function NugaomSizingLab({
 }) {
   const profiles = market === 'dr' ? DR_PROFILES : THAI_PROFILES;
   const defaultSym = initialTicker || (market === 'dr' ? 'NVDA80' : 'PTT');
-  const [selectedProfile, setSelectedProfile] = useState(profiles[0].id);
-  const [sizingMode, setSizingMode] = useState(market === 'dr' ? 'budget' : 'risk');
+  const [savedProfile, setSavedProfile] = useState(() => readSizingProfile());
+  const [selectedProfile, setSelectedProfile] = useState(() => {
+    const mode = readSizingProfile().mode;
+    if (market === 'dr') return mode === 'budget' ? 'dr-fractional' : 'dr-risk2r';
+    return mode === 'budget' ? 'thai-budget' : 'thai-2r';
+  });
+  const [sizingMode, setSizingMode] = useState(() => (market === 'dr' ? readSizingProfile().mode : readSizingProfile().mode));
   const [ticker, setTicker] = useState(defaultSym);
   const [entry, setEntry] = useState(initialEntry || (market === 'dr' ? 25.3 : 32.5));
   const [stopLoss, setStopLoss] = useState(initialStop || (market === 'dr' ? 23.2 : 30.75));
-  const [portfolioThb, setPortfolioThb] = useState(100000);
-  const [riskPct, setRiskPct] = useState(1.0);
-  const [budgetThb, setBudgetThb] = useState(20000);
-  const [copied, setCopied] = useState(false);
+  const [copiedMode, setCopiedMode] = useState('');
+
+  const updateProfile = (patch) => {
+    setSavedProfile((prev) => saveSizingProfile({ ...prev, ...patch }));
+  };
+
+  useEffect(() => {
+    setSavedProfile(readSizingProfile());
+  }, []);
 
   useEffect(() => {
     if (initialTicker) setTicker(initialTicker);
@@ -53,73 +52,80 @@ export default function NugaomSizingLab({
   }, [initialTicker, initialEntry, initialStop]);
 
   const calc = useMemo(() => {
-    const lotStep = market === 'dr' ? 1 : 100;
-    const rawEntry = Math.max(0.01, Number(entry) || 1);
-    const safeEntry = market === 'thai' ? snapThaiTick(rawEntry) : rawEntry;
-    const rawStop = Math.min(safeEntry - 0.01, Number(stopLoss) || safeEntry * 0.94);
-    const safeStop = market === 'thai' ? Math.min(safeEntry - 0.01, snapThaiTick(rawStop)) : rawStop;
-    const riskPerUnit = Math.max(0.01, safeEntry - safeStop);
-    const slPct = (riskPerUnit / safeEntry) * 100;
-    const tp1 = market === 'thai' ? snapThaiTick(safeEntry + riskPerUnit * 2) : Number((safeEntry + riskPerUnit * 2).toFixed(2));
-    const tp2 = market === 'thai' ? snapThaiTick(safeEntry + riskPerUnit * 3) : Number((safeEntry + riskPerUnit * 3).toFixed(2));
+    return computeLotAwareSizing({
+      market,
+      entry,
+      stopLoss,
+      mode: sizingMode,
+      portfolioThb: savedProfile.portfolioThb,
+      riskPct: savedProfile.riskPct,
+      budgetThb: savedProfile.budgetThb,
+    });
+  }, [market, entry, stopLoss, sizingMode, savedProfile]);
 
-    let units = 0;
-    if (sizingMode === 'budget') {
-      const maxUnits = Math.floor(budgetThb / safeEntry);
-      units = Math.max(0, Math.floor(maxUnits / lotStep) * lotStep);
-    } else {
-      const riskBudget = (portfolioThb * riskPct) / 100;
-      const byRisk = Math.floor(riskBudget / riskPerUnit);
-      const byCap = Math.floor(portfolioThb / safeEntry);
-      units = Math.max(0, Math.floor(Math.min(byRisk, byCap) / lotStep) * lotStep);
-    }
+  const activePick = useMemo(
+    () => picks.find((p) => p.symbol === ticker) || null,
+    [picks, ticker]
+  );
 
-    const capitalThb = units * safeEntry;
-    const lossThb = units * riskPerUnit;
-    const tp1Thb = units * (tp1 - safeEntry);
-    const tp2Thb = units * (tp2 - safeEntry);
-
-    return {
-      lotStep,
-      unitLabel: market === 'dr' ? 'หน่วย' : 'หุ้น',
-      safeEntry,
-      safeStop,
-      units,
-      capitalThb,
-      lossThb,
-      tp1,
-      tp2,
-      tp1Thb,
-      tp2Thb,
-      slPct,
-    };
-  }, [market, entry, stopLoss, sizingMode, portfolioThb, riskPct, budgetThb]);
-
-  function copyOrder() {
-    const profileName = profiles.find(p => p.id === selectedProfile)?.name || 'หนุ่มนักออม 2R';
-    const text = `[Nugaom หนุ่มนักออม 2R · ${ticker} (${profileName})]\n` +
-      `• จำนวนซื้อ: ${calc.units.toLocaleString('th-TH')} ${calc.unitLabel} (ใช้เงิน ฿${Math.round(calc.capitalThb).toLocaleString('th-TH')})\n` +
-      `• Entry: ฿${calc.safeEntry.toFixed(2)} | Stop Loss: ฿${calc.safeStop.toFixed(2)} (-${calc.slPct.toFixed(1)}%)\n` +
-      `• TP1 (2R): ฿${calc.tp1.toFixed(2)} (+฿${Math.round(calc.tp1Thb).toLocaleString('th-TH')})\n` +
-      `• TP2 (3R): ฿${calc.tp2.toFixed(2)} (+฿${Math.round(calc.tp2Thb).toLocaleString('th-TH')})`;
+  function copyProLine() {
+    const text = formatProLineTradePlan({
+      market,
+      symbol: ticker,
+      name: activePick?.name,
+      section: activePick?.section,
+      price: activePick?.currentDrPrice ?? activePick?.price ?? calc.safeEntry,
+      changePct: activePick?.changePercent ?? activePick?.changePct,
+      entry: calc.safeEntry,
+      stopLoss: calc.safeStop,
+      tp1: calc.tp1,
+      tp2: calc.tp2,
+      stage: activePick?.stage,
+      score: activePick?.score,
+      rvol: activePick?.rvol,
+      smcTags: activePick?.smc?.tags || [],
+    });
     navigator.clipboard?.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopiedMode('line');
+    setTimeout(() => setCopiedMode(''), 2000);
+  }
+
+  function copyPersonal() {
+    const text = formatPersonalTradePlan({
+      market,
+      symbol: ticker,
+      price: activePick?.currentDrPrice ?? activePick?.price ?? calc.safeEntry,
+      entry: calc.safeEntry,
+      stopLoss: calc.safeStop,
+      tp1: calc.tp1,
+      tp2: calc.tp2,
+      units: calc.units,
+      unitLabel: calc.unitLabel,
+      capitalThb: calc.capitalThb,
+      riskThb: calc.riskThb,
+      tp1Thb: calc.tp1Thb,
+      modeLabel: sizingMode === 'budget'
+        ? `งบ ฿${savedProfile.budgetThb.toLocaleString('th-TH')}`
+        : `พอร์ต ฿${savedProfile.portfolioThb.toLocaleString('th-TH')} · เสี่ยง ${savedProfile.riskPct}%`,
+    });
+    navigator.clipboard?.writeText(text);
+    setCopiedMode('personal');
+    setTimeout(() => setCopiedMode(''), 2000);
   }
 
   return (
-    <section id={market === 'dr' ? 'dr-sizing' : 'section-sizing'} className={styles.wrap} aria-label="คำนวณไม้ หนุ่มนักออม 2R">
+    <section id={market === 'dr' ? 'dr-sizing' : 'section-sizing'} className={styles.wrap} aria-label="คำนวณไม้และแบ่งไม้ 2R">
       <div className={styles.grid}>
         <div className={styles.panel}>
           <div className={styles.title}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
               <img src="/nugaom-mascot.png" alt="หนุ่มนักออม" width={24} height={24} style={{ borderRadius: '8px', objectFit: 'cover' }} />
               {market === 'dr'
-                ? 'คำนวณไม้ DR80 · หนุ่มนักออม 2R (ขั้นต่ำ 1 หน่วย)'
-                : 'คำนวณไม้หุ้นไทย SET · หนุ่มนักออม 2R (Board Lot 100 หุ้น + Tick)'}
+                ? 'แบ่งไม้ & คุมเสี่ยง DR80 (จำค่าพอร์ตอัตโนมัติ)'
+                : 'แบ่งไม้ & คุมเสี่ยงหุ้นไทย SET (จำค่าพอร์ต + ปัด Tick)'}
             </span>
             <span style={{ fontSize: '11px', color: '#34d399' }}>
-              {market === 'dr' ? '1 Unit Min' : 'SET Tick Snap'}
+              {market === 'dr' ? '1 Unit Min' : 'SET Tick + 2-Tranche'}
             </span>
           </div>
 
@@ -130,8 +136,10 @@ export default function NugaomSizingLab({
                 type="button"
                 className={`${styles.chip} ${selectedProfile === p.id ? styles.chipActive : ''}`}
                 onClick={() => {
+                  const nextMode = p.id.includes('budget') || p.id.includes('fractional') ? 'budget' : 'risk';
                   setSelectedProfile(p.id);
-                  setSizingMode(p.id.includes('budget') || p.id.includes('fractional') ? 'budget' : 'risk');
+                  setSizingMode(nextMode);
+                  updateProfile({ mode: nextMode });
                 }}
                 title={p.feature}
               >
@@ -168,16 +176,16 @@ export default function NugaomSizingLab({
             <button
               type="button"
               className={`${styles.modeBtn} ${sizingMode === 'risk' ? styles.modeBtnActive : ''}`}
-              onClick={() => setSizingMode('risk')}
+              onClick={() => { setSizingMode('risk'); updateProfile({ mode: 'risk' }); }}
             >
-              🛡️ คุมเสี่ยงจากขนาดพอร์ต (Risk %)
+              🛡️ คุมเสี่ยงจากพอร์ต (%)
             </button>
             <button
               type="button"
               className={`${styles.modeBtn} ${sizingMode === 'budget' ? styles.modeBtnActive : ''}`}
-              onClick={() => setSizingMode('budget')}
+              onClick={() => { setSizingMode('budget'); updateProfile({ mode: 'budget' }); }}
             >
-              🎒 กำหนดงบต่อไม้ (หนุ่มนักออม)
+              🎒 กำหนดงบต่อไม้ (฿)
             </button>
           </div>
 
@@ -188,15 +196,34 @@ export default function NugaomSizingLab({
             </div>
             {sizingMode === 'budget' ? (
               <div className={styles.field}>
-                <label>งบต่อไม้ (บาท)</label>
-                <input type="number" min={500} step={1000} value={budgetThb} onChange={(e) => setBudgetThb(Number(e.target.value) || 0)} />
+                <label>งบต่อไม้ (บาท · จำอัตโนมัติ)</label>
+                <input
+                  type="number"
+                  min={500}
+                  step={1000}
+                  value={savedProfile.budgetThb}
+                  onChange={(e) => updateProfile({ budgetThb: Math.max(500, Number(e.target.value) || 0) })}
+                />
               </div>
             ) : (
               <div className={styles.field}>
-                <label>พอร์ตรวม (บาท) / เสี่ยง %</label>
+                <label>พอร์ตรวม (฿) / เสี่ยง % (จำอัตโนมัติ)</label>
                 <div style={{ display: 'flex', gap: '6px' }}>
-                  <input type="number" style={{ width: '65%' }} value={portfolioThb} onChange={(e) => setPortfolioThb(Number(e.target.value) || 1000)} />
-                  <input type="number" step={0.25} style={{ width: '35%' }} value={riskPct} onChange={(e) => setRiskPct(Number(e.target.value) || 0.5)} />
+                  <input
+                    type="number"
+                    style={{ width: '65%' }}
+                    value={savedProfile.portfolioThb}
+                    onChange={(e) => updateProfile({ portfolioThb: Math.max(1000, Number(e.target.value) || 1000) })}
+                  />
+                  <input
+                    type="number"
+                    step={0.25}
+                    min={0.25}
+                    max={5}
+                    style={{ width: '35%' }}
+                    value={savedProfile.riskPct}
+                    onChange={(e) => updateProfile({ riskPct: Math.max(0.25, Math.min(5, Number(e.target.value) || 0.5)) })}
+                  />
                 </div>
               </div>
             )}
@@ -220,24 +247,41 @@ export default function NugaomSizingLab({
             </span>
           </div>
 
+          {calc.lotWarning && (
+            <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.14)', border: '1px solid rgba(251, 191, 36, 0.35)', color: '#fde68a', fontSize: '12px', marginBottom: '10px' }}>
+              ⚠️ {calc.lotWarning}
+            </div>
+          )}
+
           <div className={styles.rows}>
             <div className={styles.rowItem}>
               <span style={{ color: '#94a3b8' }}>ความเสี่ยงถ้าชน Stop Loss (1R · ฿{calc.safeStop.toFixed(2)})</span>
-              <b style={{ color: '#fb7185' }}>-฿{Math.round(calc.lossThb).toLocaleString('th-TH')}</b>
+              <b style={{ color: '#fb7185' }}>-฿{Math.round(calc.riskThb).toLocaleString('th-TH')}</b>
             </div>
             <div className={styles.rowItem}>
-              <span style={{ color: '#94a3b8' }}>เป้าหมาย TP1 (2R · ฿{calc.tp1.toFixed(2)})</span>
+              <span style={{ color: '#94a3b8' }}>เป้าหมาย TP1 (1.5R · ฿{calc.tp1.toFixed(2)})</span>
               <b style={{ color: '#34d399' }}>+฿{Math.round(calc.tp1Thb).toLocaleString('th-TH')}</b>
             </div>
             <div className={styles.rowItem}>
-              <span style={{ color: '#94a3b8' }}>เป้าหมาย TP2 (3R · ฿{calc.tp2.toFixed(2)})</span>
+              <span style={{ color: '#94a3b8' }}>เป้าหมาย TP2 (2.5R · ฿{calc.tp2.toFixed(2)})</span>
               <b style={{ color: '#38bdf8' }}>+฿{Math.round(calc.tp2Thb).toLocaleString('th-TH')}</b>
             </div>
+            {calc.splitPlan && (
+              <div className={styles.rowItem}>
+                <span style={{ color: '#94a3b8' }}>⚖️ แนะนำแบ่งเข้า 2 ไม้</span>
+                <b style={{ color: '#fde68a' }}>
+                  ไม้ 1: {calc.splitPlan.tranche1Units.toLocaleString('th-TH')} @฿{calc.splitPlan.tranche1Price.toFixed(2)} · ไม้ 2: {calc.splitPlan.tranche2Units.toLocaleString('th-TH')} @฿{calc.splitPlan.tranche2Price.toFixed(2)}
+                </b>
+              </div>
+            )}
           </div>
 
           <div className={styles.btnRow}>
-            <button type="button" className={styles.btnSecondary} onClick={copyOrder}>
-              {copied ? '✓ คัดลอกแผนหนุ่มนักออมแล้ว!' : '📋 Copy แผนเทรด'}
+            <button type="button" className={styles.btnSecondary} onClick={copyProLine}>
+              {copiedMode === 'line' ? '✓ คัดลอกส่ง LINE แล้ว!' : '📲 Copy ส่งกลุ่ม LINE'}
+            </button>
+            <button type="button" className={styles.btnSecondary} onClick={copyPersonal}>
+              {copiedMode === 'personal' ? '✓ คัดลอกแผนส่วนตัวแล้ว!' : '📝 Copy แผนส่วนตัว'}
             </button>
             {onSelectChart && (
               <button

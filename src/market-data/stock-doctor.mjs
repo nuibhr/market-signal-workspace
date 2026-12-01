@@ -18,7 +18,8 @@ const createYahoo = () =>
 
 const yahoo = createYahoo();
 const quoteCache = new Map();
-const QUOTE_TTL_MS = 60_000;
+const pendingQuoteBatches = new Map();
+const QUOTE_TTL_MS = 45_000;
 
 const EXTRA_DR_SPECS = [
   { symbol: 'GOOG80', name: 'Alphabet Inc. DR', underlying: 'GOOGL', ratio: 2000, currency: 'USD' },
@@ -80,6 +81,13 @@ export function tickerForAsset(asset) {
   const m = asset?.id || asset?.market || 'thai';
   if (m === 'thai' || m === 'dr') return { ticker: `${asset.symbol}.BK`, zone: 'Asia/Bangkok', currency: 'THB' };
   if (m === 'us') return { ticker: asset.symbol, zone: 'America/New_York', currency: 'USD' };
+  if (m === 'forex') {
+    const up = String(asset.symbol || '').trim().toUpperCase();
+    if (up === 'XAU/USD' || up === 'XAUUSD') return { ticker: 'GC=F', zone: 'UTC', currency: 'USD' };
+    if (up === 'XAG/USD' || up === 'XAGUSD') return { ticker: 'SI=F', zone: 'UTC', currency: 'USD' };
+    if (/^[A-Z]{3}\/[A-Z]{3}$/.test(up)) return { ticker: `${up.replace('/', '')}=X`, zone: 'UTC', currency: up.split('/')[1] };
+    if (/^[A-Z]{6}$/.test(up)) return { ticker: `${up}=X`, zone: 'UTC', currency: up.slice(3) };
+  }
   return { ticker: `${asset.symbol}.BK`, zone: 'Asia/Bangkok', currency: 'THB' };
 }
 
@@ -183,20 +191,35 @@ export async function fetchLiveQuotesBySymbol(assets = []) {
 
   if (!remainingFetch.length) return result;
 
+  const tickers = [...new Set(remainingFetch.map(item => item.ticker))].sort();
+  const batchKey = tickers.join(',');
+  if (!pendingQuoteBatches.has(batchKey)) {
+    const req = (async () => {
+      try {
+        const client = process.env.STORAGE_PROVIDER === 'd1' ? createYahoo() : yahoo;
+        const rawQuotes = await client.quote(tickers);
+        const quotesArray = Array.isArray(rawQuotes) ? rawQuotes : rawQuotes ? [rawQuotes] : [];
+        return new Map(quotesArray.filter(Boolean).map(q => [String(q.symbol || '').toUpperCase(), q]));
+      } catch {
+        return new Map();
+      } finally {
+        pendingQuoteBatches.delete(batchKey);
+      }
+    })();
+    pendingQuoteBatches.set(batchKey, req);
+  }
+
   try {
-    const client = process.env.STORAGE_PROVIDER === 'd1' ? createYahoo() : yahoo;
-    const tickers = [...new Set(remainingFetch.map(item => item.ticker))];
-    const rawQuotes = await client.quote(tickers);
-    const quotesArray = Array.isArray(rawQuotes) ? rawQuotes : rawQuotes ? [rawQuotes] : [];
-    const byTicker = new Map(quotesArray.filter(Boolean).map(q => [String(q.symbol || '').toUpperCase(), q]));
+    const byTicker = await pendingQuoteBatches.get(batchKey);
 
     for (const item of remainingFetch) {
       const q = byTicker.get(item.ticker.toUpperCase());
       if (!q || !Number.isFinite(q.regularMarketPrice) || q.regularMarketPrice <= 0) continue;
 
-      const price = Number(q.regularMarketPrice.toFixed(2));
+      const decimals = item.zone === 'UTC' && q.regularMarketPrice < 20 ? 4 : 2;
+      const price = Number(q.regularMarketPrice.toFixed(decimals));
       const prevClose = Number.isFinite(q.regularMarketPreviousClose) && q.regularMarketPreviousClose > 0
-        ? Number(q.regularMarketPreviousClose.toFixed(2))
+        ? Number(q.regularMarketPreviousClose.toFixed(decimals))
         : null;
       const changePercent = Number.isFinite(q.regularMarketChangePercent)
         ? Number(q.regularMarketChangePercent.toFixed(2))
@@ -218,14 +241,14 @@ export async function fetchLiveQuotesBySymbol(assets = []) {
         price,
         prevClose,
         changePercent,
-        open: Number.isFinite(q.regularMarketOpen) && q.regularMarketOpen > 0 ? Number(q.regularMarketOpen.toFixed(2)) : price,
-        high: Number.isFinite(q.regularMarketDayHigh) && q.regularMarketDayHigh > 0 ? Number(Math.max(q.regularMarketDayHigh, price).toFixed(2)) : price,
-        low: Number.isFinite(q.regularMarketDayLow) && q.regularMarketDayLow > 0 ? Number(Math.min(q.regularMarketDayLow, price).toFixed(2)) : price,
+        open: Number.isFinite(q.regularMarketOpen) && q.regularMarketOpen > 0 ? Number(q.regularMarketOpen.toFixed(decimals)) : price,
+        high: Number.isFinite(q.regularMarketDayHigh) && q.regularMarketDayHigh > 0 ? Number(Math.max(q.regularMarketDayHigh, price).toFixed(decimals)) : price,
+        low: Number.isFinite(q.regularMarketDayLow) && q.regularMarketDayLow > 0 ? Number(Math.min(q.regularMarketDayLow, price).toFixed(decimals)) : price,
         volume: Number.isFinite(q.regularMarketVolume) && q.regularMarketVolume >= 0 ? q.regularMarketVolume : 0,
         pe: Number.isFinite(q.trailingPE) && q.trailingPE > 0 ? Number(q.trailingPE.toFixed(2)) : null,
         dividendPercent: Number.isFinite(rawDiv) && rawDiv >= 0 ? Number(rawDiv.toFixed(2)) : null,
-        fiftyTwoWeekHigh: Number.isFinite(q.fiftyTwoWeekHigh) ? Number(q.fiftyTwoWeekHigh.toFixed(2)) : null,
-        fiftyTwoWeekLow: Number.isFinite(q.fiftyTwoWeekLow) ? Number(q.fiftyTwoWeekLow.toFixed(2)) : null,
+        fiftyTwoWeekHigh: Number.isFinite(q.fiftyTwoWeekHigh) ? Number(q.fiftyTwoWeekHigh.toFixed(decimals)) : null,
+        fiftyTwoWeekLow: Number.isFinite(q.fiftyTwoWeekLow) ? Number(q.fiftyTwoWeekLow.toFixed(decimals)) : null,
         priceDay,
         marketTimeIso: new Date(Number.isFinite(marketMs) ? marketMs : now).toISOString(),
       };

@@ -1,40 +1,28 @@
 'use client';
-import { Sparkles, Radar } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { NavEmblem } from '../layout/nav-emblems.jsx';
 import { buildReturnHref } from '../layout/return-context.mjs';
 import styles from '../layout/command-dock.module.css';
 
 export const THAI_VIEWS = [
-  { id: 'stage2', hash: '#section-auto-pick', emblem: 'screener', label: 'สแกน Stage 2', note: 'คัดหุ้นเด่น & หมอเช็กหุ้น' },
-  { id: 'heatmap', mobileLabel: 'ผังสีกลุ่มหุ้น', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังสี 8 กลุ่มอุตสาหกรรม', badge: 'NEW' },
-  { id: 'radar', mobileLabel: 'แผนเฝ้าหุ้นไทย', hash: '#section-radar', emblem: 'radar', label: 'เรดาร์สัญญาณสด', note: 'โพยเช้า 09:30 / เย็น 17:30' },
-  { id: 'compare', mobileLabel: 'เปรียบเทียบหุ้น', hash: '#section-compare', emblem: 'compare', label: 'เทียบหุ้น & X-Ray', note: 'Peer Compare & ปันผล', badge: 'NEW' },
-  { id: 'weekly', hash: '#section-weekly', emblem: 'weekly', label: 'สรุปสัปดาห์', note: 'Recap & หุ้นน่าจับตา', badge: 'NEW' },
-  { id: 'sizing', mobileLabel: 'คำนวณขนาดไม้ 2R', hash: '#section-sizing', emblem: 'sizing', label: 'หนุ่มนักออม 2R', note: 'คำนวณไม้ 100 หุ้น & Tick' },
-  { id: 'results', mobileLabel: 'ผลงานย้อนหลัง', hash: '#section-results', emblem: 'results', label: 'Backtest & ผลงาน 2R', note: 'สถิติ EOD & บันทึกจริง' },
-  { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟเทคนิค', note: 'แท่งเทียน & AI วิเคราะห์' },
+  { id: 'stage2', hash: '#section-auto-pick', emblem: 'screener', label: 'สแกน & โพยเด่น', note: 'SMC · Stage 2 · หมอเช็กหุ้น' },
+  { id: 'heatmap', mobileLabel: 'ผังสีกลุ่มหุ้น', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังโซน 8 กลุ่ม (Starter+)', badge: 'ZONE' },
+  { id: 'playbook', hash: '/playbook?market=thai', isRoute: true, emblem: 'radar', label: 'ติดตามโพยจริง', note: 'แท่ง 15m สด & Copy LINE', badge: 'LIVE' },
+  { id: 'results', mobileLabel: 'ผลงานย้อนหลัง', hash: '#section-results', emblem: 'results', label: 'Backtest & ผลงาน', note: 'สถิติ EOD & บันทึกจริง' },
+  { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟ & SMC', note: 'แท่งเทียน · OB/FVG · AI' },
 ];
 
 export function thaiViewForHash(hash) {
   if (hash === '#section-overview') return 'stage2';
-  return THAI_VIEWS.find((v) => v.hash === hash)?.id ?? 'stage2';
+  if (hash === '#section-radar') return 'radar';
+  if (hash === '#section-sizing') return 'sizing';
+  if (hash === '#section-compare') return 'compare';
+  if (hash === '#section-weekly') return 'weekly';
+  return THAI_VIEWS.find((v) => !v.isRoute && v.hash === hash)?.id ?? 'stage2';
 }
 
-export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, onOpenScanner }) {
-  const actions = (<>
-        <button type="button" className={styles.dockSecondaryBtn} onClick={onOpenScanner}>
-          <Radar size={14} />
-          <span>สแกนตามสไตล์ (Multi-Strategy) ↗</span>
-        </button>
-        <a
-          href={buildReturnHref(`/research?symbol=${encodeURIComponent(symbol || 'PTT')}`, '/thai')}
-          className={styles.dockSecondaryBtn}
-        >
-          <Sparkles size={14} />
-          <span>Research &amp; AI ({symbol || 'PTT'}) ↗</span>
-        </a>
-      </>);
+export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate }) {
   return (
     <section
       id="thai-workspace-navigation"
@@ -50,17 +38,26 @@ export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, 
           <div className={styles.dockTitleMeta}>
             <h1>
               <span>🇹🇭 Thai Command Center · หุ้นไทย SET100 + mai</span>
-              <span className={styles.scopePill}>โพยเช้า 09:30 · การบ้านเย็น 17:30</span>
+              <span className={styles.scopePill}>SL แคบ · TP1 1.5R</span>
             </h1>
-            <p>สแกนหุ้น Stage 2 ดูผังสีกลุ่มอุตสาหกรรม เทียบปันผลและวางแผนไม้ 100 หุ้นแบบหนุ่มนักออม</p>
+            <p>สแกน SMC &amp; Stage 2 · ดูผังโซน Sector Heatmap · เปิดกราฟและ X-Ray พร้อม Copy ส่ง LINE ใน 1 คลิก</p>
           </div>
         </div>
-        <span className={styles.focusChip}>
-          {symbol ? <InstrumentLogo asset={{ market: 'thai', symbol }} /> : null}
-          <span className={styles.liveDot} />
-          <span>กำลังวิเคราะห์</span>
-          <b>{symbol || 'PTT'}</b>
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <a
+            href={buildReturnHref(`/research?symbol=${encodeURIComponent(symbol || 'PTT')}`, '/thai')}
+            className={styles.dockSecondaryBtn}
+          >
+            <Sparkles size={14} />
+            <span>Research &amp; AI ({symbol || 'PTT'}) ↗</span>
+          </a>
+          <span className={styles.focusChip}>
+            {symbol ? <InstrumentLogo asset={{ market: 'thai', symbol }} /> : null}
+            <span className={styles.liveDot} />
+            <span>กำลังวิเคราะห์</span>
+            <b>{symbol || 'PTT'}</b>
+          </span>
+        </div>
       </div>
 
       <nav aria-label="เลือกเครื่องมือหุ้นไทย" className={styles.dockGrid}>
@@ -73,7 +70,7 @@ export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, 
               aria-current={isActive ? 'location' : undefined}
               className={`${styles.dockCard} ${isActive ? styles.dockCardActive : ''} ${v.badge ? styles.dockCardWithTag : ''}`}
               onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (v.isRoute || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
                 onNavigate?.(v.id);
               }}
@@ -88,8 +85,6 @@ export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, 
           );
         })}
       </nav>
-
-      <div className={styles.dockActionRow}>{actions}</div>
     </section>
   );
 }
