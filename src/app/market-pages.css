@@ -3034,3 +3034,15 @@
   }
 }
 #thai-scan-results, #scan-desk { scroll-margin-top: 72px; }
+
+.chart-secondary-tools { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; }
+.chart-options > summary { cursor: pointer; min-height: 44px; padding: 10px 0; font-size: 13px; }
+.quarter-price { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 6px 0; }
+.quarter-price strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.quarter-price small, .quarter-price span { font-size: 12px; }
+@media (max-width: 700px) {
+  .app-frame.market-workspace.monitor-workspace[data-theme] .page-content > nav.market-destinations {
+    display: flex !important; flex-wrap: nowrap; overflow-x: auto !important; max-width: 100%; margin-bottom: 8px;
+  }
+  .app-frame.market-workspace.monitor-workspace[data-theme] .page-content > nav.market-destinations > a { flex: 0 0 auto; width: auto !important; min-height: 44px; }
+}

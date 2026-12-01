@@ -149,7 +149,8 @@ test('issueMemberJoinRequestInvite creates createsJoinRequest invite and stores 
   assert.equal(db.invites.get('https://t.me/+joinReq1').status, 'pending');
 });
 
-test('handleTelegramWebhookUpdate approves active member, binds telegram_user_id, and revokes link', async () => {
+test('handleTelegramWebhookUpdate approves active member, binds telegram_user_id, and revokes link', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now });
   const db = makeMockDb({
     members: {
       'mem-1': { id: 'mem-1', line_id: 'U123', display_name: 'Alice', subscription_ends_at: '2026-12-01T00:00:00Z' },

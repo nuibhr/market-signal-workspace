@@ -1,6 +1,7 @@
 'use client';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { NavEmblem } from '../layout/nav-emblems.jsx';
+import MobileDeskNav from '../layout/mobile-desk-nav.jsx';
 import styles from '../layout/command-dock.module.css';
 
 export const US_VIEWS = [
@@ -15,6 +16,16 @@ export const US_VIEWS = [
 ];
 
 export default function UsWorkspaceNav({ activeTab = 'focus', symbol, onTabChange, onScrollToChart }) {
+  function navigate(id) {
+    if (id === 'chart') {
+      onTabChange?.('chart');
+      onScrollToChart?.();
+    } else {
+      onTabChange?.(id);
+      const el = document.getElementById('us-stage2-command-desk');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
   return (
     <section
       id="us-workspace-navigation"
@@ -30,9 +41,9 @@ export default function UsWorkspaceNav({ activeTab = 'focus', symbol, onTabChang
           <div className={styles.dockTitleMeta}>
             <h1>
               <span>🇺🇸 US Command Center · หุ้นเมกา &amp; ETF</span>
-              <span className={styles.scopePill}>US Real-Time · Smart Money · DR80</span>
+              <span className={styles.scopePill}>หุ้นสหรัฐฯ และ ETF</span>
             </h1>
-            <p>ศูนย์คำสั่งลงทุนตลาดสหรัฐฯ ดูเรดาร์สด เทียบกระดาน DR และวางแผนไม้แบบหนุ่มนักออม 2R</p>
+            <p>ศูนย์คำสั่งลงทุนตลาดสหรัฐฯ ดูเรดาร์หุ้น เทียบกระดาน DR และวางแผนไม้แบบหนุ่มนักออม 2R</p>
           </div>
         </div>
         <span className={styles.focusChip}>
@@ -43,6 +54,7 @@ export default function UsWorkspaceNav({ activeTab = 'focus', symbol, onTabChang
         </span>
       </div>
 
+      <MobileDeskNav views={US_VIEWS} primary={{focus:'เรดาร์ US',screener:'สแกนหุ้น',chart:'กราฟราคา'}} active={activeTab} onNavigate={navigate}/>
       <nav aria-label="เลือกเครื่องมือหุ้นสหรัฐฯ" className={styles.dockGrid}>
         {US_VIEWS.map((v) => {
           const isActive = activeTab === v.id;
@@ -55,14 +67,7 @@ export default function UsWorkspaceNav({ activeTab = 'focus', symbol, onTabChang
               onClick={(event) => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
-                if (v.id === 'chart') {
-                  onTabChange?.('chart');
-                  onScrollToChart?.();
-                } else {
-                  onTabChange?.(v.id);
-                  const el = document.getElementById('us-stage2-command-desk');
-                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
+                navigate(v.id);
               }}
             >
               <NavEmblem kind={v.emblem} size={30} />

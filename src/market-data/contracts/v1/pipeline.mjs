@@ -25,7 +25,7 @@ export function displayRights(evidence,market,providerId,now) {
  if(!timestamp(row.validUntil))return 'UNCONFIRMED';
  return Date.parse(row.validUntil)<=now?'EXPIRED':'CONFIRMED';
 }
-const kinds={thai:['DAILY_BAR','QUOTE','SCANNER_CANDIDATE'],dr:['DR_DAILY_BAR','UNDERLYING_REFERENCE','FX_REFERENCE','DR_BRIDGE'],us:['EQUITY_EOD','ETF_EOD','QUOTE','CHART'],tfex:['FUTURES_CANDIDATE','FUTURES_QUOTE','CANDLE','OPTIONS_CHAIN'],forex:['FX_QUOTE','CANDLE','SCAN_CANDIDATE']};
+const kinds={thai:['CHART','DAILY_BAR','QUOTE','SCANNER_CANDIDATE'],dr:['CHART','DR_DAILY_BAR','UNDERLYING_REFERENCE','FX_REFERENCE','DR_BRIDGE'],us:['EQUITY_EOD','ETF_EOD','QUOTE','CHART'],tfex:['FUTURES_CANDIDATE','FUTURES_QUOTE','CANDLE','OPTIONS_CHAIN'],forex:['FX_QUOTE','CANDLE','SCAN_CANDIDATE']};
 const fields=['price','open','high','low','close','volume','changePct','bid','ask','openInterest','score','entry','tp1','tp2','stopLoss'];
 function values(input,market) {
  const data={};

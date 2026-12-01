@@ -28,7 +28,9 @@ const {default:ThaiWorkspaceNav,THAI_VIEWS,thaiViewForHash}=component('../compon
 test('Thai workspace exposes stable deep links, one selected view and a reachable style scanner',()=>{
  for(const view of THAI_VIEWS){
   const html=renderToStaticMarkup(React.createElement(ThaiWorkspaceNav,{view:view.id,symbol:'PTT'}));
-  assert.equal((html.match(/aria-current="location"/g)??[]).length,1);
+  const navigation=html.match(/<nav\b[\s\S]*?<\/nav>/g);
+  assert.equal(navigation.length,2);
+  for (const menu of navigation) assert.equal((menu.match(/aria-current="location"/g)??[]).length,1);
   for(const target of THAI_VIEWS)assert.ok(html.includes(`href="${target.hash}"`));
   assert.equal(thaiViewForHash(view.hash),view.id);
   assert.ok(html.includes('สแกนตามสไตล์'));assert.ok(html.includes('PTT'));
@@ -231,11 +233,11 @@ test('Hydrogen workbench renders interactive engine tabs, 2R simulator, and zero
   assert.ok(!/webull/i.test(html));
   const UsNav=component('../components/us/us-workspace-nav.jsx').default;
   const usHtml=renderToStaticMarkup(React.createElement(UsNav,{activeTab:'focus',symbol:'NVDA'}));
-  assert.ok(usHtml.includes('US Real-Time · Smart Money · DR80'));
+  assert.ok(usHtml.includes('หุ้นสหรัฐฯ และ ETF'));
   assert.ok(!/webull/i.test(usHtml));
   const DrNav=component('../components/dr/dr-workspace-nav.jsx').default;
   const drHtml=renderToStaticMarkup(React.createElement(DrNav,{activeTab:'decision',symbol:'AAPL80'}));
-  assert.ok(drHtml.includes('Live Underlying Mother · Fair Value Shield'));
+  assert.ok(drHtml.includes('ราคา DR และหุ้นอ้างอิง'));
   assert.ok(!/webull/i.test(drHtml));
 });
 

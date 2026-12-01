@@ -3,6 +3,7 @@ import { Radar, Sparkles } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { NavEmblem } from '../layout/nav-emblems.jsx';
 import { buildReturnHref } from '../layout/return-context.mjs';
+import MobileDeskNav from '../layout/mobile-desk-nav.jsx';
 import styles from '../layout/command-dock.module.css';
 
 export const DR_VIEWS = [
@@ -23,6 +24,19 @@ export function drTabForHash(hash) {
 }
 
 export default function DrWorkspaceNav({ activeTab = 'decision', symbol = 'AAPL80', drCount = 0, onTabChange, onOpenStyleScanner }) {
+  const actions = (<>
+        <button type="button" className={styles.dockSecondaryBtn} onClick={onOpenStyleScanner}>
+          <Radar size={14} />
+          <span>สแกนตามสไตล์ (Swing / EOD) ↗</span>
+        </button>
+        <a
+          href={buildReturnHref(`/research?symbol=${encodeURIComponent(symbol || 'NVDA80')}`, '/dr')}
+          className={styles.dockSecondaryBtn}
+        >
+          <Sparkles size={14} />
+          <span>Research &amp; Wall Street ({symbol || 'NVDA80'}) ↗</span>
+        </a>
+      </>);
   return (
     <section
       id="dr-workspace-navigation"
@@ -38,9 +52,9 @@ export default function DrWorkspaceNav({ activeTab = 'decision', symbol = 'AAPL8
           <div className={styles.dockTitleMeta}>
             <h1>
               <span>🌐 DR Command Center · หุ้นโลกผ่านกระดานไทย</span>
-              <span className={styles.scopePill}>Live Underlying Mother · Fair Value Shield</span>
+              <span className={styles.scopePill}>ราคา DR และหุ้นอ้างอิง</span>
             </h1>
-            <p>เทียบราคา DR บนกระดาน SET กับหุ้นแม่แบบเรียลไทม์ หาแต้มต่อ Arbitrage และคำนวณไม้เริ่มต้น 1 หน่วย</p>
+            <p>เทียบราคา DR บนกระดาน SET กับหุ้นแม่ตามเวลาข้อมูล หาแต้มต่อ Arbitrage และคำนวณไม้เริ่มต้น 1 หน่วย</p>
           </div>
         </div>
         <span className={styles.focusChip}>
@@ -51,6 +65,7 @@ export default function DrWorkspaceNav({ activeTab = 'decision', symbol = 'AAPL8
         </span>
       </div>
 
+      <MobileDeskNav views={DR_VIEWS} primary={{decision:'เรดาร์ DR','dr-scanner':'สแกน DR',chart:'กราฟราคา'}} active={activeTab} onNavigate={onTabChange} actions={actions}/>
       <nav aria-label="เลือกเครื่องมือ DR หุ้นโลก" className={styles.dockGrid}>
         {DR_VIEWS.map((v) => {
           const isActive = activeTab === v.id;
@@ -82,19 +97,7 @@ export default function DrWorkspaceNav({ activeTab = 'decision', symbol = 'AAPL8
         })}
       </nav>
 
-      <div className={styles.dockActionRow}>
-        <button type="button" className={styles.dockSecondaryBtn} onClick={onOpenStyleScanner}>
-          <Radar size={14} />
-          <span>สแกนตามสไตล์ (Swing / EOD) ↗</span>
-        </button>
-        <a
-          href={buildReturnHref(`/research?symbol=${encodeURIComponent(symbol || 'NVDA80')}`, '/dr')}
-          className={styles.dockSecondaryBtn}
-        >
-          <Sparkles size={14} />
-          <span>Research &amp; Wall Street ({symbol || 'NVDA80'}) ↗</span>
-        </a>
-      </div>
+      <div className={styles.dockActionRow}>{actions}</div>
     </section>
   );
 }

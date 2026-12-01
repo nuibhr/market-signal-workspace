@@ -3,6 +3,7 @@ import { Sparkles, Radar } from 'lucide-react';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import { NavEmblem } from '../layout/nav-emblems.jsx';
 import { buildReturnHref } from '../layout/return-context.mjs';
+import MobileDeskNav from '../layout/mobile-desk-nav.jsx';
 import styles from '../layout/command-dock.module.css';
 
 export const THAI_VIEWS = [
@@ -22,6 +23,19 @@ export function thaiViewForHash(hash) {
 }
 
 export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, onOpenScanner }) {
+  const actions = (<>
+        <button type="button" className={styles.dockSecondaryBtn} onClick={onOpenScanner}>
+          <Radar size={14} />
+          <span>สแกนตามสไตล์ (Multi-Strategy) ↗</span>
+        </button>
+        <a
+          href={buildReturnHref(`/research?symbol=${encodeURIComponent(symbol || 'PTT')}`, '/thai')}
+          className={styles.dockSecondaryBtn}
+        >
+          <Sparkles size={14} />
+          <span>Research &amp; AI ({symbol || 'PTT'}) ↗</span>
+        </a>
+      </>);
   return (
     <section
       id="thai-workspace-navigation"
@@ -50,6 +64,7 @@ export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, 
         </span>
       </div>
 
+      <MobileDeskNav views={THAI_VIEWS} primary={{stage2:'สแกนหุ้น',radar:'เรดาร์',chart:'กราฟราคา'}} active={view} onNavigate={onNavigate} actions={actions}/>
       <nav aria-label="เลือกเครื่องมือหุ้นไทย" className={styles.dockGrid}>
         {THAI_VIEWS.map((v) => {
           const isActive = view === v.id;
@@ -76,19 +91,7 @@ export default function ThaiWorkspaceNav({ view = 'stage2', symbol, onNavigate, 
         })}
       </nav>
 
-      <div className={styles.dockActionRow}>
-        <button type="button" className={styles.dockSecondaryBtn} onClick={onOpenScanner}>
-          <Radar size={14} />
-          <span>สแกนตามสไตล์ (Multi-Strategy) ↗</span>
-        </button>
-        <a
-          href={buildReturnHref(`/research?symbol=${encodeURIComponent(symbol || 'PTT')}`, '/thai')}
-          className={styles.dockSecondaryBtn}
-        >
-          <Sparkles size={14} />
-          <span>Research &amp; AI ({symbol || 'PTT'}) ↗</span>
-        </a>
-      </div>
+      <div className={styles.dockActionRow}>{actions}</div>
     </section>
   );
 }

@@ -34,9 +34,13 @@ interrupted rather than silently fetched again. An interrupted symbol can lack
 fresh data until the next daily round. The process releases its scanner lease
 and makes no bridge/provider calls while waiting for the next daily boundary.
 
-Scanning every configured instrument is a multi-request batch, not one upstream
-API request. Charts, quotes, Radar and screeners read saved results. Refreshing
-the shared screen does not call the providers. Public results have a bounded
+The daily scan, daily charts, quotes, Radar and screeners read saved results.
+Opening a permitted 15-minute Thai, DR or US stock chart refreshes that instrument
+on demand. Concurrent views share a per-process request per quarter hour and
+reuse the persisted snapshot. Settrade (Thai/DR), FMP (US) or Yahoo (fallback)
+must have both valid canonical evidence and the provider display flag. FMP also
+requires access to historical-chart/15min. The chart publishes only closed bars
+at least 15 minutes old, including their actual close time. Public results have a bounded
 five-minute process cache; member profiles and permissions are not shared.
 The web marks the results as a daily snapshot and retains real source times.
 `/shared` provides one read-only table for all five markets, subject to each market's rights and availability. Forex requires the verified owner-ingest path.
