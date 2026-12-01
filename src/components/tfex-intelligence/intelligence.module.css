@@ -861,8 +861,29 @@
   }
 }
 
-.app ~ :global([data-floating-line-oa]),.app ~ :global(.nugaom-assistant) {
+.standalone ~ :global([data-floating-line-oa]),.standalone ~ :global(.nugaom-assistant) {
   display: none!important;
+}
+
+.embedded {
+  display: block;
+  min-height: auto;
+  background: transparent;
+  padding: 0;
+}
+
+.embeddedMain {
+  max-width: none;
+  padding: 6px 0 12px;
+}
+
+.embeddedBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
 }
 
 @media(max-width:1050px) {

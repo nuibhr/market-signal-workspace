@@ -4,6 +4,8 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useDeskResource } from '../workspace/use-desk-resource.jsx';
 import { buildTfexContracts } from '../../markets/tfex-contracts.mjs';
+import Intelligence from '../tfex-intelligence/intelligence.jsx';
+import { demoFor } from '../../tfex-intelligence/demo.mjs';
 import {
   TFEX_PRODUCT_SPECS,
   buildOptionsStrategyPayoff,
@@ -75,7 +77,7 @@ function OptionsPayoffSvg({ payoff, spotPrice }) {
   );
 }
 
-export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
+export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, intelligenceRights = null, initialTab = 'options' }) {
   const contracts = useMemo(() => buildTfexContracts(), []);
   const quoteSymbols = useMemo(() => Object.keys(TFEX_SPECS)
     .map(root => contracts.find(c => c.root === root && c.symbol === selectedSymbol)?.symbol || contracts.find(c => c.root === root)?.symbol)
@@ -125,7 +127,9 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
   const OPTIONS_STRIKES_DATA = chainFeed.data?.rows || [];
   const underlyingPrice = chainFeed.data?.underlyingPrice ?? specsMap.S50?.futuresPrice ?? NaN;
 
-  const [activeTab, setActiveTab] = useState('options'); // 'options' | 'margin' | 'futures' | 'sizing' | 'journal'
+  const [activeTab, setActiveTab] = useState(initialTab); // 'intelligence' | 'options' | 'margin' | 'futures' | 'sizing' | 'journal'
+  const intelProduct = selectedSymbol?.startsWith('GO') ? 'GO' : 'S50';
+  const intelInitialSnapshot = useMemo(() => demoFor(intelProduct), [intelProduct]);
   const [optionsFilter, setOptionsFilter] = useState('atm'); // 'atm' | 'all' | 'highOi'
   const [selectedStrategy, setSelectedStrategy] = useState(null);
   const [playbookId, setPlaybookId] = useState('bull-call');
@@ -493,6 +497,14 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
       {/* ─── Cyber Command Bar (Navigation Tabs) ─── */}
       <nav className={styles.commandBar} aria-label="เมนูระบบเทอร์มินัล TFEX">
         <div className={styles.commandTabsGroup}>
+          <button type="button" className={`${styles.commandTab} ${activeTab === 'intelligence' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('intelligence')}>
+            <div className={styles.commandTabHeader}>
+              <span className={styles.commandTabIcon} style={{ color: '#34d399' }}>🎯</span>
+              <span className={styles.commandTabTitle}>TFEX Intelligence</span>
+              <span className={styles.commandTabBadge}>S50 · ทองคำ Pro</span>
+            </div>
+          </button>
+
           <button type="button" className={`${styles.commandTab} ${activeTab === 'options' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('options')}>
             <div className={styles.commandTabHeader}>
               <span className={styles.commandTabIcon}>◈</span>
@@ -539,6 +551,21 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
 
         <span className={styles.commandBarGatewayPill}>READ-ONLY</span>
       </nav>
+
+      {/* ─── TAB 0: NUGAOM TFEX INTELLIGENCE (EMBEDDED INSIDE WORKSPACE) ─── */}
+      {activeTab === 'intelligence' && (
+        <Intelligence
+          embedded
+          mode="demo"
+          initialProduct={intelProduct}
+          initialSnapshot={intelInitialSnapshot}
+          rights={intelligenceRights || { market: false, alerts: false, backtest: false, signedIn: false }}
+          onProductChange={(nextRoot) => {
+            const target = specsMap[nextRoot];
+            if (target && onSelect) onSelect({ symbol: target.symbol, name: target.name, id: 'tfex' });
+          }}
+        />
+      )}
 
       {/* ─── TAB 1: SET50 OPTIONS CHAIN & PAYOFF LAB ─── */}
       {activeTab === 'options' && (

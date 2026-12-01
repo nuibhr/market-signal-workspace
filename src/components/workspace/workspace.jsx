@@ -980,7 +980,18 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
           )}
           {marketId==='tfex' && (ownerPreview || accountReady) && !marketLocked && (
             <div id="section-overview">
-              <TfexTerminal key={`tfex-${Boolean(rights?.authenticated)}`} selectedSymbol={asset.symbol} onSelect={selectAsset} />
+              <TfexTerminal
+                key={`tfex-${Boolean(rights?.authenticated)}`}
+                selectedSymbol={asset.symbol}
+                onSelect={selectAsset}
+                initialTab="intelligence"
+                intelligenceRights={{
+                  market: Boolean(ownerPreview || memberAccount?.admin || memberAccount?.brokerStaff || (rights?.authenticated && !memberAccount?.demo && rights?.markets?.includes('tfex'))),
+                  alerts: Boolean(ownerPreview || memberAccount?.admin || (rights?.tier === 'subscriber' && rights?.planId !== 'starter' && rights?.markets?.includes('tfex'))),
+                  backtest: Boolean(ownerPreview || memberAccount?.admin || (rights?.tier === 'subscriber' && rights?.planId !== 'starter' && rights?.markets?.includes('tfex'))),
+                  signedIn: Boolean(rights?.authenticated),
+                }}
+              />
             </div>
           )}
           {marketId==='us' && (ownerPreview || accountReady) && !marketLocked && (
