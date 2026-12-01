@@ -285,10 +285,11 @@ function createRiskRewardPrimitive(series, plan, dark) {
                 const txt = `TARGET ${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%${rr ? ` · ${rr.toFixed(1)}R` : ''}`;
                 context.font = '700 10px Inter, Prompt, sans-serif';
                 const tw = context.measureText(txt).width + 12;
-                context.fillStyle = dark ? 'rgba(6, 78, 59, 0.92)' : 'rgba(209, 250, 229, 0.95)';
-                context.fillRect(startX + 6, top + 5, tw, 17);
+                const badgeY = Math.max(10, Math.min(top + 6, Math.max(yEntry, yTarget) - 24));
+                context.fillStyle = dark ? 'rgba(6, 78, 59, 0.94)' : 'rgba(209, 250, 229, 0.96)';
+                context.fillRect(startX + 6, badgeY, tw, 18);
                 context.fillStyle = dark ? '#6ee7b7' : '#047857';
-                context.fillText(txt, startX + 12, top + 17);
+                context.fillText(txt, startX + 12, badgeY + 13);
               }
             }
 
@@ -1265,9 +1266,10 @@ export default function NugaomProChart({
                 className={`${styles.segBtn} ${chartStyle === st.id ? styles.segBtnActive : ''}`}
                 onClick={() => setChartStyle(st.id)}
                 title={st.label}
+                aria-label={st.label}
               >
                 <Icon name={st.icon} size={14} />
-                <span className={styles.segLabel}>{st.label}</span>
+                {chartStyle === st.id && <span className={styles.segLabel}>{st.label}</span>}
               </button>
             ))}
           </div>
@@ -1331,7 +1333,7 @@ export default function NugaomProChart({
               onClick={() => setFitPlanInScale((v) => !v)}
               title="ปรับระยะแกนราคาให้เห็นครบทั้ง Entry, SL และ TP2"
             >
-              <span>{fitPlanInScale ? 'โฟกัสแท่งเทียน' : 'ขยายเห็น TP2'}</span>
+              <span>{fitPlanInScale ? 'แท่งเทียน' : 'เห็น TP2'}</span>
             </button>
           )}
           <button type="button" className={`${styles.cmdBtn} ${styles.autoBtn}`} onClick={autoFixView} title="Auto-Fit จัดระยะกราฟสวยพอดีจออัตโนมัติ (ดับเบิลคลิกกราฟได้)">
