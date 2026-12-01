@@ -1,8 +1,8 @@
 # Nugaom AI Pick (`market-signal-workspace`) — Agent Handoff
 
-> **Last updated:** 2026-12-01 08:00 ICT (Asia/Bangkok)
-> **Active Branch:** `fix/cloudflare-login-demo-scanner-ai` (GitHub source commit `a0afc09`)
-> **Live Production Release:** `nugaom-workspace-web:20261130-line-mobile`
+> **Last updated:** 2026-12-01 08:50 ICT (Asia/Bangkok)
+> **Active Branch:** `fix/cloudflare-login-demo-scanner-ai` (deployed GitHub source commit `6fa824e`)
+> **Live Production Release:** `nugaom-workspace-web:20261201-mobile-scan-6fa824e`
 > **Live Domain:** `https://nugaom.io`
 
 ---
@@ -16,7 +16,7 @@
 | **SSH Access** | `ssh root@193.168.195.49` (uses local default `~/.ssh/id_ed25519`) |
 | **App Path on VPS** | `/opt/nugaom-workspace` |
 | **Database** | `STORAGE_PROVIDER=sqlite` at `/var/lib/nugaom/nugaom.sqlite` (Docker volume `nugaom-workspace_web_data`, verified schema v29) |
-| **Docker Image** | `nugaom-workspace-web:20261130-line-mobile` (Dockerfile: `deploy/web-vps/Dockerfile`) |
+| **Docker Image** | `nugaom-workspace-web:20261201-mobile-scan-6fa824e` (Dockerfile: `deploy/web-vps/Dockerfile`) |
 | **Local Preview** | `cd market-signal-workspace && APP_ORIGIN=http://127.0.0.1:3099 npx next start -p 3099 -H 127.0.0.1` |
 
 ### Standard Zero-Guesswork Deploy Command
@@ -233,3 +233,8 @@ npm run build
 - ตารางหุ้นไทยขึ้นก่อนส่วนวิเคราะห์ ตัวกรองอยู่ในแผงพับ ผล DR คัดเด่นและผลทั้งหมดสลับจากชุดปุ่มเดียว แก้ปุ่มผลทั้งหมดเดิมที่เรียกตัวตั้งค่าที่ไม่มีอยู่
 - ตรวจรุ่น build ใน Chrome ด้วยฐานทดสอบ หน้าไทย DR US กดผลสแกน กราฟ หุ้นโปรด เครื่องมือ และตั้งเงื่อนไขได้ เปิดซ้ำจาก URL แล้วคงมุมมอง ตรวจสลับไทย → DR → TFEX และ back/forward ที่จอ 390×844 ตารางหุ้นไทยอยู่ที่ 158 px หลังแตะผลสแกน ตรวจจอ 320, 768 และ 1024 พิกเซลไม่ล้น แขกเข้าตัวอย่างและเห็นปุ่ม LINE ข้อผิดพลาด JavaScript จากหน้าเว็บ 0 พรีวิวในเครื่องพอร์ต 3117
 - production build ผ่าน ชุดทดสอบเต็มผ่าน 701 ล้มเหลว 0 ข้าม 3 และเทสต์เรนเดอร์รอบแก้สุดท้ายผ่าน 17/17 งานรอบเมนูอยู่ในสาขาเครื่อง
+
+- 2026-12-01 08:39 ICT · เริ่มเผยแพร่ commit `6fa824e` จากสาขา `fix/cloudflare-login-demo-scanner-ai` โดยตรวจ GitHub, รุ่น Docker ปัจจุบัน และหน้าเว็บก่อนเปลี่ยนรุ่น
+- 2026-12-01 08:50 ICT · push สาขา `fix/cloudflare-login-demo-scanner-ai` ถึง `6fa824e` แล้วปล่อย `20261201-mobile-scan-6fa824e` บน VPS ตรวจ SHA-256 ต้นทางก่อน build 1,371/1,371 และเทียบไฟล์ในคอนเทนเนอร์ 1,280/1,280 มี revision label ตรง commit เทสต์ในอิมเมจผ่าน 26/26 preflight SQLite ผ่าน คอนเทนเนอร์ healthy และ restart count 0 รุ่นเดิม `20261130-line-mobile` ยังเป็นอิมเมจสำหรับย้อนกลับ
+- เว็บจริง /thai, /dr, /us, /tfex, /account และ /api/health ตอบ 200 ทดสอบ Chrome เดสก์ท็อป 1440×900 และจำลองมือถือ 390×844 กับกว้าง 320 พิกเซล เดสก์ท็อปเห็นเมนูเดิมและเปิด Heatmap ได้ มือถือเห็นตัวอย่าง CPALL จากหน้าแรกและพบหุ้นตัวเดียวกันในตารางเมื่อแตะเข้าผลสแกน ตรวจตัวกรอง กราฟ หุ้นโปรด เครื่องมือ สลับตลาด และ DR ทั้งสองมุมมองผ่าน ไม่พบข้อผิดพลาด JavaScript ในเส้นทางที่ทดสอบ
+- ทดสอบเว็บจริงด้วยสถานะแขก เปิดตัวอย่างก่อนเข้า LINE แล้วตรวจการส่งต่อไป LINE OAuth จากปุ่มเข้าสู่ระบบโดยไม่ใช้บัญชีผู้ใช้ ทดสอบจากคอนเทนเนอร์แบบอ่านอย่างเดียวพบแท่ง 15 นาที PTT (Yahoo), AAPL80 (Settrade) และ AAPL (Yahoo) ตาม provider ที่สิทธิ์อนุญาต
