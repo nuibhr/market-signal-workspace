@@ -275,7 +275,9 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
    {account&&billing?.hasCustomer&&<button className="account-secondary" disabled={Boolean(busy)} onClick={()=>go('portal')}>จัดการบัตร / ใบเสร็จ / ยกเลิกต่ออายุ <ArrowUpRight size={15}/></button>}
    <button className="account-secondary" onClick={onRefresh}><RefreshCw size={14}/>ตรวจสิทธิ์ล่าสุด</button>
   </div>
-  <p className="account-fineprint">สมัครผ่านระบบ Stripe ที่ปลอดภัยระดับสากล ยกเลิกการต่ออายุได้ตลอดเวลาในหน้าจัดการสมาชิก สิทธิ์จะยังคงใช้ได้จนถึงวันสิ้นสุดรอบบิลที่คุณชำระไว้</p>
+  <p className="account-fineprint">
+   ชำระผ่านระบบ Stripe มาตรฐานสากล · ทดลองใช้ฟรี 7 วันเต็มสิทธิ์ก่อนตัดสินใจ · <strong>เมื่อชำระเงินแล้วขอสงวนสิทธิ์ไม่คืนเงินทุกกรณี (Non-Refundable)</strong> แต่สามารถกดยกเลิกการต่ออายุรอบถัดไปได้เองตลอดเวลาในหน้าจัดการสมาชิก โดยสิทธิ์จะยังใช้ได้จนถึงวันสิ้นสุดรอบที่ชำระไว้
+  </p>
  </section>;
 }
 

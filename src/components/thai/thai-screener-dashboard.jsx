@@ -538,22 +538,9 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    </div>}
 
    <div className={styles.viewSwitchRow}>
-    <div style={{display:'flex',gap:'8px',alignItems:'center',flexWrap:'wrap'}}>
-     <div className={styles.viewSwitchGroup} role="group" aria-label="สลับมุมมองการ์ดหรือตาราง">
-      <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='cards'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('cards')}>🃏 การ์ดเรดาร์ (แนะนำ)</button>
-      <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='table'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('table')}>📋 ตารางไว</button>
-     </div>
-     {isServerStrategy&&data?.hasMore&&(
-      <button
-       type="button"
-       className={styles.scanMapBtn}
-       disabled={busy}
-       onClick={()=>setBatchOffset(prev=>prev+(data.limit||8))}
-       title="สลับดูหุ้นชุดถัดไปจากทั้งจักรวาลที่ผ่านสูตรนี้"
-      >
-       {busy?'กำลังสลับชุด…':`🎲 สลับชุดหุ้นถัดไป (${Math.floor((data.offset||0)/(data.limit||8))+1}/${Math.max(1,Math.ceil((data.totalMatched||1)/(data.limit||8)))})`}
-      </button>
-     )}
+    <div className={styles.viewSwitchGroup} role="group" aria-label="สลับมุมมองการ์ดหรือตาราง">
+     <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='cards'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('cards')}>🃏 การ์ดเรดาร์ (แนะนำ)</button>
+     <button type="button" className={`${styles.viewSwitchBtn} ${viewMode==='table'?styles.viewSwitchBtnActive:''}`} onClick={()=>setViewMode('table')}>📋 ตารางไว</button>
     </div>
     <div className={styles.filters} style={{margin:0}}><label className={styles.search}>ค้นหาหุ้น<input aria-label="ค้นหาหุ้นไทยในตาราง" value={query} placeholder="ชื่อย่อ / บริษัท เช่น PTT" onChange={e=>setQuery(e.target.value)}/></label><details className={styles.advancedFilters}><summary>ตัวกรองเพิ่ม{[sector!=='all',sectorGroup!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length>0?' · ใช้อยู่ '+[sector!=='all',sectorGroup!=='all',peMax!==80,rsiMin!==0||rsiMax!==100,sort!=='quality'].filter(Boolean).length:''}</summary><div className={styles.advancedControls}><label>Sector · provider<select aria-label="กรองกลุ่มหุ้น" value={sector} onChange={e=>setSector(e.target.value)}><option value="all">ทุกกลุ่ม</option>{sectors.map(s=><option key={s}>{s}</option>)}<option value="unknown">ข้อมูลกลุ่มไม่พร้อม</option></select></label><label>P/E ≤ {peMax===80?'ทั้งหมด':peMax}<input type="range" aria-label="P/E สูงสุด" min="1" max="80" value={peMax} disabled={!hasPe} onChange={e=>setPeMax(Number(e.target.value))}/>{!hasPe&&<small>กำลังรอข้อมูล P/E</small>}</label><label>RSI {rsiMin}–{rsiMax}<div className={styles.ranges}><input type="range" aria-label="RSI ต่ำสุด" min="0" max="100" value={rsiMin} onChange={e=>setRsiMin(Math.min(Number(e.target.value),rsiMax))}/><input type="range" aria-label="RSI สูงสุด" min="0" max="100" value={rsiMax} onChange={e=>setRsiMax(Math.max(Number(e.target.value),rsiMin))}/></div></label><label>เรียงตาม<select aria-label="เรียงหุ้นไทย" value={sort} onChange={e=>setSort(e.target.value)}><option value="quality">คะแนน &amp; EMA</option><option value="rvol">RVOL</option><option value="rs">RS vs SET</option><option value="change">% เปลี่ยนแปลง</option><option value="symbol">ชื่อย่อ</option></select></label></div></details><button type="button" aria-pressed={savedOnly} onClick={()=>setSavedOnly(v=>!v)}>★ หุ้นโปรด {favorites.length}</button>{viewMode==='table'&&<button type="button" aria-pressed={showMetrics} onClick={()=>setShowMetrics(v=>!v)}>{showMetrics?'ซ่อน RSI / P/E / RVOL':'แสดง RSI / P/E / RVOL'}</button>}<button type="button" onClick={reset}>ล้างตัวกรอง</button></div>
    </div>
@@ -594,23 +581,13 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
    <footer className={styles.pagination}>
     <span>
      {isServerStrategy
-      ? `แสดง ${filtered.length} ตัว จากหุ้นผ่านสูตรทั้งหมด ${data.totalMatched} ตัว (สแกนครบ ${data.universeTotal} ตัวทั้ง SET100+mai) · รีเฟรชราคาสดอัตโนมัติ`
+      ? `คัดเฉพาะ Top ${filtered.length} ตัวเด่นที่สุดจากหุ้นผ่านสูตร ${data.totalMatched} ตัว (สแกนครบ ${data.universeTotal} ตัวทั้ง SET100+mai) · รีเฟรชราคาสดอัตโนมัติ`
       : `${filtered.length}/${displayRows.length} ตัว · หน้าละ ${pageSize} · ${!isUnlocked?'โหมดตัวอย่างผู้เยี่ยมชม (ปลดล็อกแผนด้วยสิทธิ์สมาชิก)':rawRows.length?(data?.dataMode==='daily-snapshot'?'ผลส่วนกลางรอบรายวัน + รีเฟรชราคาสด':'คัดใหม่รายตัวทุก 10 นาที + รีเฟรชราคาสด'):'ชุดอ้างอิง SET100 พร้อมโลโก้และแผนเทรด'}`}
     </span>
     <div>
-     {isServerStrategy&&data?.hasMore?(
-      <>
-       <button disabled={busy||(data.offset||0)===0} onClick={()=>setBatchOffset(prev=>Math.max(0,prev-(data.limit||8)))}>ชุดก่อนหน้า</button>
-       <span>ชุด {Math.floor((data.offset||0)/(data.limit||8))+1}/{Math.max(1,Math.ceil((data.totalMatched||1)/(data.limit||8)))}</span>
-       <button disabled={busy} onClick={()=>setBatchOffset(prev=>prev+(data.limit||8))}>ชุดถัดไป 🎲</button>
-      </>
-     ):(
-      <>
-       <button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button>
-       <span>{current}/{pages}</span>
-       <button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button>
-      </>
-     )}
+     <button disabled={current===1} onClick={()=>setPage(current-1)}>ก่อนหน้า</button>
+     <span>{current}/{pages}</span>
+     <button disabled={current===pages} onClick={()=>setPage(current+1)}>ถัดไป</button>
     </div>
    </footer>
  </section>;

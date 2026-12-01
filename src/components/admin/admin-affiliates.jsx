@@ -84,9 +84,21 @@ export default function AdminAffiliates() {
             <h2><Gift size={18} style={{ verticalAlign: '-3px', marginRight: '6px' }} />ระบบพาร์ทเนอร์ Affiliate (ส่วนแบ่งค่าแนะนำ 30%)</h2>
             <p>แชร์ลิงก์ให้ลูกค้ากดเข้าเว็บ ล็อกอิน LINE และสมัครแพ็กเกจ (BASIC / PRO VIP) รับค่าคอมมิชชั่น 30% อัตโนมัติทุกบิล</p>
           </div>
-          <button type="button" className="account-secondary" onClick={load} disabled={loading}>
-            <RefreshCw size={15} /> {loading ? 'กำลังโหลด' : 'รีเฟรช'}
-          </button>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {data?.isSuper && (
+              <>
+                <a href="/api/admin/affiliates?format=csv&scope=payout" className="account-primary" style={{ textDecoration: 'none', padding: '8px 12px', fontSize: '12.5px' }}>
+                  📥 Export โอนรอบวันที่ 5 (≥฿500)
+                </a>
+                <a href="/api/admin/affiliates?format=csv&scope=all" className="account-secondary" style={{ textDecoration: 'none', padding: '8px 12px', fontSize: '12.5px' }}>
+                  📥 Export ประวัติคอมฯ CSV
+                </a>
+              </>
+            )}
+            <button type="button" className="account-secondary" onClick={load} disabled={loading}>
+              <RefreshCw size={15} /> {loading ? 'กำลังโหลด' : 'รีเฟรช'}
+            </button>
+          </div>
         </div>
 
         {error && <div className="account-alert error" role="alert"><CircleAlert size={16} />{error}</div>}

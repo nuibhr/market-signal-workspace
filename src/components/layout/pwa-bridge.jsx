@@ -26,7 +26,7 @@ export default function PwaBridge() {
     setStandalone(installed);
     setIosSafari(isIosSafari(window));
     try {
-      setDismissed(window.localStorage.getItem(DISMISS_KEY) === '1');
+      setDismissed(window.localStorage.getItem(DISMISS_KEY) === '1' || window.sessionStorage.getItem(DISMISS_KEY) === '1');
     } catch {
       setDismissed(false);
     }
@@ -46,6 +46,19 @@ export default function PwaBridge() {
       window.removeEventListener('appinstalled', onAppInstalled);
     };
   }, []);
+
+  // Auto-hide install banner cleanly after 12 seconds so it never blocks the screen permanently
+  useEffect(() => {
+    if (standalone || dismissed || showIosGuide) return undefined;
+    if (!deferredPrompt && !iosSafari) return undefined;
+    const timer = window.setTimeout(() => {
+      setDismissed(true);
+      try {
+        window.sessionStorage.setItem(DISMISS_KEY, '1');
+      } catch {}
+    }, 12000);
+    return () => window.clearTimeout(timer);
+  }, [standalone, dismissed, showIosGuide, deferredPrompt, iosSafari]);
 
   if (!pathname || pathname.startsWith('/admin') || standalone || dismissed) {
     return null;
@@ -86,10 +99,10 @@ export default function PwaBridge() {
       aria-label="ติดตั้งแอป Nugaom ลงมือถือ"
       style={{
         position: 'fixed',
-        right: '12px',
-        bottom: 'calc(76px + env(safe-area-inset-bottom, 0px))',
+        left: '12px',
+        bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
         zIndex: 1200,
-        maxWidth: 'min(340px, calc(100vw - 24px))',
+        maxWidth: 'min(320px, calc(100vw - 24px))',
         background: 'rgba(15, 23, 42, 0.94)',
         color: '#f8fafc',
         border: '1px solid rgba(56, 189, 248, 0.35)',

@@ -5,12 +5,19 @@ import {
   getAffiliateProfile,
   listAffiliateDashboard,
   markAffiliateCommissionStatus,
+  MIN_PAYOUT_THB,
   recordManualAffiliateCommission,
 } from '../../../../membership/affiliates.mjs';
 import { rateLimit, readJsonBody, requestErrorResponse } from '../../../../security/request-guard.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+function csvCell(value) {
+  const raw = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
 
 async function canAccessAffiliateDashboard(member) {
   if (!member?.id) return false;
@@ -26,11 +33,67 @@ export async function GET(request) {
     return Response.json({ error: 'FORBIDDEN' }, { status: 403, headers: privateHeaders });
   }
   const q = new URL(request.url).searchParams;
+  const format = q.get('format') || 'json';
   const dashboard = await listAffiliateDashboard(member, {
     status: q.get('status') || 'all',
     source: q.get('source') || 'all',
     q: q.get('q') || '',
   });
+
+  if (format === 'csv' && isAdmin(member)) {
+    const scope = q.get('scope') || 'payout';
+    const day = new Date().toISOString().slice(0, 10);
+    if (scope === 'payout') {
+      const header = ['ชื่อพาร์ทเนอร์', 'รหัสแนะนำ', 'อัตราคอม (%)', 'พร้อมเพย์ / เลขบัญชีรับโอน', 'ลูกค้าจ่ายแล้ว (คน)', 'ยอดรอโอน (บาท)', 'เกณฑ์โอนขั้นต่ำ 500 บ.'];
+      const eligible = (dashboard.partners || []).filter((p) => Number(p.pending_commission_thb || 0) >= MIN_PAYOUT_THB);
+      const lines = [header.map(csvCell).join(',')];
+      for (const p of eligible) {
+        lines.push([
+          p.partner_name || '',
+          p.code || '',
+          p.commission_rate_pct ?? 30,
+          p.payout_note || '(ยังไม่กรอกพร้อมเพย์)',
+          p.active_subscribers ?? 0,
+          Number(p.pending_commission_thb || 0).toFixed(2),
+          'ถึงเกณฑ์โอน',
+        ].map(csvCell).join(','));
+      }
+      return new Response(`\uFEFF${lines.join('\r\n')}`, {
+        status: 200,
+        headers: {
+          ...privateHeaders,
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': `attachment; filename="nugaom-affiliate-payout-500plus-${day}.csv"`,
+        },
+      });
+    }
+
+    const header = ['วันที่เกิดรายการ', 'พาร์ทเนอร์', 'รหัส', 'ลูกค้าที่แนะนำ', 'แพ็กเกจ', 'ยอดขาย (บาท)', 'ค่าคอม (บาท)', 'สถานะ', 'เลขบิล/อ้างอิง', 'หมายเหตุโอน'];
+    const lines = [header.map(csvCell).join(',')];
+    for (const c of dashboard.commissions || []) {
+      lines.push([
+        c.created_at ? new Date(c.created_at).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'short', timeStyle: 'short' }) : '',
+        c.partner_name || '',
+        c.referral_code || '',
+        c.referred_member_name || '',
+        c.plan_id || '',
+        Number(c.gross_amount_thb || 0).toFixed(2),
+        Number(c.commission_thb || 0).toFixed(2),
+        c.status || '',
+        c.invoice_id || '',
+        c.payout_note || '',
+      ].map(csvCell).join(','));
+    }
+    return new Response(`\uFEFF${lines.join('\r\n')}`, {
+      status: 200,
+      headers: {
+        ...privateHeaders,
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="nugaom-affiliate-commissions-${day}.csv"`,
+      },
+    });
+  }
+
   return Response.json(dashboard, { headers: privateHeaders });
 }
 

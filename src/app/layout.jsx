@@ -25,6 +25,7 @@ import SharedDataNotice from '../components/layout/shared-data-notice.jsx';
 import ReferralTracker from '../components/account/referral-tracker.jsx';
 import LiffBridge from '../components/account/liff-bridge.jsx';
 import PwaBridge from '../components/layout/pwa-bridge.jsx';
+import FloatingLineOa from '../components/layout/floating-line-oa.jsx';
 
 export const metadata = {
   title: 'Nugaom AI Pick — Market Intelligence Workspace',
@@ -63,7 +64,7 @@ export default function RootLayout({ children }) {
           rel="stylesheet"
         />
       </head>
-      <body data-theme="dark"><MonitorProvider><AssistantProvider><LiffBridge/><PwaBridge/><Suspense fallback={null}><ReferralTracker/></Suspense><SharedDataNotice/>{children}</AssistantProvider></MonitorProvider></body>
+      <body data-theme="dark"><MonitorProvider><AssistantProvider><LiffBridge/><PwaBridge/><Suspense fallback={null}><ReferralTracker/></Suspense><SharedDataNotice/>{children}<FloatingLineOa/></AssistantProvider></MonitorProvider></body>
     </html>
   );
 }

@@ -5,6 +5,8 @@ import { isDemoIdentity } from './demo-policy.mjs';
 
 export const REFERRAL_COOKIE = 'nugaom_ref';
 export const DEFAULT_COMMISSION_RATE_PCT = 30;
+export const MIN_PAYOUT_THB = 500;
+export const PAYOUT_DAY_OF_MONTH = 5;
 
 export function normalizeReferralCode(raw) {
   const code = String(raw ?? '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
@@ -377,5 +379,96 @@ export async function listAffiliateDashboard(actor, options = {}) {
     commissions,
     referrals,
     candidates,
+  };
+}
+
+export async function enrollSelfAffiliatePartner(member, { customCode = '', payoutNote = '' } = {}) {
+  if (!member?.id) throw new Error('LOGIN_REQUIRED');
+  if (isDemoIdentity(member)) throw new Error('DEMO_READ_ONLY');
+
+  const safeNote = String(payoutNote ?? '').trim().slice(0, 200);
+  const now = new Date().toISOString();
+  const existing = await storage.first('SELECT * FROM affiliate_partners WHERE member_id = ?', member.id);
+  if (existing) {
+    await storage.run(
+      'UPDATE affiliate_partners SET payout_note = ?, updated_at = ? WHERE member_id = ?',
+      safeNote,
+      now,
+      member.id
+    );
+    return storage.first('SELECT * FROM affiliate_partners WHERE member_id = ?', member.id);
+  }
+
+  let cleanCode = null;
+  if (String(customCode || '').trim()) {
+    cleanCode = normalizeReferralCode(customCode);
+    if (!cleanCode) throw new Error('INVALID_REFERRAL_CODE');
+    const taken = await storage.first('SELECT member_id FROM affiliate_partners WHERE code = ?', cleanCode);
+    if (taken && taken.member_id !== member.id) throw new Error('REFERRAL_CODE_TAKEN');
+  } else {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const candidate = `NUG${randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+      const taken = await storage.first('SELECT member_id FROM affiliate_partners WHERE code = ?', candidate);
+      if (!taken) {
+        cleanCode = candidate;
+        break;
+      }
+    }
+    if (!cleanCode) cleanCode = `NUG${Date.now().toString(36).toUpperCase()}`;
+  }
+
+  await storage.run(
+    `INSERT INTO affiliate_partners
+      (member_id, code, commission_rate_pct, status, payout_note, created_by, created_at, updated_at)
+     VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`,
+    member.id,
+    cleanCode,
+    DEFAULT_COMMISSION_RATE_PCT,
+    safeNote,
+    member.id,
+    now,
+    now
+  );
+  return storage.first('SELECT * FROM affiliate_partners WHERE member_id = ?', member.id);
+}
+
+export async function getSelfAffiliateSummary(member) {
+  if (!member?.id || isDemoIdentity(member)) {
+    return { enrolled: false, minPayoutThb: MIN_PAYOUT_THB, payoutDayOfMonth: PAYOUT_DAY_OF_MONTH, partner: null, stats: null };
+  }
+  const partner = await storage.first('SELECT * FROM affiliate_partners WHERE member_id = ?', member.id);
+  if (!partner) {
+    return { enrolled: false, minPayoutThb: MIN_PAYOUT_THB, payoutDayOfMonth: PAYOUT_DAY_OF_MONTH, partner: null, stats: null };
+  }
+  const refRow = await storage.first(
+    'SELECT COUNT(*) AS n FROM members WHERE referred_by_member_id = ?',
+    member.id
+  );
+  const commRow = await storage.first(
+    `SELECT
+       COUNT(DISTINCT CASE WHEN status <> 'cancelled' THEN referred_member_id END) AS paid_subscribers,
+       COALESCE(SUM(CASE WHEN status <> 'cancelled' THEN gross_amount_thb ELSE 0 END), 0) AS total_gross_thb,
+       COALESCE(SUM(CASE WHEN status = 'pending' THEN commission_thb ELSE 0 END), 0) AS pending_thb,
+       COALESCE(SUM(CASE WHEN status = 'paid' THEN commission_thb ELSE 0 END), 0) AS paid_thb
+     FROM affiliate_commissions
+     WHERE affiliate_member_id = ?`,
+    member.id
+  );
+  const pendingThb = Math.round(Number(commRow?.pending_thb || 0) * 100) / 100;
+  const paidThb = Math.round(Number(commRow?.paid_thb || 0) * 100) / 100;
+  const totalGrossThb = Math.round(Number(commRow?.total_gross_thb || 0) * 100) / 100;
+  return {
+    enrolled: true,
+    minPayoutThb: MIN_PAYOUT_THB,
+    payoutDayOfMonth: PAYOUT_DAY_OF_MONTH,
+    partner,
+    stats: {
+      referredCount: Number(refRow?.n || 0),
+      paidSubscribers: Number(commRow?.paid_subscribers || 0),
+      pendingThb,
+      paidThb,
+      totalGrossThb,
+      readyForPayout: pendingThb >= MIN_PAYOUT_THB,
+    },
   };
 }

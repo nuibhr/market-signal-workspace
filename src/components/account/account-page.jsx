@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, BarChart3, CalendarClock, Check, Cir
 import { lineLoginHref } from '../../membership/return-path.mjs';
 import BillingPanel from './billing-panel.jsx';
 import QuickSupportCard from './quick-support-card.jsx';
+import AffiliateSelfServeCard from './affiliate-self-serve.jsx';
 import MemberAvatar from './member-avatar.jsx';
 import AmbientLiquidGlass from '../landing/ambient-liquid-glass.jsx';
 import { AiCreditsPanel } from '../assistant/ai-credits-panel.jsx';
@@ -489,6 +490,7 @@ export default function AccountPage({initialData=null, returnTo=null}) {
               </div>
             </section>
             <BillingPanel account={account} rights={rights} billing={data.billing} onRefresh={refresh}/>
+            <AffiliateSelfServeCard account={account} />
             <QuickSupportCard
               account={account}
               rights={rights}

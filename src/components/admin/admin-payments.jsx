@@ -53,9 +53,18 @@ export default function AdminPayments({ onSelectMember }) {
               {summary?.mode ? ` · โหมด ${summary.mode.toUpperCase()}` : ''}
             </p>
           </div>
-          <button type="button" className="account-secondary" onClick={resource.reload} disabled={resource.loading}>
-            <RefreshCw size={15} /> {resource.loading ? 'กำลังโหลด' : 'รีเฟรช'}
-          </button>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <a
+              href={`/api/admin/payments?format=csv&q=${encodeURIComponent(search)}&plan=${encodeURIComponent(plan)}&interval=${encodeURIComponent(interval)}`}
+              className="account-secondary"
+              style={{ textDecoration: 'none' }}
+            >
+              📥 Export ยอดขาย CSV
+            </a>
+            <button type="button" className="account-secondary" onClick={resource.reload} disabled={resource.loading}>
+              <RefreshCw size={15} /> {resource.loading ? 'กำลังโหลด' : 'รีเฟรช'}
+            </button>
+          </div>
         </div>
 
         <ResourceNotice resource={resource} />
