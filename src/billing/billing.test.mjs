@@ -327,7 +327,7 @@ test('PromptPay QR membership checkout grants 30-day PRO VIP access, records led
   const res = await checkout(m, 'pro', { interval: 'month', method: 'promptpay', stripe });
   assert.equal(res.url, 'https://checkout.stripe.com/c/pay/cs_test_promptpay_pro');
   assert.equal(createdParams.mode, 'payment');
-  assert.deepEqual(createdParams.payment_method_types, ['promptpay']);
+  assert.deepEqual(createdParams.allowed_payment_method_types, ['promptpay']);
   assert.equal(createdParams.line_items[0].price_data.currency, 'thb');
   assert.equal(createdParams.line_items[0].price_data.unit_amount, 39900);
   assert.equal(createdParams.metadata.kind, 'promptpay_membership_v1');
@@ -380,4 +380,22 @@ test('PromptPay QR membership checkout grants 30-day PRO VIP access, records led
   assert.equal(paidRow.amount_paid_satang, 39900);
   assert.equal(paidRow.plan_id, 'pro');
   assert.ok(paidRow.invoice_number.startsWith('PP-'));
+
+  // Full refund via Stripe Dashboard automatically marks payment refunded and revokes PromptPay pass
+  const refundBody = JSON.stringify({
+    id: `evt_${randomUUID()}`,
+    type: 'charge.refunded',
+    created: Math.floor(Date.now() / 1000) + 10,
+    livemode: false,
+    data: { object: { object: 'charge', payment_intent: 'pi_test_promptpay_pro_1', amount: 39900, amount_refunded: 39900, refunded: true } },
+  });
+  const refundSig = signer.webhooks.generateTestHeaderString({ payload: refundBody, secret: process.env.STRIPE_WEBHOOK_SECRET });
+  const refundRes = await webhookHandler(new Request('http://localhost/stripe', {
+    method: 'POST', headers: { 'stripe-signature': refundSig }, body: refundBody,
+  }), { stripe, secret: process.env.STRIPE_WEBHOOK_SECRET });
+  assert.equal(refundRes.status, 200);
+  const afterRefundPay = await storage.first('SELECT status FROM billing_payments WHERE invoice_id=?', 'pi_test_promptpay_pro_1');
+  assert.equal(afterRefundPay.status, 'refunded');
+  const afterRefundRights = membershipFor(await withBilling(m));
+  assert.notEqual(afterRefundRights.tier, 'subscriber');
 });

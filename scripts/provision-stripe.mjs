@@ -79,6 +79,7 @@ const WEBHOOK_EVENTS = [
   'customer.subscription.deleted',
   'customer.subscription.paused',
   'customer.subscription.resumed',
+  'charge.refunded',
 ];
 
 async function findOrCreateProduct(metaKey, name, description) {

@@ -97,7 +97,7 @@ export async function checkout(member,planId,{stripe=stripeClient(),now=Math.flo
       ? {
           customer,
           mode:'payment',
-          payment_method_types:['promptpay'],
+          allowed_payment_method_types:['promptpay'],
           adaptive_pricing:{enabled:false},
           line_items:[{
             quantity:1,
@@ -385,4 +385,61 @@ export async function fulfillPromptPayMembership(event,{stripe=stripeClient()}={
     }catch{}
   }
   return {processed,method:'promptpay',paidUntil:periodEnd};
+}
+
+export function isRefundEvent(event){
+  return event?.type==='charge.refunded'&&event?.data?.object?.object==='charge';
+}
+
+export async function applyStripeRefundEvent(event){
+  const mode=stripeMode();
+  const charge=event?.data?.object;
+  if(typeof event?.id!=='string'||!/^evt_/.test(event.id)||!Number.isInteger(event.created)||event.livemode!==(mode==='live')||!charge){
+    throw Error('INVALID_STRIPE_EVENT');
+  }
+  if(await storage.first('SELECT event_id FROM billing_events WHERE event_id=?',event.id))return {duplicate:true};
+
+  const fullRefund=Boolean(charge.refunded||(Number(charge.amount_refunded||0)>0&&Number(charge.amount_refunded)>=Number(charge.amount||0)));
+  const invoiceId=idOf(charge.invoice);
+  const paymentIntent=idOf(charge.payment_intent);
+  const targetKey=invoiceId||paymentIntent||'';
+  if(!targetKey)return {ignored:true};
+
+  const paymentRow=await storage.first(
+    'SELECT invoice_id, member_id, subscription_id FROM billing_payments WHERE mode=? AND (invoice_id=? OR invoice_id=?) LIMIT 1',
+    mode,invoiceId||'',paymentIntent||''
+  );
+  if(!paymentRow)return {ignored:true};
+
+  const nowIso=new Date().toISOString();
+  const mutation=randomUUID();
+  const nextStatus=fullRefund?'refunded':'partially_refunded';
+  const queries=[
+    op('INSERT OR IGNORE INTO billing_events(event_id,mode,event_created,mutation_token,received_at) VALUES(?,?,?,?,?)',event.id,mode,event.created,mutation,nowIso),
+    op(`UPDATE billing_payments SET status=? WHERE invoice_id=? AND mode=? AND EXISTS(SELECT 1 FROM billing_events WHERE event_id=? AND mutation_token=?)`,
+      nextStatus,paymentRow.invoice_id,mode,event.id,mutation),
+  ];
+
+  if(fullRefund){
+    queries.push(
+      op(`UPDATE affiliate_commissions SET status='cancelled', payout_note='คืนเงินผ่าน Stripe (Refund)' WHERE invoice_id=? AND status='pending' AND EXISTS(SELECT 1 FROM billing_events WHERE event_id=? AND mutation_token=?)`,
+        paymentRow.invoice_id,event.id,mutation)
+    );
+    if(paymentRow.subscription_id?.startsWith('pp_')){
+      queries.push(
+        op(`UPDATE billing_subscriptions SET status='canceled', plan_id=NULL, paid_until=NULL, updated_at=? WHERE subscription_id=? AND mode=? AND EXISTS(SELECT 1 FROM billing_events WHERE event_id=? AND mutation_token=?)`,
+          nowIso,paymentRow.subscription_id,mode,event.id,mutation)
+      );
+    }
+  }
+
+  const res=await storage.batch(queries);
+  const processed=Boolean(res[1]?.changes);
+  if(processed&&fullRefund&&paymentRow.subscription_id?.startsWith('pp_')){
+    try{
+      const {kickMemberFromVipIfExpired}=await import('../notifications/vip-access.mjs');
+      await kickMemberFromVipIfExpired(paymentRow.member_id,{reason:'STRIPE_PROMPTPAY_REFUNDED'});
+    }catch{}
+  }
+  return {processed,refundStatus:nextStatus};
 }
