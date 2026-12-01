@@ -26,19 +26,20 @@ export default function TfexChart({ bars = [], overlays = null, setup = null, th
       timeZone="Asia/Bangkok"
       pricePrecision={1}
       minMove={0.1}
-      height={390}
+      height={500}
       plan={plan}
       overlays={overlays}
       initialToggles={{
         ema: true,
+        bb: false,
+        vwap: true,
         plan: true,
         smc: false,
-        pivots: true,
+        pivots: false,
         volume: true,
         rsi: false,
         macd: false,
       }}
-      compact
       ariaLabel={`กราฟแท่งเทียน ${symbol} ${frame} พร้อมระดับราคาและเส้น EMA`}
     />
   );

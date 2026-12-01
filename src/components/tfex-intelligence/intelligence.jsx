@@ -174,41 +174,45 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
 
   const content = (
     <main className={embedded ? styles.embeddedMain : styles.main}>
-      <div className={embedded ? styles.embeddedBar : styles.heading}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: embedded ? '20px' : '26px', fontWeight: 800 }}>TFEX Intelligence · SET50 &amp; Gold Online</h2>
-          <p className={styles.small}>สแกนแผนเทรด SET50 และทองคำ (Gold Online) พร้อมกราฟ Pro Chart v5 ใน Workspace เดียว</p>
+      {!embedded && (
+        <div className={styles.heading}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800 }}>TFEX Intelligence · SET50 &amp; Gold Online</h1>
+            <p className={styles.small}>สแกนแผนเทรด SET50 และทองคำ (Gold Online) พร้อมกราฟ SuperChart v5.2 ใน Workspace เดียว</p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {demo ? <DataBadge quality="DEMO"/> : <DataBadge quality={quality}/>}
+          </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          {demo ? <DataBadge quality="DEMO"/> : <DataBadge quality={quality}/>}
-          {embedded && (
-            <button
-              type="button"
-              className={styles.topLink}
-              onClick={() => setModeState(demo ? 'market' : 'demo')}
-            >
-              {demo ? 'สลับดูข้อมูลจริง' : 'ดูโหมด DEMO'} <ArrowRight size={14}/>
-            </button>
-          )}
-        </div>
-      </div>
-      {demo && <div className={styles.banner}><ShieldCheck size={17}/><span>โหมด DEMO พรีวิว — ราคา ต้นทุน และสัญญาเป็นข้อมูลจำลองเพื่อสาธิตเครื่องมือและกราฟ Pro</span></div>}
+      )}
+      {!embedded && demo && <div className={styles.banner}><ShieldCheck size={17}/><span>โหมด DEMO พรีวิว — ราคา ต้นทุน และสัญญาเป็นข้อมูลจำลองเพื่อสาธิตเครื่องมือและกราฟ Pro</span></div>}
       <section className={styles.compassBar} aria-label="เข็มทิศตลาดและรอบเวลา TFEX">
         <div className={styles.compassCopy}>
           <strong>
-            🧭 เข็มทิศตลาด ({product === 'S50' ? 'SET50 Futures' : 'Gold Online'}):{' '}
-            {decision === 'LONG' ? '🟢 โมเมนตัมฝั่งซื้อ — เอื้อหุ้นใหญ่ / ฝั่ง Long' : decision === 'SHORT' ? '🔴 แรงขายกดดัน — ระวังแรงเทขาย / ฝั่ง Short' : '🟡 พักตัวรอสัญญาณชัด — เน้นเฝ้าโซนสำคัญ'}
+            เข็มทิศตลาด ({product === 'S50' ? 'SET50 Futures' : 'Gold Online'}):{' '}
+            {decision === 'LONG' ? '● โมเมนตัมฝั่งซื้อ — เอื้อหุ้นใหญ่ / ฝั่ง Long' : decision === 'SHORT' ? '● แรงขายกดดัน — ระวังแรงเทขาย / ฝั่ง Short' : '● พักตัวรอสัญญาณชัด — เน้นเฝ้าโซนสำคัญ'}
           </strong>
           <small>
+            {demo ? 'โหมด DEMO พรีวิว · ' : ''}
             {product === 'S50'
-              ? 'สายหุ้นไทยใช้ดูทิศตลาด SET50 ก่อนเข้าซื้อหุ้นใหญ่ · สมาชิก PRO VIP ปลดล็อกโซนเข้าและแจ้งเตือนสด'
+              ? 'สายหุ้นไทยใช้ดูทิศตลาด SET50 ก่อนเข้าซื้อหุ้นใหญ่ · PRO VIP ปลดล็อกฟีดสดและแจ้งเตือน'
               : 'สายทองคำเทรดได้ยาวถึง 03:00 น. เหมาะกับคนทำงานประจำที่เฝ้าจอรอบค่ำ'}
           </small>
         </div>
         <div className={styles.sessionPills}>
-          <span className={`${styles.sessionPill} ${activeSession === 'morning' ? styles.sessionPillActive : ''}`}>☀️ เช้า 09:45–12:30</span>
-          <span className={`${styles.sessionPill} ${activeSession === 'afternoon' ? styles.sessionPillActive : ''}`}>🌤️ บ่าย 14:15–16:55</span>
-          <span className={`${styles.sessionPill} ${activeSession === 'night' ? styles.sessionPillActive : ''}`}>🌙 ทองคำค่ำ 18:50–03:00</span>
+          <span className={`${styles.sessionPill} ${activeSession === 'morning' ? styles.sessionPillActive : ''}`}>เช้า 09:45–12:30</span>
+          <span className={`${styles.sessionPill} ${activeSession === 'afternoon' ? styles.sessionPillActive : ''}`}>บ่าย 14:15–16:55</span>
+          <span className={`${styles.sessionPill} ${activeSession === 'night' ? styles.sessionPillActive : ''}`}>ทองคำค่ำ 18:50–03:00</span>
+          {embedded && (
+            <button
+              type="button"
+              className={styles.topLink}
+              style={{ minHeight: '30px', padding: '0 10px', fontSize: '11.5px', fontWeight: 700 }}
+              onClick={() => setModeState(demo ? 'market' : 'demo')}
+            >
+              {demo ? 'สลับดูข้อมูลจริง' : 'ดูโหมด DEMO'} <ArrowRight size={13}/>
+            </button>
+          )}
         </div>
       </section>
       {feed.offline && <div className={styles.notice} role="status">ออฟไลน์ · ระบบจะเชื่อมต่อใหม่เมื่อออนไลน์</div>}
@@ -232,7 +236,7 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
             <p className={styles.small}>{snapshot.observedAt ? stamp(snapshot.observedAt) : 'รอเวลาอ้างอิง'}</p></div>
           {bars.length ? <Chart symbol={contract?.symbol ?? product} bars={bars} overlays={scan?.overlays} setup={setup} theme={theme} frame={frame}/> :
             <div className={feed.loading ? styles.chartSkeleton : styles.emptyChart} role="status">{feed.loading ? 'กำลังโหลดแท่งราคา…' : 'ยังไม่มีแท่งราคาสำหรับกรอบนี้'}</div>}
-          <div className={styles.chartFoot}><span>Nugaom Pro Chart v5 · EMA 20/50/200 · RSI · MACD</span><span>กล่องเป้า/คัท · ตีเส้น · แคปรูป</span></div>
+          <div className={styles.chartFoot}><span>Nugaom SuperChart v5.2 · Auto-Fit · EMA · BB · VWAP · RSI · MACD</span><span>Fibonacci · Long/Short 2R · Magnet OHLC · ดับเบิลคลิกเพื่อ Auto-Fit</span></div>
         </section>
       </div>
       <div className={styles.toolGrid}>

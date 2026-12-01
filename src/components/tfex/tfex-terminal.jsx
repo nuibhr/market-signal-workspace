@@ -455,20 +455,12 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
         <div className={styles.brand}>
           <div className={styles.eyebrow}>
             <span className={styles.eyebrowDot} />
-            TFEX &amp; SET50 OPTIONS PRO TERMINAL
+            NUGAOM DERIVATIVES DESK · SET50 &amp; GOLD ONLINE
           </div>
           <h2 className={styles.title}>
-            <span>⚡ ศูนย์บัญชาการอนุพันธ์และออปชัน</span>
-            <span className={styles.titleBadge}>Real API Feed</span>
+            <span>ศูนย์บัญชาการ TFEX &amp; Options</span>
+            <span className={styles.titleBadge}>{marketLocked ? 'DEMO PREVIEW' : 'INSTITUTIONAL DESK'}</span>
           </h2>
-          <div className={styles.headerMetricsRow}>
-            <span className={styles.headerMetricPill}>Options Chain</span>
-            <span className={styles.headerMetricPill}>PCR {pcrRatio}</span>
-            <span className={styles.headerMetricPill}>Max Pain {valueText(maxPainStrike, 0)} · {chainFeed.data?.summary?.covered ?? 0} strikes</span>
-            <span className={styles.headerMetricPill}>Margin Shield</span>
-            <span className={styles.headerMetricPill}>2R Sizing</span>
-            <span className={styles.headerMetricPill}>Journal ({plans.length})</span>
-          </div>
         </div>
 
         {/* Contract Ticker Strip */}
@@ -494,14 +486,14 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
         </div>
       </div>
 
-      {/* ─── Cyber Command Bar (Navigation Tabs) ─── */}
+      {/* ─── Institutional Command Bar (6 Tabs Visible Together) ─── */}
       <nav className={styles.commandBar} aria-label="เมนูระบบเทอร์มินัล TFEX">
         <div className={styles.commandTabsGroup}>
           <button type="button" className={`${styles.commandTab} ${activeTab === 'intelligence' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('intelligence')}>
             <div className={styles.commandTabHeader}>
-              <span className={styles.commandTabIcon} style={{ color: '#34d399' }}>🎯</span>
+              <span className={styles.commandTabIcon} style={{ color: '#34d399' }}>●</span>
               <span className={styles.commandTabTitle}>TFEX Intelligence</span>
-              <span className={styles.commandTabBadge}>S50 · ทองคำ Pro</span>
+              <span className={styles.commandTabBadge}>Pro</span>
             </div>
           </button>
 
@@ -516,11 +508,7 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
           <button type="button" className={`${styles.commandTab} ${activeTab === 'margin' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('margin')}>
             <div className={styles.commandTabHeader}>
               <span className={styles.commandTabIcon} style={{ color: '#22d3ee' }}>⚡</span>
-              <span className={styles.commandTabTitle}>What-If Simulator</span>
-              <span className={styles.commandTabBadge}>
-                <span className={styles.livePulseDot} />
-                Live Lab
-              </span>
+              <span className={styles.commandTabTitle}>What-If Lab</span>
             </div>
           </button>
 
@@ -528,28 +516,27 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
             <div className={styles.commandTabHeader}>
               <span className={styles.commandTabIcon} style={{ color: '#38bdf8' }}>▲</span>
               <span className={styles.commandTabTitle}>Futures Matrix</span>
-              <span className={styles.commandTabBadge}>ราคาจาก TFEX</span>
             </div>
           </button>
 
           <button type="button" className={`${styles.commandTab} ${activeTab === 'sizing' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('sizing')}>
             <div className={styles.commandTabHeader}>
               <span className={styles.commandTabIcon} style={{ color: '#10b981' }}>⌖</span>
-              <span className={styles.commandTabTitle}>2R Sizing Desk</span>
-              <span className={styles.commandTabBadge}>{sizingResult.safeContracts} สัญญา</span>
+              <span className={styles.commandTabTitle}>2R Sizing</span>
+              <span className={styles.commandTabBadge}>{sizingResult.safeContracts}</span>
             </div>
           </button>
 
           <button type="button" className={`${styles.commandTab} ${activeTab === 'journal' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('journal')}>
             <div className={styles.commandTabHeader}>
-              <span className={styles.commandTabIcon} style={{ color: '#c084fc' }}>📒</span>
+              <span className={styles.commandTabIcon} style={{ color: '#c084fc' }}>▤</span>
               <span className={styles.commandTabTitle}>Trade Journal</span>
-              <span className={styles.commandTabBadge}>{journalSummary.openCount} เปิด · {plans.length} แผน</span>
+              <span className={styles.commandTabBadge}>{plans.length}</span>
             </div>
           </button>
         </div>
 
-        <span className={styles.commandBarGatewayPill}>{marketLocked ? 'DEMO PREVIEW' : 'READ-ONLY'}</span>
+        <span className={styles.commandBarGatewayPill}>{marketLocked ? 'PREVIEW' : 'READ-ONLY'}</span>
       </nav>
 
       {marketLocked && activeTab !== 'intelligence' && (

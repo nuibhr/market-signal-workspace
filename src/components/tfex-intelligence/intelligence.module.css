@@ -348,8 +348,8 @@
 
 .topGrid {
   display: grid;
-  grid-template-columns: minmax(0,1.56fr) minmax(310px,1fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, 1.92fr) minmax(305px, 348px);
+  gap: 14px;
   align-items: start;
 }
 
