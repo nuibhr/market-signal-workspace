@@ -401,7 +401,7 @@ export async function diagnoseStock(inputSymbol, { market = 'thai' } = {}) {
         bars = [...merged.values()].sort((a, b) => a.time.localeCompare(b.time));
         if (closedToSave.length > 0) {
           try {
-            await archiveCandles({ symbol: asset.symbol, timeframe: '1d', bars: closedToSave, source: 'Yahoo Finance · Historical' });
+            await archiveCandles(asset.symbol, '1d', { bars: closedToSave, source: 'Yahoo Finance · Historical' });
           } catch {
             // Ignore write errors in read path
           }

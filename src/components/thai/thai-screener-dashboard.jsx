@@ -367,7 +367,7 @@ export default function ThaiScreenerDashboard({apiUrl='/api/thai-screener',owner
     }
    }catch{}
   };
-  const id=window.setInterval(pollVisibleQuotes,90_000);
+  const id=window.setInterval(pollVisibleQuotes,180_000);
   return()=>{disposed=true;controller.abort();window.clearInterval(id);};
  },[isUnlocked,visible,refreshKey,ownerPreview]);
 

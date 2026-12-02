@@ -300,11 +300,35 @@ export function formatForThaiSpeech(text) {
   return result.replace(/\s+/g, ' ').trim();
 }
 
+export function parseSpeechSegments(text) {
+  if (typeof text !== 'string') return [];
+  const rawParts = text.split(/(\[\[PAUSE:\d+\]\])/g);
+  const segments = [];
+  for (const part of rawParts) {
+    if (!part) continue;
+    const m = part.match(/^\[\[PAUSE:(\d+)\]\]$/);
+    if (m) {
+      const ms = Math.max(100, Math.min(3000, Number(m[1])));
+      if (segments.length > 0 && segments.at(-1).type === 'text') {
+        segments.push({ type: 'pause', ms });
+      }
+      continue;
+    }
+    const spoken = formatForThaiSpeech(part);
+    if (spoken) segments.push({ type: 'text', text: spoken });
+  }
+  while (segments.length > 0 && segments.at(-1).type === 'pause') segments.pop();
+  return segments;
+}
+
 export function createSignalSpeaker(browser, onState = () => { }, options = {}) {
   let generation = 0;
   let current = null;
   let currentAudio = null;
   let sharedAudio = null;
+  let pauseTimer = null;
+  const setTimer = options.setTimer || setTimeout;
+  const clearTimer = options.clearTimer || clearTimeout;
 
   const hasSynthesis = Boolean(browser?.speechSynthesis && typeof browser?.SpeechSynthesisUtterance === 'function');
   const AudioCtor = browser?.Audio || (typeof Audio !== 'undefined' ? Audio : null);
@@ -345,6 +369,10 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
 
   function stop() {
     generation += 1;
+    if (pauseTimer) {
+      clearTimer(pauseTimer);
+      pauseTimer = null;
+    }
     if (currentAudio) {
       try {
         currentAudio.pause();
@@ -367,7 +395,7 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
     onState('idle', { reason: 'stopped' });
   }
 
-  function playSynthesis(text, ticket) {
+  function playSynthesis(text, ticket, onSegmentDone = null) {
     if (!hasSynthesis) {
       if (ticket === generation) {
         current = null;
@@ -393,6 +421,10 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
       utterance.voice = synthesis.getVoices?.().find(voice => voice.lang.toLowerCase().startsWith('th')) || null;
       const settle = (state, reason) => {
         if (ticket !== generation) return;
+        if (state === 'idle' && reason === 'ended' && onSegmentDone) {
+          onSegmentDone();
+          return;
+        }
         current = null;
         onState(state, { reason });
       };
@@ -411,7 +443,7 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
     }
   }
 
-  function playAudio(text, ticket) {
+  function playAudio(text, ticket, onSegmentDone = null) {
     try {
       if (currentAudio && currentAudio !== sharedAudio) {
         try {
@@ -445,6 +477,10 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
       const settle = (state, reason) => {
         if (ticket !== generation) return;
         if (currentAudio === audio) currentAudio = null;
+        if (state === 'idle' && reason === 'ended' && onSegmentDone) {
+          onSegmentDone();
+          return;
+        }
         current = null;
         onState(state, { reason });
       };
@@ -461,7 +497,7 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
         if (ticket !== generation) return;
         if (currentAudio === audio) currentAudio = null;
         if (hasSynthesis && !started) {
-          playSynthesis(text, ticket);
+          playSynthesis(text, ticket, onSegmentDone);
         } else {
           settle('failed', 'audio_error');
         }
@@ -473,11 +509,11 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
         p.catch(err => {
           if (ticket !== generation) return;
           if (hasSynthesis && !started && err?.name !== 'NotAllowedError') {
-            playSynthesis(text, ticket);
+            playSynthesis(text, ticket, onSegmentDone);
           } else if (err?.name === 'NotAllowedError') {
             settle('blocked', 'not-allowed');
           } else if (hasSynthesis && !started) {
-            playSynthesis(text, ticket);
+            playSynthesis(text, ticket, onSegmentDone);
           } else {
             settle('failed', err?.message || 'play_error');
           }
@@ -486,7 +522,7 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
       return true;
     } catch {
       if (hasSynthesis) {
-        return playSynthesis(text, ticket);
+        return playSynthesis(text, ticket, onSegmentDone);
       }
       if (ticket === generation) {
         current = null;
@@ -503,10 +539,14 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
       onState('unsupported');
       return false;
     }
-    const spokenText = formatForThaiSpeech(text);
-    if (!spokenText) {
+    const segments = parseSpeechSegments(text);
+    if (!segments.length) {
       onState('unsupported');
       return false;
+    }
+    if (pauseTimer) {
+      clearTimer(pauseTimer);
+      pauseTimer = null;
     }
     if (browser && browser.__activeSignalSpeaker && browser.__activeSignalSpeaker !== api) {
       try {
@@ -517,12 +557,30 @@ export function createSignalSpeaker(browser, onState = () => { }, options = {}) 
       browser.__activeSignalSpeaker = api;
     }
     const ticket = ++generation;
-
     const preferAudio = hasAudio && options.engine !== 'synthesis';
-    if (preferAudio) {
-      return playAudio(spokenText, ticket);
+
+    function runSegment(index) {
+      if (ticket !== generation) return false;
+      const seg = segments[index];
+      if (!seg) {
+        current = null;
+        onState('idle', { reason: 'ended' });
+        return true;
+      }
+      if (seg.type === 'pause') {
+        current = { pausing: true };
+        pauseTimer = setTimer(() => {
+          pauseTimer = null;
+          if (ticket !== generation) return;
+          runSegment(index + 1);
+        }, seg.ms);
+        return true;
+      }
+      const next = index + 1 < segments.length ? () => runSegment(index + 1) : null;
+      return preferAudio ? playAudio(seg.text, ticket, next) : playSynthesis(seg.text, ticket, next);
     }
-    return playSynthesis(spokenText, ticket);
+
+    return runSegment(0);
   }
 
   api = {

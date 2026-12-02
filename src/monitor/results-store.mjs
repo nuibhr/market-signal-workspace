@@ -1,8 +1,7 @@
 import {projectLedger} from '../market-data/contracts/v1/legacy-ledger.mjs';
 import {storage} from '../storage/database.mjs';
 import {SIGNAL_RULE} from '../signals/model.mjs';
-import {receiverConfiguration} from '../forex-mt5/runtime-policy.mjs';
-import {storeFor} from '../forex-mt5/store.mjs';
+import {daytradeConfig, daytradeStoreFor} from '../daytrade/local-store.mjs';
 import {forwardEvents} from './view.mjs';
 import {projectTrade,combineResults,RESULT_SCOPE_STATES} from './results.mjs';
 const rawStates=status=>({WAITING:['WAITING','WAITING_FOR_ENTRY'],OPEN:['OPEN'],RUNNER:['RUNNER'],CLOSED:['CLOSED','TARGET','EXIT'],STOP:['STOP'],EXPIRED:['EXPIRED'],REVIEW:['REVIEW','AMBIGUOUS']})[status]??[];
@@ -43,7 +42,7 @@ async function readSource({ledger,db=storage,where=[],params=[],market,status='a
  ]);
  return {ledger,rows:rows.map(parse),closed,total:count.n,counts:Object.fromEntries(groups.map(r=>[r.state,r.n])),entered:entered.n};
 }
-export async function tradeResults(memberId,options={}, {env=process.env,getStore=storeFor}={}) {
+export async function tradeResults(memberId,options={}, {env=process.env,getStore=daytradeStoreFor}={}) {
  const {market='all'}=options,customerProjection=options.customerProjection;
  const strategy=customerProjection?'all':options.strategy??'all',status=customerProjection?'all':options.status??'all',scope=customerProjection?'history':options.scope??'history';
  const page=Math.max(1,Math.min(10000,Math.floor(Number(options.page)||1))),pageSize=7,limit=page*pageSize+100;
@@ -59,10 +58,9 @@ export async function tradeResults(memberId,options={}, {env=process.env,getStor
   parts.push(await readSource({ledger:'legacy',...common,where,params}));
  }
  if(['all','scalp'].includes(strategy)){
-  const config=receiverConfiguration(env);
+  const config=daytradeConfig(env);
   if(!config.disabledReason){
-   const store=getStore(config),connection=customerProjection?customerProjection.ownerConnection:store.connection(`member:${memberId}`),scopes=['native:thai','native:dr','native:tfex'];
-   if(config.enabled&&connection&&config.servers.includes(connection.server))scopes.push(`mt5:${connection.owner}:${connection.server}`);
+   const store=getStore(config),scopes=['native:thai','native:dr','native:tfex'];
    const db={all:async(sql,...p)=>store.db.prepare(sql).all(...p),first:async(sql,...p)=>store.db.prepare(sql).get(...p)};
    parts.push(await readSource({ledger:'daytrade',db,...common,where:[`scope IN (${scopes.map(()=>'?').join(',')})`,`COALESCE(json_extract(body,'$.origin'),'forward')!='replay'`],params:scopes}));
   }else parts.push({ledger:'daytrade',status:config.disabledReason||'SCANNER_DISABLED',rows:[],closed:[],total:0});
@@ -74,7 +72,7 @@ export async function tradeResults(memberId,options={}, {env=process.env,getStor
  // Only the seven displayed records load their event history; identity was authorized above.
  for(const row of result.signals){
   if(row.ledger==='daytrade'){
-   const config=receiverConfiguration(env),store=getStore(config),scope=row.market==='us'||row.market==='forex'?(()=>{const c=store.connection(`member:${memberId}`);return c?`mt5:${c.owner}:${c.server}`:'';})():`native:${row.market}`;
+   const config=daytradeConfig(env),store=getStore(config),scope=`native:${row.market}`;
    const raw=store.db.prepare('SELECT body FROM daytrade_forward WHERE scope=? AND id=?').get(scope,row.id);
    row.events=raw?forwardEvents([JSON.parse(raw.body)]):[];
   }else if(row.ledger==='swing')row.events=(await storage.all('SELECT id,payload_json FROM signal_desk_events WHERE signal_id=? ORDER BY seq',row.id)).map(r=>{const e=JSON.parse(r.payload_json);return {id:r.id,type:e.type,createdAt:e.createdAt,price:e.price,barTime:e.barTime};});

@@ -96,7 +96,7 @@ export default function UsStage2Desk({
         .catch(() => {});
     };
     pollUsQuotes();
-    const id = setInterval(pollUsQuotes, 90_000);
+    const id = setInterval(pollUsQuotes, 180_000);
     return () => { cancelled = true; clearInterval(id); };
   }, []);
 

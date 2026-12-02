@@ -1,10 +1,10 @@
 'use client';
 
 import { useMemo } from 'react';
-import NugaomProChart from '../charts/nugaom-pro-chart.jsx';
+import NugaomKLineChart from '../charts/nugaom-kline-chart.jsx';
 
 const EMPTY_LINES = Object.freeze([]);
-const TIMEFRAME_LABELS = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1D' };
+const TIMEFRAME_LABELS = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1D', '1w': '1W' };
 
 export default function CandlestickChart({
   symbol,
@@ -44,16 +44,16 @@ export default function CandlestickChart({
 
   return (
     <div className={`chart-surface ${scanning ? 'is-ai-scanning' : ''}`}>
-      <NugaomProChart
+      <NugaomKLineChart
         symbol={symbol}
-        timeframe={timeframe}
+        timeframe={TIMEFRAME_LABELS[timeframe] || timeframe}
         bars={candles}
         theme="dark"
         chartStyle={chartStyle}
         chartRange={chartRange}
         timeZone={timeZone}
         pricePrecision={pricePrecision}
-        height={480}
+        height={510}
         plan={derivedPlan}
         smc={smc}
         analysis={analysis}
@@ -61,8 +61,9 @@ export default function CandlestickChart({
         markers={markers}
         initialToggles={{
           ema: indicators.ema20 !== false || indicators.ema50 !== false,
+          vwap: timeframe !== '1d' && timeframe !== '1w',
           plan: Boolean(derivedPlan),
-          smc: indicators.smc !== false,
+          smc: indicators.smc !== false && Boolean(smc?.available),
           pivots: Boolean(indicators.levels),
           volume: indicators.volume !== false,
           rsi: false,
@@ -72,7 +73,7 @@ export default function CandlestickChart({
         emptyText={`ยังไม่มีข้อมูลแท่ง ${TIMEFRAME_LABELS[timeframe] || timeframe} จาก ${source}`}
         scanning={scanning}
         scanMessage={scanMessage}
-        ariaLabel={`${bars ? 'Market' : 'Unavailable'} ${TIMEFRAME_LABELS[timeframe]} ${chartStyle === 'line' ? 'line' : 'candlestick'} chart for ${symbol}`}
+        ariaLabel={`กราฟ KLineChart Full Option ${TIMEFRAME_LABELS[timeframe] || timeframe} สำหรับ ${symbol}`}
       />
     </div>
   );

@@ -191,3 +191,36 @@ test('scheduled voice brief triggers strictly once per time window and never rep
   assert.equal(getScheduledBriefSlot('thai', new Date('2026-11-28T09:40:00+07:00')), null);
   assert.equal(getScheduledBriefSlot('dr', new Date('2026-11-29T08:15:00+07:00')), null);
 });
+
+test('createSignalSpeaker plays GM Nui intro, pauses exactly 500ms, then speaks body once', () => {
+  const spoken = [], states = [], timers = [];
+  const browser = {
+    SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } },
+    speechSynthesis: { cancel() { }, getVoices: () => [{ lang: 'th-TH' }], speak: item => spoken.push(item) },
+  };
+  const speaker = createSignalSpeaker(browser, state => states.push(state), {
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimer: () => {},
+  });
+
+  assert.equal(speaker.play('จีเอ็มหนุ่ย บอกว่า[[PAUSE:500]]หุ้นนิ่งจังนะ'), true);
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].text, 'จีเอ็มหนุ่ย บอกว่า');
+
+  spoken[0].onstart();
+  spoken[0].onend();
+  // Still speaking/pausing — has NOT transitioned to idle yet and queued an exact 500ms pause
+  assert.equal(states.at(-1), 'speaking');
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 500);
+  assert.equal(spoken.length, 1);
+
+  // After 500ms pause completes, body plays
+  timers[0].fn();
+  assert.equal(spoken.length, 2);
+  assert.equal(spoken[1].text, 'หุ้นนิ่งจังนะ');
+  spoken[1].onstart();
+  spoken[1].onend();
+  assert.equal(states.at(-1), 'idle');
+  assert.equal(speaker.pending, false);
+});

@@ -1,4 +1,5 @@
 import {delayedChartSnapshot,delayedChartSeries,candleClosedAt} from './delayed-candles.mjs';
+import {archiveCandles} from '../auto-pick/history-store.mjs';
 import {storage} from '../storage/database.mjs';
 export const sharedDaily=()=>process.env.SHARED_MARKET_DATA_MODE==='daily';
 export const scanAgeMinutes=market=>sharedDaily()?36*60:market==='us'?60:20;
@@ -33,6 +34,7 @@ export async function publishSharedSeries(series,asset,timeframe,now=Date.now())
  const clean={instrumentId:asset.instrumentId,symbol:asset.symbol,timeframe,market:asset.id,source:series.source,receivedAt:new Date(now).toISOString(),bars:checked.bars};
  await storage.run(`INSERT INTO provider_cache VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload_json=excluded.payload_json,expires_at=excluded.expires_at WHERE json_extract(excluded.payload_json,'$.dataAsOfMs') >= json_extract(provider_cache.payload_json,'$.dataAsOfMs')`,
   `chart-snapshot-v1:${asset.id}:${asset.instrumentId}:${timeframe}`,JSON.stringify({dataAsOfMs:candleClosedAt(checked.bars.at(-1),timeframe,asset.id),series:clean}),now+7*86400000);
+ if(timeframe==='1d'){try{await archiveCandles(asset.symbol,'1d',{bars:checked.bars.slice(-30),source:series.source});}catch{}}
 }
 export async function sharedQuote(asset){
  const series=await sharedSeries(asset,'1d'),last=series.bars.at(-1),prior=series.bars.at(-2);

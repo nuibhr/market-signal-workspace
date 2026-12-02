@@ -34,7 +34,7 @@ test('broadcast price, permissions, replay, simultaneous orders and public feed'
     assert.ok(gmFeed.some(row=>row.seq===gm.seq && row.cost===0 && row.body===order.text));
     assert.ok(!gmFeed.some(row=>row.seq===a.seq));
     assert.equal(eventLabel({ type: 'GM_BROADCAST' }), 'ประกาศจาก GM');
-    assert.match(eventSpeech({ type: 'GM_BROADCAST', alias: 'หนุ่ย', body: order.text }), /ประกาศจาก จีเอ็ม หนุ่ย ข้อความทดสอบ/);
+    assert.equal(eventSpeech({ type: 'GM_BROADCAST', alias: 'หนุ่ย', body: order.text }), `จีเอ็มหนุ่ย บอกว่า[[PAUSE:500]]${order.text}`);
     assert.equal(db.prepare('SELECT SUM(amount) total FROM community_coin_ledger WHERE member_id=?').get(member.id).total,-2);
   } finally {
     db.prepare('DELETE FROM community_staff WHERE member_id=?').run(member.id);

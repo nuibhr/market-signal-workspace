@@ -9,8 +9,8 @@ const {sharedDatabase}=await import('../../../storage/sqlite.mjs');
 const {insertReferenceSignal}=await import('../../../signals/store.mjs');
 const {SIGNAL_RULE}=await import('../../../signals/model.mjs');
 const {tradeResults}=await import('../../../monitor/results-store.mjs');
-const {ForexStore}=await import('../../../forex-mt5/store.mjs');
-const store=new ForexStore(':memory:');
+const {DaytradeLocalStore}=await import('../../../daytrade/local-store.mjs');
+const store=new DaytradeLocalStore(':memory:');
 const deps={env:{FOREX_MT5_ENABLED:'true',FOREX_MT5_DATABASE_PATH:':memory:',STORAGE_PROVIDER:'sqlite'},getStore:()=>store};
 test.after(()=>{store.db.close();sharedDatabase().close();rmSync(dir,{recursive:true,force:true});});
 test('actual SQL selects capped references before filters and keeps other profiles/owners out',async()=>{

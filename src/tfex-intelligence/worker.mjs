@@ -149,7 +149,7 @@ export function startTfexIntelligence({ env = process.env, onError = () => {} } 
       const result = await runTfexScan({ env, adapter });
       if (result.status === 'PARTIAL') onError();
     } catch { onError(); }
-    if (!stopped) timer = setTimeout(loop, 25_000).unref();
+    if (!stopped) timer = setTimeout(loop, 60_000).unref();
   }
   if (env.TFEX_INTELLIGENCE_ENABLED === 'true') timer = setTimeout(loop, 3000).unref();
   return () => { stopped = true; clearTimeout(timer); };

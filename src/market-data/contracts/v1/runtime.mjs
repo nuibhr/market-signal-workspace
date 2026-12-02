@@ -5,10 +5,6 @@ import {getUsDailyBars} from '../../us-eod.mjs';
 import {getYahooHistory} from '../../yahoo-history.mjs';
 import {sharedDaily} from '../../shared-policy.mjs';
 import {createNativeSource,emptyNativeInput} from './native-source.mjs';
-import {storage} from '../../../storage/database.mjs';
-import {isAdmin} from '../../../membership/store.mjs';
-import {receiverConfiguration} from '../../../forex-mt5/runtime-policy.mjs';
-import {storeFor} from '../../../forex-mt5/store.mjs';
 import {currentMember} from '../../../membership/server.mjs';
 import {membershipFor} from '../../../membership/rights.mjs';
 import {US_FOCUS_SYMBOLS,US_ROTATION_SYMBOLS} from '../../desk-feed.mjs';
@@ -68,7 +64,7 @@ async function fetchUniverseSeries(asset,market,now,evidence){
  return null;
 }
 async function loadInputs(market,{now,evidence,universe}){
- if(market==='forex')return loadForex({now,evidence});
+ if(market==='forex')return [];
  const providers=sharedDaily()?(market==='tfex'?['settrade']:market==='us'?['fmp','yahoo']:['settrade','yahoo']):(market==='us'?['fmp','yahoo']:market==='tfex'?['settrade']:['settrade','yahoo']);
  if(!providers.some(provider=>displayRights(evidence,market,provider,now)==='CONFIRMED'))return unavailable(market,universe);
  if(['thai','dr','us'].includes(market)){
@@ -90,25 +86,4 @@ function guestIdentity(request) {
 }
 export function marketHandler(market=null,legacyView=null){
  return createCanonicalHandler({currentMember,membershipFor,loadInputs,evidence:rightsEvidence,calendar,market,legacyView,rateLimit,guestIdentity});
-}
-
-async function loadForex({now,evidence}) {
- if(displayRights(evidence,'forex','owner-ingest',now)!=='CONFIRMED')return unavailable('forex');
- const ownerId=process.env.CANONICAL_FOREX_OWNER_ID;
- if(!ownerId)return unavailable('forex');
- const owner=await storage.first('SELECT id,line_id FROM members WHERE id=?',ownerId);
- if(!isAdmin(owner))return unavailable('forex');
- const config=receiverConfiguration();if(!config.enabled)return unavailable('forex');
- const store=storeFor(config),connection=store.connection(`owner:${ownerId}`);
- if(!connection||connection.expires<=now||connection.revoked||!config.servers.includes(connection.server))return unavailable('forex');
- const snapshot=JSON.parse(connection.snapshot||'null'),quotes=JSON.parse(connection.quotes),charts=JSON.parse(connection.charts);
- return scanAssets('forex').map(a=>{
-  const instrument=snapshot?.instruments.find(i=>i.canonical_symbol===a.symbol||i.canonical_symbol===a.symbol.replace('/',''));
-  const quote=quotes[instrument?.broker_symbol],chart=charts[`${instrument?.broker_symbol}|15m`];
-  const sourceTime=Number.isFinite(quote?.time)?new Date(quote.time*1000).toISOString():null;
-  return {market:'forex',symbol:a.symbol,instrumentId:a.instrumentId,providerId:'owner-ingest',providerState:quote?'READY':'UNAVAILABLE',
-   dataMode:'DELAYED',dataKind:'SCAN_CANDIDATE',ownerIngest:true,connectionActive:true,heartbeatAt:connection.last_seen?new Date(connection.last_seen).toISOString():null,
-   dataAsOf:sourceTime,observedAt:sourceTime,receivedAt:quote?.received_at??null,closed:true,qualityVerified:false,
-   data:{price:quote?.bid,bid:quote?.bid,ask:quote?.ask,bars:chart?.bars,timeframe:'15m'}};
- });
 }

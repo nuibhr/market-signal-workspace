@@ -700,8 +700,8 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     if (!autoRefreshQuote || marketLocked || ownerPreview) return undefined;
     let disposed = false;
     const controller = new AbortController();
-    const intervalMs = ['tfex', 'forex'].includes(asset.id) ? 30_000 : 60_000;
-    let lastFetchAt = 0;
+    const intervalMs = ['tfex', 'forex'].includes(asset.id) ? 90_000 : 180_000;
+    let lastFetchAt = hasQuoteConnection ? Date.now() : 0;
 
     async function pollLiveQuote(force = false) {
       if (disposed || controller.signal.aborted) return;
@@ -729,7 +729,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       } catch {}
     }
 
-    pollLiveQuote(true);
+    if (!hasQuoteConnection) pollLiveQuote(true);
     const id = window.setInterval(() => pollLiveQuote(false), intervalMs);
     const onVisible = () => {
       if (document.visibilityState === 'visible') pollLiveQuote(false);
@@ -741,7 +741,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [asset.instrumentId, asset.id, asset.symbol, autoRefreshQuote, hasTfexConnection, marketLocked, ownerPreview, reloadNonce]);
+  }, [asset.instrumentId, asset.id, asset.symbol, autoRefreshQuote, hasQuoteConnection, hasTfexConnection, marketLocked, ownerPreview, reloadNonce]);
 
   useEffect(() => {
     setAiResult(null);
@@ -1158,7 +1158,7 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
                     <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 99, background: autoRefreshQuote ? '#34d399' : '#64748b' }} />
                     <span>
                       {autoRefreshQuote
-                        ? `สดทุก ${['tfex', 'forex'].includes(asset.id) ? '30วิ' : '1น.'}${quoteUpdatedAt ? ` · ${new Date(quoteUpdatedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                        ? `สดทุก ${['tfex', 'forex'].includes(asset.id) ? '90วิ' : '3น.'}${quoteUpdatedAt ? ` · ${new Date(quoteUpdatedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}` : ''}`
                         : 'หยุดรีเฟรชอัตโนมัติ'}
                     </span>
                   </button>

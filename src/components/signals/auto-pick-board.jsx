@@ -127,7 +127,9 @@ export default function AutoPickBoard({ onSelect, marketId=null }) {
       finally { refreshing = false; }
     }
     refresh();
-    const interval = window.setInterval(refresh, 30_000);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, 120_000);
     const onVisible=()=>{if(document.visibilityState==='visible')refresh();else if(alertRef.current&&!alertRef.current.demo){
       speaker.current?.stop();inbox.current?.release();alertRef.current=null;setAlerts([]);
     }};

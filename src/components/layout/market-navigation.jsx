@@ -59,15 +59,15 @@ export default function MarketNavigation({ current }) {
         href={buildReturnHref('/research', originPath)}
         aria-current={current === 'research' ? 'page' : undefined}
         className="market-nav-link market-research"
-        style={{ '--destination-accent': '#38bdf8', '--destination-rgb': '56, 189, 248' }}
-        title="ห้อง Research อัตโนมัติ ดึงข้อมูลนักวิเคราะห์ ข่าว และ AI ออนไลน์"
+        style={{ '--destination-accent': '#2563eb', '--destination-rgb': '37, 99, 235' }}
+        title="NUGAOM Global Research Studio — วิเคราะห์กราฟ งบ ประเมินมูลค่า และสร้าง Research Paper"
       >
         <NavEmblem kind="research" size={24} />
-        <span className="market-nav-name">Research</span>
-        <span className="market-badge-pill" style={{ background: 'rgba(56, 189, 248, 0.18)', color: '#7dd3fc' }}>
-          AUTO
+        <span className="market-nav-name">Research Studio</span>
+        <span className="market-badge-pill" style={{ background: 'rgba(37, 99, 235, 0.2)', color: '#93c5fd' }}>
+          STUDIO
         </span>
-        <small>ONLINE</small>
+        <small>GLOBAL</small>
       </Link>
       <Link
         href={buildReturnHref('/open-account', originPath)}

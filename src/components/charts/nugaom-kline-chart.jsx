@@ -6,8 +6,208 @@ import styles from './nugaom-pro-chart.module.css';
 const EMPTY_ARR = Object.freeze([]);
 let customOverlaysRegistered = false;
 
-function Icon({ name, size = 15 }) {
-  const props = {
+/* ─── Full-Option Catalog: All 27 Native KLineChart Indicators ─── */
+const MAIN_INDICATORS = [
+  { id: 'EMA', name: 'EMA (20 / 50 / 200)', badge: 'เทรนด์หลัก', desc: 'เส้นค่าเฉลี่ยเอกซ์โปเนนเชียล จับเทรนด์และจุดเด้งไว', calcParams: [20, 50, 200] },
+  { id: 'MA', name: 'MA (5 / 10 / 30 / 60)', badge: 'ค่าเฉลี่ย', desc: 'เส้นค่าเฉลี่ยเคลื่อนที่มาตรฐาน ดูแนวโน้มระยะสั้น–กลาง', calcParams: [5, 10, 30, 60] },
+  { id: 'BOLL', name: 'Bollinger Bands (20, 2)', badge: 'กรอบผันผวน', desc: 'กรอบบน–ล่างวัดความผันผวน จับจังหวะบีบตัวเบรกเอาต์', calcParams: [20, 2] },
+  { id: 'AVP', name: 'VWAP / Average Price', badge: 'ต้นทุนเฉลี่ย', desc: 'ราคาเฉลี่ยถ่วงน้ำหนักวอลุ่ม ดูต้นทุนรายใหญ่ในรอบ', calcParams: [] },
+  { id: 'SAR', name: 'Parabolic SAR', badge: 'จุดกลับตัว', desc: 'จุดไข่ปลาบอกจุดเปลี่ยนเทรนด์และเลื่อน Trailing Stop', calcParams: [2, 2, 20] },
+  { id: 'SMA', name: 'SMA (Smoothed MA)', badge: 'เรียบเนียน', desc: 'เส้นค่าเฉลี่ยปรับเรียบ ลดสัญญาณรบกวนในตลาดแกว่ง', calcParams: [12, 2] },
+  { id: 'BBI', name: 'BBI (Bull & Bear Index)', badge: 'กระทิง–หมี', desc: 'เส้นรวม 4 ระยะ (3/6/12/24) แยกโซนขาขึ้นกับขาลง', calcParams: [3, 6, 12, 24] },
+];
+
+const SUB_INDICATORS = [
+  { id: 'VOL', name: 'Volume (VOL)', group: 'ปริมาณซื้อขาย', badge: 'วอลุ่ม', desc: 'ปริมาณการซื้อขายรายแท่ง พร้อมเส้นเฉลี่ยเช็กแรงเข้า', height: 84 },
+  { id: 'RSI', name: 'RSI (6 / 12 / 24)', group: 'โมเมนตัมยอดนิยม', badge: 'OB/OS', desc: 'ดัชนีวัดแรงซื้อขายมากเกินไป (>70 แรงซื้อสูง / <30 ขายมากเกิน)', height: 96 },
+  { id: 'MACD', name: 'MACD (12, 26, 9)', group: 'โมเมนตัมยอดนิยม', badge: 'รอบคลื่น', desc: 'จับจุดตัดเปลี่ยนรอบแนวโน้มและ Divergence', height: 98 },
+  { id: 'KDJ', name: 'KDJ Stochastic', group: 'โมเมนตัมยอดนิยม', badge: 'เข้าออกไว', desc: 'สโตแคสติกไวต่อจุดกลับตัวระยะสั้น ใช้จังหวะย่อรับ', height: 96 },
+  { id: 'DMI', name: 'DMI / ADX', group: 'โมเมนตัมยอดนิยม', badge: 'ความแรงเทรนด์', desc: 'วัดความแข็งแรงของเทรนด์ (ADX > 25 = เทรนด์ชัด)', height: 96 },
+  { id: 'OBV', name: 'OBV (On-Balance Volume)', group: 'ปริมาณซื้อขาย', badge: 'กระแสเงิน', desc: 'สะสมวอลุ่มตามทิศทางราคา จับการเก็บของก่อนราคาวิ่ง', height: 90 },
+  { id: 'CCI', name: 'CCI (Commodity Channel)', group: 'โมเมนตัมยอดนิยม', badge: 'เบรกกรอบ', desc: 'วัดความเบี่ยงเบนจากค่าเฉลี่ย จับจังหวะทะลุรอบใหม่', height: 92 },
+  { id: 'WR', name: 'Williams %R (WR)', group: 'โมเมนตัมยอดนิยม', badge: 'กลับตัว', desc: 'วัดโซนซื้อมากเกิน (-20) และขายมากเกิน (-80)', height: 90 },
+  { id: 'AO', name: 'Awesome Oscillator (AO)', group: 'อินดิเคเตอร์ขั้นสูง', badge: 'แรงเหวี่ยง', desc: 'ฮิสโตแกรมวัดแรงส่งตลาดและจังหวะ Saucer / Twin Peaks', height: 90 },
+  { id: 'BIAS', name: 'BIAS (ระยะห่างค่าเฉลี่ย)', group: 'อินดิเคเตอร์ขั้นสูง', badge: 'ยืดตัว', desc: 'ดูว่าราคาห่างจากเส้นเฉลี่ยเกินไปหรือยัง เพื่อระวังการย่อ', height: 88 },
+  { id: 'ROC', name: 'ROC (Rate of Change)', group: 'อินดิเคเตอร์ขั้นสูง', badge: 'อัตราเร่ง', desc: 'อัตราการเปลี่ยนแปลงราคาเทียบย้อนหลัง จับสปีดการวิ่ง', height: 88 },
+  { id: 'MTM', name: 'MTM (Momentum)', group: 'อินดิเคเตอร์ขั้นสูง', badge: 'แรงส่ง', desc: 'วัดแรงส่งราคาและจุดตัดเส้นศูนย์ยืนยันเทรนด์', height: 88 },
+  { id: 'TRIX', name: 'TRIX (Triple EMA)', group: 'อินดิเคเตอร์ขั้นสูง', badge: 'กรองสัญญาณ', desc: 'กรองความผันผวนระยะสั้น เน้นจับเทรนด์ใหญ่ที่ชัดจริง', height: 88 },
+  { id: 'DMA', name: 'DMA (Diff Moving Avg)', group: 'อินดิเคเตอร์ขั้นสูง', badge: 'ส่วนต่าง MA', desc: 'ส่วนต่างค่าเฉลี่ยระยะสั้น–ยาว ดูรอบการกลับตัว', height: 88 },
+  { id: 'PSY', name: 'PSY (Psychological Line)', group: 'อินดิเคเตอร์ขั้นสูง', badge: 'จิตวิทยา', desc: 'สัดส่วนวันที่ปิดบวก วัดความคึกคักหรือกลัวของตลาด', height: 88 },
+  { id: 'VR', name: 'VR (Volatility Volume)', group: 'ปริมาณซื้อขาย', badge: 'แรงวอลุ่ม', desc: 'เปรียบเทียบวอลุ่มวันขึ้นกับวันลง ดูแรงซื้อสะสม', height: 88 },
+  { id: 'BRAR', name: 'BRAR Sentiment', group: 'อินดิเคเตอร์ขั้นสูง', badge: 'อารมณ์ตลาด', desc: 'วัดความนิยมและแรงสู้ราคาของผู้ซื้อกับผู้ขาย', height: 88 },
+  { id: 'CR', name: 'CR (Energy Index)', group: 'อินดิเคเตอร์ขั้นสูง', badge: 'พลังงานราคา', desc: 'วัดพลังงานการเคลื่อนไหวเทียบราคากลางย้อนหลัง', height: 88 },
+  { id: 'EMV', name: 'EMV (Ease of Movement)', group: 'ปริมาณซื้อขาย', badge: 'ความลื่นไหล', desc: 'ราคาขึ้นง่ายหรือยากเมื่อเทียบปริมาณซื้อขาย', height: 88 },
+  { id: 'PVT', name: 'PVT (Price Volume Trend)', group: 'ปริมาณซื้อขาย', badge: 'เทรนด์วอลุ่ม', desc: 'สะสมวอลุ่มถ่วงน้ำหนักตาม % การเปลี่ยนของราคา', height: 88 },
+];
+
+const CHART_STYLES = [
+  { id: 'candle_solid', label: 'แท่งเทียน', short: 'แท่งทึบ', icon: 'candles', desc: 'แท่งเทียนญี่ปุ่นสีทึบ (มาตรฐานอ่านง่ายสุด)' },
+  { id: 'candle_stroke', label: 'Hollow', short: 'โปร่ง', icon: 'hollow', desc: 'แท่งเทียนโปร่งทุกแท่ง เห็นเส้นอินดิเคเตอร์ชัดเจน' },
+  { id: 'candle_up_stroke', label: 'ขึ้นโปร่ง', short: 'ขึ้นโปร่ง', icon: 'upHollow', desc: 'แท่งเขียวโปร่ง / แท่งแดงทึบ สไตล์สถาบัน' },
+  { id: 'ohlc', label: 'OHLC', short: 'OHLC', icon: 'ohlc', desc: 'แท่งบาร์เปิด–สูง–ต่ำ–ปิดแบบคลาสสิก' },
+  { id: 'area', label: 'Area', short: 'พื้นที่', icon: 'area', desc: 'กราฟเส้นพร้อมเฉดสีพื้นที่ ดูภาพรวมแนวโน้มลื่นตา' },
+];
+
+/* ─── Redesigned Drawing Toolbar with Rich Thai/EN Meaning & How-To Tooltips ─── */
+const DRAW_TOOL_GROUPS = [
+  {
+    id: 'select',
+    tools: [
+      {
+        id: 'cursor',
+        name: 'เคอร์เซอร์เลือก',
+        en: 'CURSOR',
+        meaning: 'โหมดปกติสำหรับเลื่อนดูกราฟ ซูม และคลิกลากจุดเส้นที่วาดไว้เพื่อปรับตำแหน่ง',
+        usage: 'คลิกลากจุดเพื่อขยับเส้น · คลิกขวาที่เส้นเพื่อลบ',
+        icon: 'cursor',
+        accent: '#38bdf8',
+      },
+    ],
+  },
+  {
+    id: 'lines',
+    tools: [
+      {
+        id: 'segment',
+        name: 'เส้นเทรนด์ไลน์',
+        en: 'TRENDLINE',
+        meaning: 'ลากเส้นเชื่อมจุดต่ำสุด (ขาขึ้น) หรือจุดสูงสุด (ขาลง) เพื่อหาแนวโน้มและจุดเบรก',
+        usage: 'คลิกจุดเริ่ม → คลิกจุดปลาย (2 จุด)',
+        icon: 'trend',
+        accent: '#38bdf8',
+      },
+      {
+        id: 'rayLine',
+        name: 'เส้น Ray พุ่งต่อแนวโน้ม',
+        en: 'RAY LINE',
+        meaning: 'ลากเส้นทะลุไปด้านขวาแบบไม่สิ้นสุด ใช้คาดการณ์แนวรับ–แนวต้านเฉียงในอนาคต',
+        usage: 'คลิกจุดตั้งต้น → คลิกจุดกำหนดทิศทาง (2 จุด)',
+        icon: 'ray',
+        accent: '#60a5fa',
+      },
+      {
+        id: 'horizontalStraightLine',
+        name: 'เส้นแนวรับ / แนวต้าน',
+        en: 'H-LEVEL',
+        meaning: 'ตีเส้นแนวนอนพาดทั้งกราฟเพื่อมาร์กระดับราคาสำคัญ แนวรับ แนวต้าน หรือจุดเบรก',
+        usage: 'คลิก 1 ครั้งตรงระดับราคา (ลากขึ้น–ลงได้)',
+        icon: 'hline',
+        accent: '#10b981',
+      },
+      {
+        id: 'verticalStraightLine',
+        name: 'เส้นแบ่งเวลาแนวตั้ง',
+        en: 'V-TIME',
+        meaning: 'ตีเส้นแนวตั้งมาร์กวันประกาศงบ วันเปิดตลาด หรือจุดเริ่มต้นรอบราคา',
+        usage: 'คลิก 1 ครั้งตรงแท่งเวลาที่ต้องการ',
+        icon: 'vline',
+        accent: '#a78bfa',
+      },
+      {
+        id: 'parallelStraightLine',
+        name: 'กรอบคู่ขนาน',
+        en: 'CHANNEL',
+        meaning: 'สร้างรางราคาคู่ขนาน (Price Channel) ดูกรอบบน–กรอบล่างของเทรนด์',
+        usage: 'คลิก 2 จุดสร้างแกน → คลิกจุดที่ 3 ขยายความกว้าง',
+        icon: 'channel',
+        accent: '#22d3ee',
+      },
+    ],
+  },
+  {
+    id: 'fib',
+    tools: [
+      {
+        id: 'nugaomFib',
+        name: 'ฟีโบนัชชี ย่อตัว',
+        en: 'FIB RETRACE',
+        meaning: 'วัดสัดส่วนการพักตัว 23.6% · 38.2% · 50% · 61.8% · 78.6% พร้อมแถบสีหาจุดรับสวยๆ',
+        usage: 'คลิกจุด Swing Low → คลิกจุด Swing High (2 จุด)',
+        icon: 'fib',
+        accent: '#f59e0b',
+      },
+      {
+        id: 'nugaomFibExt',
+        name: 'ฟีโบนัชชี เป้าหมาย',
+        en: 'FIB EXTEND',
+        meaning: 'คำนวณเป้าวิ่งต่อ 1.0 · 1.272 · 1.618 · 2.0 · 2.618 จากคลื่น A→B→C เพื่อตั้ง Take Profit',
+        usage: 'คลิก A (จุดเริ่ม) → B (ยอดคลื่น) → C (จุดย่อตัว)',
+        icon: 'fibExt',
+        accent: '#fbbf24',
+      },
+    ],
+  },
+  {
+    id: 'shapes',
+    tools: [
+      {
+        id: 'nugaomRectZone',
+        name: 'กล่องโซน Supply / Demand',
+        en: 'ZONE BOX',
+        meaning: 'วาดกรอบสี่เหลี่ยมไฮไลต์โซนสะสมแรงซื้อ (Demand) หรือโซนแรงขาย (Supply)',
+        usage: 'คลิกมุมแรก → คลิกมุมตรงข้าม (2 จุด)',
+        icon: 'rectZone',
+        accent: '#34d399',
+      },
+      {
+        id: 'nugaomCircleMark',
+        name: 'วงกลมเน้นจุดสำคัญ',
+        en: 'SPOTLIGHT',
+        meaning: 'วงกลมล้อมแท่งเทียนกลับตัว จุดตัด EMA หรือจุดเบรกเอาต์เพื่อจดจำ/แคปแชร์',
+        usage: 'คลิกจุดศูนย์กลาง → ลากขยายรัศมี (2 จุด)',
+        icon: 'circleMark',
+        accent: '#c084fc',
+      },
+      {
+        id: 'simpleAnnotation',
+        name: 'ปักหมุดโน้ตข้อความ',
+        en: 'PIN NOTE',
+        meaning: 'ติดป้ายโน้ตสั้นๆ ลงบนแท่งเทียน เช่น "เบรกวอลุ่ม" หรือ "งบออก"',
+        usage: 'พิมพ์ข้อความด้านบน → คลิก 1 ครั้งลงบนแท่งเทียน',
+        icon: 'notePin',
+        accent: '#fb923c',
+      },
+    ],
+  },
+  {
+    id: 'risk',
+    tools: [
+      {
+        id: 'nugaomLongRR',
+        name: 'วางแผน Long 2R (ขาขึ้น)',
+        en: 'LONG 2R',
+        meaning: 'คำนวณกล่องกำไร/ขาดทุนฝั่งซื้อ (Long) โดยตั้งเป้า TP ที่ 2 เท่าของความเสี่ยง (2R) อัตโนมัติ',
+        usage: 'คลิกจุดเข้า (Entry) → คลิกจุดตัดขาดทุน (SL)',
+        icon: 'long',
+        accent: '#10b981',
+      },
+      {
+        id: 'nugaomShortRR',
+        name: 'วางแผน Short 2R (ขาลง)',
+        en: 'SHORT 2R',
+        meaning: 'คำนวณกล่องกำไร/ขาดทุนฝั่งขาย (Short) พร้อมเป้า TP 2R และ % ความเสี่ยงอัตโนมัติ',
+        usage: 'คลิกจุดเข้า (Entry) → คลิกจุดตัดขาดทุน (SL)',
+        icon: 'short',
+        accent: '#f43f5e',
+      },
+      {
+        id: 'nugaomMeasure',
+        name: 'ไม้บรรทัดวัดระยะ',
+        en: 'MEASURE',
+        meaning: 'วัดระยะห่างราคา เปอร์เซ็นต์ขึ้น–ลง (%) และจำนวนแท่งเทียนระหว่าง 2 จุดทันที',
+        usage: 'คลิกจุดเริ่ม → คลิกจุดปลาย (2 จุด)',
+        icon: 'measure',
+        accent: '#38bdf8',
+      },
+    ],
+  },
+];
+
+const ALL_DRAW_TOOLS = DRAW_TOOL_GROUPS.flatMap((g) => g.tools);
+
+/* ─── Redesigned Multi-Tone Geometric SVG Icons ─── */
+function Icon({ name, size = 16 }) {
+  const base = {
     width: size,
     height: size,
     viewBox: '0 0 24 24',
@@ -18,63 +218,256 @@ function Icon({ name, size = 15 }) {
     strokeLinejoin: 'round',
     'aria-hidden': 'true',
   };
+
   switch (name) {
-    case 'crosshair':
-      return <svg {...props}><circle cx="12" cy="12" r="2.5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>;
+    case 'cursor':
+      return (
+        <svg {...base}>
+          <path d="M5 4l6.2 15.5 2.4-5.2 5.4-2.2L5 4z" fill="rgba(56,189,248,0.18)" stroke="currentColor" />
+          <path d="M14.5 14.5l4.2 4.2" stroke="#38bdf8" strokeWidth="2" />
+        </svg>
+      );
     case 'trend':
-      return <svg {...props}><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M6.6 16.6 17.4 7.4"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M6.4 17.6 17.6 6.4" stroke="#38bdf8" strokeWidth="2" />
+          <circle cx="5" cy="19" r="2.3" fill="#090d16" stroke="currentColor" strokeWidth="1.8" />
+          <circle cx="19" cy="5" r="2.3" fill="#38bdf8" stroke="#38bdf8" strokeWidth="1.6" />
+        </svg>
+      );
     case 'ray':
-      return <svg {...props}><circle cx="5" cy="18" r="2"/><path d="M6.6 16.6 20 5"/><path d="M15 5h5v5"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M6.2 17.8 20 4" stroke="#60a5fa" strokeWidth="2" />
+          <path d="M14.5 4H20v5.5" stroke="#60a5fa" strokeWidth="2" />
+          <circle cx="5" cy="19" r="2.2" fill="#090d16" stroke="currentColor" />
+        </svg>
+      );
     case 'hline':
-      return <svg {...props}><path d="M3 12h18"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M2.5 12h13" stroke="#10b981" strokeWidth="2" />
+          <circle cx="8.5" cy="12" r="2.2" fill="#10b981" stroke="#090d16" strokeWidth="1.2" />
+          <rect x="15.5" y="8.5" width="6.5" height="7" rx="2" fill="rgba(16,185,129,0.22)" stroke="#10b981" strokeWidth="1.5" />
+        </svg>
+      );
+    case 'vline':
+      return (
+        <svg {...base}>
+          <path d="M12 3v13" stroke="#a78bfa" strokeWidth="2" strokeDasharray="3 2.5" />
+          <circle cx="12" cy="9.5" r="2.2" fill="#a78bfa" stroke="#090d16" strokeWidth="1.2" />
+          <rect x="8.5" y="16" width="7" height="5.5" rx="1.6" fill="rgba(167,139,250,0.24)" stroke="#a78bfa" strokeWidth="1.4" />
+        </svg>
+      );
     case 'channel':
-      return <svg {...props}><path d="M4 15 17 5M7 19 20 9"/><path d="M6 17 18 7" strokeDasharray="2 2" opacity="0.6"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M3.5 14.5 16.5 4.5 20.5 9.5 7.5 19.5Z" fill="rgba(34,211,238,0.16)" stroke="none" />
+          <path d="M3.5 14.5 16.5 4.5" stroke="#22d3ee" strokeWidth="1.9" />
+          <path d="M7.5 19.5 20.5 9.5" stroke="#22d3ee" strokeWidth="1.9" />
+          <path d="M5.5 17 18.5 7" stroke="currentColor" strokeDasharray="2.5 2.5" strokeWidth="1.2" opacity="0.7" />
+        </svg>
+      );
     case 'fib':
-      return <svg {...props}><path d="M3 5h18M3 10h18M3 15h18M3 20h18"/><path d="M6 5l12 15" strokeDasharray="2 2"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M3 4.5h18" stroke="#f43f5e" strokeWidth="1.7" />
+          <path d="M3 9.5h18" stroke="#f59e0b" strokeWidth="1.8" />
+          <path d="M3 14.5h18" stroke="#10b981" strokeWidth="2" />
+          <path d="M3 19.5h18" stroke="#22d3ee" strokeWidth="1.7" />
+          <path d="M5.5 19.5 18.5 4.5" stroke="#fbbf24" strokeDasharray="2.2 2" strokeWidth="1.4" />
+          <circle cx="5.5" cy="19.5" r="1.7" fill="#fbbf24" stroke="none" />
+          <circle cx="18.5" cy="4.5" r="1.7" fill="#fbbf24" stroke="none" />
+        </svg>
+      );
+    case 'fibExt':
+      return (
+        <svg {...base}>
+          <path d="M4 19 10 9l4 5 6-10" stroke="#fbbf24" strokeWidth="2" />
+          <path d="M12 4h9" stroke="#22d3ee" strokeWidth="1.6" />
+          <path d="M14 8.5h7" stroke="#10b981" strokeWidth="1.5" strokeDasharray="2 1.8" />
+          <circle cx="4" cy="19" r="1.7" fill="#fbbf24" stroke="none" />
+          <circle cx="10" cy="9" r="1.7" fill="#fbbf24" stroke="none" />
+          <circle cx="14" cy="14" r="1.7" fill="#fbbf24" stroke="none" />
+        </svg>
+      );
+    case 'rectZone':
+      return (
+        <svg {...base}>
+          <rect x="4" y="6" width="16" height="12" rx="2.5" fill="rgba(52,211,153,0.18)" stroke="#34d399" strokeWidth="1.8" />
+          <circle cx="4" cy="6" r="1.8" fill="#34d399" stroke="none" />
+          <circle cx="20" cy="18" r="1.8" fill="#34d399" stroke="none" />
+        </svg>
+      );
+    case 'circleMark':
+      return (
+        <svg {...base}>
+          <circle cx="12" cy="12" r="7.5" fill="rgba(192,132,252,0.14)" stroke="#c084fc" strokeWidth="1.8" strokeDasharray="3.5 2" />
+          <circle cx="12" cy="12" r="2.1" fill="#c084fc" stroke="none" />
+        </svg>
+      );
+    case 'notePin':
+      return (
+        <svg {...base}>
+          <path d="M5 5.5A2.5 2.5 0 0 1 7.5 3h9A2.5 2.5 0 0 1 19 5.5v6A2.5 2.5 0 0 1 16.5 14H11l-4 4v-4H7.5A2.5 2.5 0 0 1 5 11.5v-6z" fill="rgba(251,146,60,0.2)" stroke="#fb923c" strokeWidth="1.75" />
+          <path d="M8.5 7.5h7M8.5 10.5h4.5" stroke="#fdba74" strokeWidth="1.6" />
+        </svg>
+      );
     case 'long':
-      return <svg {...props}><rect x="4" y="4" width="16" height="8" rx="1.5" fill="rgba(16,185,129,0.22)" stroke="#10b981"/><rect x="4" y="12" width="16" height="7" rx="1.5" fill="rgba(244,63,94,0.22)" stroke="#f43f5e"/><path d="M4 12h16" stroke="#38bdf8"/></svg>;
+      return (
+        <svg {...base}>
+          <rect x="4" y="3.5" width="16" height="9" rx="1.8" fill="rgba(16,185,129,0.28)" stroke="#10b981" strokeWidth="1.6" />
+          <rect x="4" y="12.5" width="16" height="7.5" rx="1.8" fill="rgba(244,63,94,0.24)" stroke="#f43f5e" strokeWidth="1.6" />
+          <path d="M3.5 12.5h17" stroke="#38bdf8" strokeWidth="2" />
+          <path d="M12 6v4M10 8l2-2 2 2" stroke="#6ee7b7" strokeWidth="1.5" />
+        </svg>
+      );
     case 'short':
-      return <svg {...props}><rect x="4" y="5" width="16" height="7" rx="1.5" fill="rgba(244,63,94,0.22)" stroke="#f43f5e"/><rect x="4" y="12" width="16" height="8" rx="1.5" fill="rgba(16,185,129,0.22)" stroke="#10b981"/><path d="M4 12h16" stroke="#38bdf8"/></svg>;
+      return (
+        <svg {...base}>
+          <rect x="4" y="3.5" width="16" height="7.5" rx="1.8" fill="rgba(244,63,94,0.24)" stroke="#f43f5e" strokeWidth="1.6" />
+          <rect x="4" y="11" width="16" height="9" rx="1.8" fill="rgba(16,185,129,0.28)" stroke="#10b981" strokeWidth="1.6" />
+          <path d="M3.5 11h17" stroke="#38bdf8" strokeWidth="2" />
+          <path d="M12 13.5v4M10 15.5l2 2 2-2" stroke="#6ee7b7" strokeWidth="1.5" />
+        </svg>
+      );
     case 'measure':
-      return <svg {...props}><path d="M21 8 8 21l-5-5L16 3z"/><path d="m14 5 2 2M11 8l2 2M8 11l2 2"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M16.5 3.5 20.5 7.5 7.5 20.5 3.5 16.5Z" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" strokeWidth="1.75" />
+          <path d="m13.5 6.5 2 2M10.5 9.5 13 12M7.5 12.5l2 2" stroke="#7dd3fc" strokeWidth="1.6" />
+        </svg>
+      );
     case 'magnet':
-      return <svg {...props}><path d="M6 4v7a6 6 0 0 0 12 0V4"/><path d="M6 8h3M15 8h3"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M6 4v7a6 6 0 0 0 12 0V4" stroke="currentColor" strokeWidth="2" />
+          <path d="M5 4h3.5v4H5zM15.5 4H19v4h-3.5z" fill="rgba(251,191,36,0.35)" stroke="#fbbf24" strokeWidth="1.5" />
+        </svg>
+      );
     case 'trash':
-      return <svg {...props}><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M3.5 6.5h17" />
+          <path d="M8.5 6.5V4.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v2" />
+          <path d="M6 6.5l1 13.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5l1-13.5" />
+          <path d="M10 11v6M14 11v6" strokeWidth="1.5" opacity="0.7" />
+        </svg>
+      );
     case 'candles':
-      return <svg {...props}><path d="M8 4v3M8 15v5"/><rect x="6" y="7" width="4" height="8" rx="0.8"/><path d="M16 3v4M16 14v6"/><rect x="14" y="7" width="4" height="7" rx="0.8"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M8 3.5v3.5M8 15.5V20.5" stroke="#10b981" />
+          <rect x="6" y="7" width="4" height="8.5" rx="0.9" fill="#10b981" stroke="#10b981" />
+          <path d="M16 4v4M16 15v5.5" stroke="#f43f5e" />
+          <rect x="14" y="8" width="4" height="7" rx="0.9" fill="#f43f5e" stroke="#f43f5e" />
+        </svg>
+      );
     case 'hollow':
-      return <svg {...props}><path d="M8 4v3M8 15v5"/><rect x="6" y="7" width="4" height="8" rx="0.8"/><path d="M16 4v4M16 14v5"/><rect x="14" y="8" width="4" height="6" rx="0.8" fill="currentColor"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M8 4v3M8 15v5" />
+          <rect x="6" y="7" width="4" height="8" rx="0.8" />
+          <path d="M16 4v4M16 14v5" />
+          <rect x="14" y="8" width="4" height="6" rx="0.8" />
+        </svg>
+      );
+    case 'upHollow':
+      return (
+        <svg {...base}>
+          <path d="M8 4v3M8 15v5" stroke="#10b981" />
+          <rect x="6" y="7" width="4" height="8" rx="0.8" stroke="#10b981" />
+          <path d="M16 4v4M16 14v5" stroke="#f43f5e" />
+          <rect x="14" y="8" width="4" height="6" rx="0.8" fill="#f43f5e" stroke="#f43f5e" />
+        </svg>
+      );
     case 'ohlc':
-      return <svg {...props}><path d="M8 4v16M5 9h3M8 15h3M16 4v16M13 13h3M16 8h3"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M8 4v16M5 9h3M8 15h3M16 4v16M13 13h3M16 8h3" />
+        </svg>
+      );
     case 'area':
-      return <svg {...props}><path d="M3 18 9 11l4 4 8-9"/><path d="M3 18h18" opacity="0.45"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M3 18 9 11l4 4 8-9v12H3z" fill="rgba(56,189,248,0.2)" stroke="none" />
+          <path d="M3 18 9 11l4 4 8-9" stroke="#38bdf8" strokeWidth="2" />
+        </svg>
+      );
     case 'fx':
-      return <svg {...props}><path d="M6 18V9a4 4 0 0 1 4-4h2"/><path d="M4 11h6"/><path d="m14 11 6 7M20 11l-6 7"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M6 18V9a4 4 0 0 1 4-4h2" />
+          <path d="M4 11h6" />
+          <path d="m14 11 6 7M20 11l-6 7" />
+        </svg>
+      );
+    case 'grid':
+      return (
+        <svg {...base}>
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <path d="M3 9h18M3 15h18M9 3v18M15 3v18" strokeWidth="1.4" />
+        </svg>
+      );
     case 'autofit':
-      return <svg {...props}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          <circle cx="12" cy="12" r="2" />
+        </svg>
+      );
     case 'zoomIn':
-      return <svg {...props}><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>;
+      return (
+        <svg {...base}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="m21 21-4.3-4.3M11 8v6M8 11h6" />
+        </svg>
+      );
     case 'zoomOut':
-      return <svg {...props}><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6"/></svg>;
+      return (
+        <svg {...base}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="m21 21-4.3-4.3M8 11h6" />
+        </svg>
+      );
     case 'camera':
-      return <svg {...props}><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="14" r="3.5"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+          <circle cx="12" cy="14" r="3.5" />
+        </svg>
+      );
     case 'expand':
-      return <svg {...props}><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+        </svg>
+      );
     case 'shrink':
-      return <svg {...props}><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></svg>;
+      return (
+        <svg {...base}>
+          <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />
+        </svg>
+      );
     case 'plan':
-      return <svg {...props}><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>;
+      return (
+        <svg {...base}>
+          <circle cx="12" cy="12" r="8" />
+          <circle cx="12" cy="12" r="3.2" />
+          <path d="M12 2v2M12 20v2M2 12h2M20 12h2" />
+        </svg>
+      );
     default:
       return null;
   }
 }
 
+/* ─── Register All Custom Nugaom Overlays Once ─── */
 function registerNugaomOverlays(registerOverlay) {
   if (customOverlaysRegistered) return;
   customOverlaysRegistered = true;
 
-  // 1. TradingView-Style Color-Banded Draggable Fibonacci Retracement
+  // 1. Color-Banded Draggable Fibonacci Retracement (2 points)
   const FIB_DEF = [
     { r: 0, color: '#94a3b8', fill: 'rgba(148, 163, 184, 0.06)' },
     { r: 0.236, color: '#f43f5e', fill: 'rgba(244, 63, 94, 0.07)' },
@@ -93,22 +486,19 @@ function registerNugaomOverlays(registerOverlay) {
     needDefaultYAxisFigure: true,
     createPointFigures: ({ coordinates, bounding, overlay, precision }) => {
       const points = overlay.points || [];
-      if (coordinates.length < 2 || !Number.isFinite(points[0]?.value) || !Number.isFinite(points[1]?.value)) {
-        return [];
-      }
+      if (coordinates.length < 2 || !Number.isFinite(points[0]?.value) || !Number.isFinite(points[1]?.value)) return [];
       const pPrec = precision?.price ?? 2;
       const startX = Math.min(coordinates[0].x, coordinates[1].x);
-      const endX = Math.max(Math.max(coordinates[0].x, coordinates[1].x), Math.min(bounding.width, startX + 180));
+      const endX = Math.max(Math.max(coordinates[0].x, coordinates[1].x), Math.min(bounding.width, startX + 200));
       const yDiff = coordinates[0].y - coordinates[1].y;
       const valDiff = points[0].value - points[1].value;
-      const figures = [];
-
-      // Diagonal swing connector
-      figures.push({
-        type: 'line',
-        attrs: { coordinates: [coordinates[0], coordinates[1]] },
-        styles: { style: 'dashed', dashedValue: [4, 4], color: 'rgba(148, 163, 184, 0.55)', size: 1 },
-      });
+      const figures = [
+        {
+          type: 'line',
+          attrs: { coordinates: [coordinates[0], coordinates[1]] },
+          styles: { style: 'dashed', dashedValue: [4, 4], color: 'rgba(251, 191, 36, 0.55)', size: 1 },
+        },
+      ];
 
       const levels = FIB_DEF.map((def) => ({
         ...def,
@@ -123,12 +513,7 @@ function registerNugaomOverlays(registerOverlay) {
         figures.push({
           type: 'rect',
           ignoreEvent: true,
-          attrs: {
-            x: startX,
-            y: Math.min(a.y, b.y),
-            width: Math.max(20, endX - startX),
-            height: Math.abs(b.y - a.y),
-          },
+          attrs: { x: startX, y: Math.min(a.y, b.y), width: Math.max(24, endX - startX), height: Math.abs(b.y - a.y) },
           styles: { style: 'fill', color: a.fill },
         });
       }
@@ -153,21 +538,134 @@ function registerNugaomOverlays(registerOverlay) {
             text: `${lvl.r.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')} (${lvl.val.toFixed(pPrec)})`,
             baseline: 'bottom',
           },
-          styles: {
-            color: lvl.color,
-            size: 10.5,
-            weight: 'bold',
-            backgroundColor: 'transparent',
-            paddingLeft: 0,
-            paddingRight: 0,
-          },
+          styles: { color: lvl.color, size: 10.5, weight: 'bold', backgroundColor: 'transparent', paddingLeft: 0, paddingRight: 0 },
         });
       }
       return figures;
     },
   });
 
-  // 2. Draggable TradingView Price Range / Measure Box
+  // 2. Trend-Based Fibonacci Extension (3 points: A -> B -> C)
+  const FIB_EXT_DEF = [
+    { r: 0, color: '#94a3b8' },
+    { r: 0.618, color: '#38bdf8' },
+    { r: 1, color: '#10b981' },
+    { r: 1.272, color: '#f59e0b' },
+    { r: 1.618, color: '#fbbf24' },
+    { r: 2, color: '#fb7185' },
+    { r: 2.618, color: '#c084fc' },
+  ];
+
+  registerOverlay({
+    name: 'nugaomFibExt',
+    totalStep: 4,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, bounding, overlay, precision }) => {
+      const points = overlay.points || [];
+      if (coordinates.length < 2) return [];
+      const figures = [
+        {
+          type: 'line',
+          attrs: { coordinates: [coordinates[0], coordinates[1]] },
+          styles: { style: 'dashed', dashedValue: [4, 3], color: 'rgba(251, 191, 36, 0.72)', size: 1.2 },
+        },
+      ];
+      if (coordinates.length < 3 || !Number.isFinite(points[0]?.value) || !Number.isFinite(points[1]?.value) || !Number.isFinite(points[2]?.value)) {
+        return figures;
+      }
+      figures.push({
+        type: 'line',
+        attrs: { coordinates: [coordinates[1], coordinates[2]] },
+        styles: { style: 'dashed', dashedValue: [4, 3], color: 'rgba(56, 189, 248, 0.72)', size: 1.2 },
+      });
+      const pPrec = precision?.price ?? 2;
+      const yWave = coordinates[1].y - coordinates[0].y;
+      const valWave = points[1].value - points[0].value;
+      const startX = coordinates[2].x;
+      const endX = Math.min(bounding.width - 8, Math.max(startX + 200, bounding.width * 0.85));
+
+      for (const def of FIB_EXT_DEF) {
+        const y = coordinates[2].y + yWave * def.r;
+        const val = points[2].value + valWave * def.r;
+        figures.push({
+          type: 'line',
+          attrs: { coordinates: [{ x: startX, y }, { x: endX, y }] },
+          styles: {
+            color: def.color,
+            size: def.r === 1.618 || def.r === 1 ? 1.6 : 1.1,
+            style: def.r === 0 || def.r === 1 || def.r === 1.618 ? 'solid' : 'dashed',
+            dashedValue: [4, 3],
+          },
+        });
+        figures.push({
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x: startX + 6, y: y - 3, text: `Ext ${def.r} (${val.toFixed(pPrec)})`, baseline: 'bottom' },
+          styles: { color: def.color, size: 10.5, weight: 'bold', backgroundColor: 'transparent', paddingLeft: 0, paddingRight: 0 },
+        });
+      }
+      return figures;
+    },
+  });
+
+  // 3. Draggable Supply / Demand Rectangle Zone (2 points)
+  registerOverlay({
+    name: 'nugaomRectZone',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: true,
+    needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates, overlay, precision }) => {
+      const points = overlay.points || [];
+      if (coordinates.length < 2) return [];
+      const pPrec = precision?.price ?? 2;
+      const left = Math.min(coordinates[0].x, coordinates[1].x);
+      const top = Math.min(coordinates[0].y, coordinates[1].y);
+      const width = Math.max(8, Math.abs(coordinates[1].x - coordinates[0].x));
+      const height = Math.max(6, Math.abs(coordinates[1].y - coordinates[0].y));
+      const hi = Math.max(points[0]?.value ?? 0, points[1]?.value ?? 0);
+      const lo = Math.min(points[0]?.value ?? 0, points[1]?.value ?? 0);
+      return [
+        {
+          type: 'rect',
+          attrs: { x: left, y: top, width, height },
+          styles: { style: 'stroke_fill', color: 'rgba(16, 185, 129, 0.16)', borderColor: 'rgba(52, 211, 153, 0.78)', borderSize: 1.4 },
+        },
+        {
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x: left + 6, y: top + 5, text: `ZONE ${lo.toFixed(pPrec)} – ${hi.toFixed(pPrec)}`, baseline: 'top' },
+          styles: { color: '#a7f3d0', backgroundColor: 'rgba(6, 78, 59, 0.85)', borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 2, paddingBottom: 2, size: 10, weight: 'bold' },
+        },
+      ];
+    },
+  });
+
+  // 4. Draggable Highlight Circle (2 points: center -> radius)
+  registerOverlay({
+    name: 'nugaomCircleMark',
+    totalStep: 3,
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    createPointFigures: ({ coordinates }) => {
+      if (coordinates.length < 2) return [];
+      const dx = coordinates[1].x - coordinates[0].x;
+      const dy = coordinates[1].y - coordinates[0].y;
+      const r = Math.max(10, Math.hypot(dx, dy));
+      return [
+        {
+          type: 'circle',
+          attrs: { x: coordinates[0].x, y: coordinates[0].y, r },
+          styles: { style: 'stroke_fill', color: 'rgba(192, 132, 252, 0.14)', borderColor: '#c084fc', borderSize: 1.8, borderStyle: 'dashed', borderDashedValue: [4, 3] },
+        },
+      ];
+    },
+  });
+
+  // 5. Draggable Price Range / Measure Box
   registerOverlay({
     name: 'nugaomMeasure',
     totalStep: 3,
@@ -218,7 +716,7 @@ function registerNugaomOverlays(registerOverlay) {
     },
   });
 
-  // 3. Draggable Long / Short 2R Position Calculator Box
+  // 6. Draggable Long / Short 2R Position Calculator Box
   function makeRrOverlay(name, isLong) {
     registerOverlay({
       name,
@@ -240,14 +738,14 @@ function registerNugaomOverlays(registerOverlay) {
         const yTarget = isLong ? yEntry - yRiskPx * 2 : yEntry + yRiskPx * 2;
         const targetVal = isLong ? entry + risk * 2 : entry - risk * 2;
         const startX = Math.min(coordinates[0].x, coordinates[1].x);
-        const boxW = Math.max(140, Math.min(240, bounding.width - startX - 10));
+        const boxW = Math.max(150, Math.min(250, bounding.width - startX - 10));
 
         const pTop = Math.min(yEntry, yTarget);
         const pH = Math.max(6, Math.abs(yTarget - yEntry));
         const rTop = Math.min(yEntry, yStop);
         const rH = Math.max(6, Math.abs(yStop - yEntry));
-        const gainPct = ((targetVal - entry) / entry) * 100;
-        const riskPct = ((stop - entry) / entry) * 100;
+        const gainPct = entry > 0 ? ((targetVal - entry) / entry) * 100 : 0;
+        const riskPct = entry > 0 ? ((stop - entry) / entry) * 100 : 0;
 
         return [
           {
@@ -284,7 +782,7 @@ function registerNugaomOverlays(registerOverlay) {
   makeRrOverlay('nugaomLongRR', true);
   makeRrOverlay('nugaomShortRR', false);
 
-  // 4. Locked Active Trade Plan Shaded Overlay (Entry / SL / TP1 / TP2)
+  // 7. System Overlay: Active Trade Plan Box (Entry / SL / TP1 / TP2)
   registerOverlay({
     name: 'nugaomPlanOverlay',
     totalStep: 4,
@@ -295,7 +793,7 @@ function registerNugaomOverlays(registerOverlay) {
     createPointFigures: ({ coordinates, bounding, overlay, precision }) => {
       const points = overlay.points || [];
       if (coordinates.length < 3) return [];
-      const pPrec = precision?.price ?? 1;
+      const pPrec = precision?.price ?? 2;
       const yEntry = coordinates[0].y;
       const yStop = coordinates[1].y;
       const yTp1 = coordinates[2].y;
@@ -305,12 +803,11 @@ function registerNugaomOverlays(registerOverlay) {
       const tp1Val = points[2]?.value;
       const tp2Val = points[3]?.value ?? tp1Val;
 
-      const startX = Math.max(40, bounding.width * 0.62);
+      const startX = Math.max(40, bounding.width * 0.64);
       const endX = bounding.width - 4;
       const boxW = Math.max(80, endX - startX);
       const figures = [];
 
-      // Profit zone (Entry -> TP2)
       const pTop = Math.min(yEntry, yTp2);
       const pH = Math.max(4, Math.abs(yTp2 - yEntry));
       figures.push({
@@ -320,7 +817,6 @@ function registerNugaomOverlays(registerOverlay) {
         styles: { style: 'stroke_fill', color: 'rgba(16, 185, 129, 0.14)', borderColor: 'rgba(16, 185, 129, 0.45)', borderSize: 1 },
       });
 
-      // Risk zone (Entry -> SL)
       const rTop = Math.min(yEntry, yStop);
       const rH = Math.max(4, Math.abs(yStop - yEntry));
       figures.push({
@@ -330,13 +826,12 @@ function registerNugaomOverlays(registerOverlay) {
         styles: { style: 'stroke_fill', color: 'rgba(244, 63, 94, 0.15)', borderColor: 'rgba(244, 63, 94, 0.45)', borderSize: 1 },
       });
 
-      // Horizontal lines across right 38% + subtle full guide
       const lines = [
         { y: yEntry, color: '#38bdf8', label: `Entry ${entryVal?.toFixed(pPrec)}`, style: 'solid', size: 1.8, bg: 'rgba(2, 132, 199, 0.92)' },
         { y: yStop, color: '#f43f5e', label: `SL ${stopVal?.toFixed(pPrec)}`, style: 'dashed', size: 1.2, bg: 'rgba(190, 18, 60, 0.92)' },
         { y: yTp1, color: '#10b981', label: `TP1 ${tp1Val?.toFixed(pPrec)}`, style: 'dashed', size: 1.2, bg: 'rgba(4, 120, 87, 0.92)' },
       ];
-      if (Number.isFinite(tp2Val) && tp2Val !== tp1Val) {
+      if (Number.isFinite(tp2Val) && Math.abs(tp2Val - tp1Val) > 1e-8) {
         lines.push({ y: yTp2, color: '#34d399', label: `TP2 ${tp2Val.toFixed(pPrec)}`, style: 'dashed', size: 1, bg: 'rgba(6, 95, 70, 0.92)' });
       }
       for (const l of lines) {
@@ -350,22 +845,130 @@ function registerNugaomOverlays(registerOverlay) {
           type: 'text',
           ignoreEvent: true,
           attrs: { x: endX - 6, y: l.y - 3, text: l.label, align: 'right', baseline: 'bottom' },
-          styles: {
-            color: '#ffffff',
-            backgroundColor: l.bg,
-            borderRadius: 4,
-            paddingLeft: 6,
-            paddingRight: 6,
-            paddingTop: 2,
-            paddingBottom: 2,
-            size: 10,
-            weight: 'bold',
-          },
+          styles: { color: '#ffffff', backgroundColor: l.bg, borderRadius: 4, paddingLeft: 6, paddingRight: 6, paddingTop: 2, paddingBottom: 2, size: 10, weight: 'bold' },
         });
       }
       return figures;
     },
   });
+
+  // 8. System Overlay: SMC Order Block / Fair Value Gap Shaded Band
+  registerOverlay({
+    name: 'nugaomSmcBand',
+    totalStep: 2,
+    lock: true,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    createPointFigures: ({ coordinates, bounding, overlay }) => {
+      if (coordinates.length < 2) return [];
+      const cfg = overlay.extendData || {};
+      const top = Math.min(coordinates[0].y, coordinates[1].y);
+      const height = Math.max(4, Math.abs(coordinates[1].y - coordinates[0].y));
+      const startX = Math.max(12, bounding.width * 0.18);
+      const width = Math.max(60, bounding.width - startX - 8);
+      return [
+        {
+          type: 'rect',
+          ignoreEvent: true,
+          attrs: { x: startX, y: top, width, height },
+          styles: { style: 'stroke_fill', color: cfg.fill || 'rgba(16, 185, 129, 0.12)', borderColor: cfg.border || 'rgba(52, 211, 153, 0.45)', borderSize: 1, borderStyle: 'dashed', borderDashedValue: [4, 3] },
+        },
+        {
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x: startX + 8, y: top + 3, text: cfg.label || 'SMC Zone', baseline: 'top' },
+          styles: { color: cfg.labelColor || '#6ee7b7', backgroundColor: 'rgba(9, 13, 22, 0.72)', borderRadius: 4, paddingLeft: 5, paddingRight: 5, paddingTop: 1, paddingBottom: 1, size: 9.5, weight: 'bold' },
+        },
+      ];
+    },
+  });
+
+  // 9. System Overlay: Support / Resistance / Pivot / Custom Price Line
+  registerOverlay({
+    name: 'nugaomHLevel',
+    totalStep: 2,
+    lock: true,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    createPointFigures: ({ coordinates, bounding, overlay, precision }) => {
+      if (!coordinates.length) return [];
+      const cfg = overlay.extendData || {};
+      const pPrec = precision?.price ?? 2;
+      const val = overlay.points?.[0]?.value;
+      const y = coordinates[0].y;
+      const color = cfg.color || 'rgba(148, 163, 184, 0.65)';
+      const title = cfg.title ? `${cfg.title}${Number.isFinite(val) ? ` ${val.toFixed(pPrec)}` : ''}` : '';
+      return [
+        {
+          type: 'line',
+          ignoreEvent: true,
+          attrs: { coordinates: [{ x: 0, y }, { x: bounding.width, y }] },
+          styles: { color, size: cfg.lineWidth || 1, style: 'dashed', dashedValue: [4, 4] },
+        },
+        ...(title
+          ? [{
+              type: 'text',
+              ignoreEvent: true,
+              attrs: { x: 8, y: y - 3, text: title, align: 'left', baseline: 'bottom' },
+              styles: { color, backgroundColor: 'rgba(9, 13, 22, 0.76)', borderRadius: 3, paddingLeft: 4, paddingRight: 4, paddingTop: 1, paddingBottom: 1, size: 9.5, weight: 'bold' },
+            }]
+          : []),
+      ];
+    },
+  });
+
+  // 10. System Overlay: Signal / SMC Event Pin Marker
+  registerOverlay({
+    name: 'nugaomPinMarker',
+    totalStep: 2,
+    lock: true,
+    needDefaultPointFigure: false,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    createPointFigures: ({ coordinates, overlay }) => {
+      if (!coordinates.length) return [];
+      const cfg = overlay.extendData || {};
+      const x = coordinates[0].x;
+      const above = cfg.position === 'aboveBar';
+      const y = above ? coordinates[0].y - 16 : coordinates[0].y + 16;
+      const color = cfg.color || (above ? '#fb7185' : '#34d399');
+      return [
+        {
+          type: 'line',
+          ignoreEvent: true,
+          attrs: { coordinates: [{ x, y: coordinates[0].y }, { x, y: above ? y + 4 : y - 4 }] },
+          styles: { color, size: 1.2 },
+        },
+        {
+          type: 'text',
+          ignoreEvent: true,
+          attrs: { x, y, text: cfg.text || '●', align: 'center', baseline: above ? 'bottom' : 'top' },
+          styles: {
+            color: '#ffffff',
+            backgroundColor: color,
+            borderRadius: 4,
+            paddingLeft: 5,
+            paddingRight: 5,
+            paddingTop: 2,
+            paddingBottom: 2,
+            size: 9.5,
+            weight: 'bold',
+          },
+        },
+      ];
+    },
+  });
+}
+
+function parseTimestamp(timeVal) {
+  if (typeof timeVal === 'number') return timeVal > 1e12 ? timeVal : timeVal * 1000;
+  if (typeof timeVal === 'string') {
+    const parsed = Date.parse(timeVal.includes('T') ? timeVal : `${timeVal}T00:00:00+07:00`);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
 }
 
 function toKLineBars(rawBars) {
@@ -378,96 +981,160 @@ function toKLineBars(rawBars) {
     const low = Number(bar.low);
     const close = Number(bar.close);
     if (![open, high, low, close].every(Number.isFinite)) continue;
-    let ts;
-    if (typeof bar.time === 'number') {
-      ts = bar.time > 1e12 ? bar.time : bar.time * 1000;
-    } else if (typeof bar.time === 'string') {
-      const parsed = Date.parse(bar.time.includes('T') ? bar.time : `${bar.time}T00:00:00+07:00`);
-      if (!Number.isFinite(parsed)) continue;
-      ts = parsed;
-    } else {
-      continue;
-    }
+    const ts = parseTimestamp(bar.time ?? bar.timestamp);
+    if (!Number.isFinite(ts)) continue;
     const vol = Number.isFinite(Number(bar.volume)) ? Number(bar.volume) : 0;
-    const avgP = (open + Math.max(high, open, close) + Math.min(low, open, close) + close) / 4;
-    byTs.set(ts, {
-      timestamp: ts,
-      open,
-      high: Math.max(high, open, close),
-      low: Math.min(low, open, close),
-      close,
-      volume: vol,
-      turnover: vol * avgP,
-    });
+    const hi = Math.max(high, open, close);
+    const lo = Math.min(low, open, close);
+    const avgP = (open + hi + lo + close) / 4;
+    byTs.set(ts, { timestamp: ts, open, high: hi, low: lo, close, volume: vol, turnover: vol * avgP });
   }
   return [...byTs.values()].sort((a, b) => a.timestamp - b.timestamp);
 }
 
-const CHART_STYLES = [
-  { id: 'candle_solid', label: 'แท่งเทียน', icon: 'candles' },
-  { id: 'candle_stroke', label: 'Hollow', icon: 'hollow' },
-  { id: 'ohlc', label: 'OHLC', icon: 'ohlc' },
-  { id: 'area', label: 'Area', icon: 'area' },
-];
+function mapExternalStyle(chartStyle) {
+  if (chartStyle === 'line' || chartStyle === 'area') return 'area';
+  if (chartStyle === 'ohlc') return 'ohlc';
+  if (chartStyle === 'hollow' || chartStyle === 'candle_stroke') return 'candle_stroke';
+  if (chartStyle === 'candle_up_stroke') return 'candle_up_stroke';
+  return 'candle_solid';
+}
 
-const DRAW_TOOLS = [
-  { id: 'cursor', label: 'เคอร์เซอร์ (คลิกลากเส้นที่วาดเพื่อปรับจุด / คลิกขวาเพื่อลบ)', icon: 'crosshair' },
-  { id: 'nugaomFib', label: 'Fibonacci Retracement (คลิก 2 จุด · ลากจุดปรับขยับได้ตลอด)', icon: 'fib' },
-  { id: 'segment', label: 'เทรนด์ไลน์ (คลิก 2 จุด · ลากปรับจุดได้)', icon: 'trend' },
-  { id: 'rayLine', label: 'เส้น Ray ต่อแนวโน้ม (คลิก 2 จุด)', icon: 'ray' },
-  { id: 'horizontalStraightLine', label: 'เส้นแนวรับ / แนวต้าน (คลิก 1 จุด · ลากขึ้นลงได้)', icon: 'hline' },
-  { id: 'parallelStraightLine', label: 'Parallel Channel กรอบคู่ขนาน (คลิก 3 จุด)', icon: 'channel' },
-  { id: 'nugaomLongRR', label: 'วางแผน Long 2R (คลิก Entry → SL · ลากปรับได้)', icon: 'long' },
-  { id: 'nugaomShortRR', label: 'วางแผน Short 2R (คลิก Entry → SL · ลากปรับได้)', icon: 'short' },
-  { id: 'nugaomMeasure', label: 'วัดระยะ จุด / % / แท่งเทียน (คลิก 2 จุด)', icon: 'measure' },
-];
+function inferPrecision(bars, explicit) {
+  if (Number.isFinite(explicit)) return Math.max(0, Math.min(6, explicit));
+  const last = bars.at(-1)?.close;
+  if (!Number.isFinite(last)) return 2;
+  if (last >= 1000) return 1;
+  if (last >= 1) return 2;
+  if (last >= 0.1) return 3;
+  return 4;
+}
+
+function formatCompactVol(v) {
+  if (!Number.isFinite(v) || v <= 0) return '—';
+  if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+  if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
+  if (v >= 1e3) return `${(v / 1e3).toFixed(1)}K`;
+  return String(Math.round(v));
+}
 
 export default function NugaomKLineChart({
-  symbol = 'TFEX',
-  timeframe = '15m',
+  symbol = 'MARKET',
+  timeframe = '1D',
   bars = EMPTY_ARR,
   theme = 'dark',
+  chartStyle = 'candles',
+  chartRange = 'recent',
   timeZone = 'Asia/Bangkok',
-  pricePrecision = 1,
-  height = 510,
+  pricePrecision,
+  height = 500,
   plan = null,
+  smc = null,
+  analysis = null,
+  overlays = null,
+  priceLines = EMPTY_ARR,
+  markers = EMPTY_ARR,
+  initialToggles = null,
+  compact = false,
   loading = false,
+  scanning = false,
+  scanMessage = '',
   emptyText = 'ยังไม่มีแท่งราคา',
   ariaLabel = '',
 }) {
   const hostRef = useRef(null);
   const chartRef = useRef(null);
   const klineModRef = useRef(null);
-  const paneIdsRef = useRef({ vol: null, rsi: null, macd: null, kdj: null });
-  const planOverlayIdRef = useRef(null);
+  const subPanesRef = useRef(new Map());
+  const fxPopRef = useRef(null);
 
-  const [chartType, setChartType] = useState('candle_solid');
-  const [showEma, setShowEma] = useState(true);
-  const [showBoll, setShowBoll] = useState(false);
-  const [showVwap, setShowVwap] = useState(true);
-  const [showPlan, setShowPlan] = useState(Boolean(plan));
-  const [showVol, setShowVol] = useState(true);
-  const [showRsi, setShowRsi] = useState(false);
-  const [showMacd, setShowMacd] = useState(false);
-  const [showKdj, setShowKdj] = useState(false);
-  const [scaleType, setScaleType] = useState('normal'); // 'normal' | 'log' | 'percentage'
+  const [chartType, setChartType] = useState(() => mapExternalStyle(chartStyle));
+  const [mainInds, setMainInds] = useState(() => ({
+    EMA: initialToggles?.ema ?? true,
+    MA: false,
+    BOLL: false,
+    AVP: initialToggles?.vwap ?? (timeframe !== '1d' && timeframe !== '1D'),
+    SAR: false,
+    SMA: false,
+    BBI: false,
+  }));
+  const [subInds, setSubInds] = useState(() => ({
+    VOL: initialToggles?.volume ?? true,
+    RSI: initialToggles?.rsi ?? false,
+    MACD: initialToggles?.macd ?? false,
+    KDJ: false,
+  }));
+
+  const [showPlan, setShowPlan] = useState(() => initialToggles?.plan ?? Boolean(plan));
+  const [showSmc, setShowSmc] = useState(() => initialToggles?.smc ?? Boolean(smc?.available));
+  const [showPivots, setShowPivots] = useState(() => initialToggles?.pivots ?? false);
+  const [showMarkers, setShowMarkers] = useState(true);
+  const [showGrid, setShowGrid] = useState(true);
+  const [scaleType, setScaleType] = useState('normal');
   const [magnet, setMagnet] = useState(true);
   const [activeTool, setActiveTool] = useState('cursor');
+  const [noteText, setNoteText] = useState('จุดสังเกต');
   const [drawCount, setDrawCount] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [fxOpen, setFxOpen] = useState(false);
+  const [fxSearch, setFxSearch] = useState('');
   const [shotStatus, setShotStatus] = useState('');
   const [chartReady, setChartReady] = useState(0);
+  const [hoveredTool, setHoveredTool] = useState(null);
+
+  // Sync external chartStyle prop changes
+  useEffect(() => {
+    setChartType(mapExternalStyle(chartStyle));
+  }, [chartStyle]);
+
+  // Enable plan toggle automatically when a new plan appears
+  useEffect(() => {
+    if (plan && Number.isFinite(plan.entry)) setShowPlan(true);
+  }, [plan?.entry, plan?.stop]);
+
+  // Close indicator popover on outside click & Escape key
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        if (activeTool !== 'cursor') setActiveTool('cursor');
+        else if (fxOpen) setFxOpen(false);
+        else if (fullscreen) setFullscreen(false);
+      }
+    };
+    const onDown = (e) => {
+      if (fxOpen && fxPopRef.current && !fxPopRef.current.contains(e.target)) {
+        setFxOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+    };
+  }, [activeTool, fxOpen, fullscreen]);
 
   const dataList = useMemo(() => toKLineBars(bars), [bars]);
-  const precision = Number.isFinite(pricePrecision) ? pricePrecision : 1;
+  const precision = useMemo(() => inferPrecision(dataList, pricePrecision), [dataList, pricePrecision]);
 
-  const subPaneCount = (showVol ? 1 : 0) + (showRsi ? 1 : 0) + (showMacd ? 1 : 0) + (showKdj ? 1 : 0);
+  const activeSubKeys = useMemo(() => Object.entries(subInds).filter(([, on]) => on).map(([k]) => k), [subInds]);
+  const subPaneCount = activeSubKeys.length;
+  const baseH = compact ? Math.max(height, 360) : Math.max(height, 470);
   const computedHeight = fullscreen
-    ? 'calc(100vh - 90px)'
-    : `${Math.max(height, 480) + Math.max(0, subPaneCount - 1) * 95}px`;
+    ? 'calc(100vh - 118px)'
+    : `${baseH + Math.max(0, subPaneCount - 1) * 90}px`;
 
-  // Initialize KLineChart once per mount
+  // Latest bar summary for top data ribbon
+  const latestSummary = useMemo(() => {
+    if (!dataList.length) return null;
+    const last = dataList.at(-1);
+    const prev = dataList.length > 1 ? dataList.at(-2) : last;
+    const diff = last.close - prev.close;
+    const pct = prev.close > 0 ? (diff / prev.close) * 100 : 0;
+    return { ...last, diff, pct };
+  }, [dataList]);
+
+  // Initialize KLineChart once per mount/theme/timezone
   useEffect(() => {
     const container = hostRef.current;
     if (!container) return undefined;
@@ -532,10 +1199,7 @@ export default function NugaomKLineChart({
             },
           },
           indicator: {
-            tooltip: {
-              showRule: 'always',
-              text: { size: 10.5, color: dark ? '#94a3b8' : '#475569' },
-            },
+            tooltip: { showRule: 'always', text: { size: 10.5, color: dark ? '#94a3b8' : '#475569' } },
             lines: [
               { style: 'solid', smooth: false, size: 1.5, color: '#f59e0b' },
               { style: 'solid', smooth: false, size: 1.5, color: '#a78bfa' },
@@ -560,12 +1224,12 @@ export default function NugaomKLineChart({
             show: true,
             horizontal: {
               show: true,
-              line: { show: true, style: 'dashed', dashedValue: [4, 3], size: 1, color: 'rgba(148, 163, 184, 0.4)' },
+              line: { show: true, style: 'dashed', dashedValue: [4, 3], size: 1, color: 'rgba(148, 163, 184, 0.42)' },
               text: { show: true, color: '#f8fafc', size: 11, backgroundColor: '#1e293b', borderRadius: 4 },
             },
             vertical: {
               show: true,
-              line: { show: true, style: 'dashed', dashedValue: [4, 3], size: 1, color: 'rgba(148, 163, 184, 0.4)' },
+              line: { show: true, style: 'dashed', dashedValue: [4, 3], size: 1, color: 'rgba(148, 163, 184, 0.42)' },
               text: { show: true, color: '#f8fafc', size: 11, backgroundColor: '#1e293b', borderRadius: 4 },
             },
           },
@@ -589,7 +1253,7 @@ export default function NugaomKLineChart({
       });
       chartRef.current = chart;
       chart.setOffsetRightDistance(96);
-      chart.setBarSpace(10);
+      chart.setBarSpace(chartRange === 'all' ? 5 : 10);
       chart.setPriceVolumePrecision(precision, 0);
       setChartReady((v) => v + 1);
 
@@ -607,90 +1271,203 @@ export default function NugaomKLineChart({
         try { klineModRef.current.dispose(container); } catch {}
       }
       chartRef.current = null;
-      paneIdsRef.current = { vol: null, rsi: null, macd: null, kdj: null };
-      planOverlayIdRef.current = null;
+      subPanesRef.current.clear();
     };
   }, [theme, timeZone]);
 
-  // Apply data & precision smoothly (fires reliably once chartReady > 0 AND on any symbol/frame/data change)
+  // Apply data, precision, and range
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
     chart.setPriceVolumePrecision(precision, 0);
     if (dataList.length) {
       chart.applyNewData(dataList);
-      chart.setBarSpace(10);
+      chart.setBarSpace(chartRange === 'all' ? Math.max(3, Math.min(8, Math.floor(720 / Math.max(60, dataList.length)))) : 10);
       chart.setOffsetRightDistance(96);
       chart.scrollToRealTime(0);
+    } else {
+      chart.clearData();
     }
-  }, [chartReady, symbol, timeframe, dataList, precision]);
+  }, [chartReady, symbol, timeframe, dataList, precision, chartRange]);
 
-  // Sync chart style & Y-axis scale mode
+  // Sync chart style, scale mode, and grid visibility
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
     chart.setStyles({
       candle: { type: chartType },
       yAxis: { type: scaleType },
+      grid: { show: showGrid },
     });
-  }, [chartReady, chartType, scaleType]);
+  }, [chartReady, chartType, scaleType, showGrid]);
 
-  // Sync Main-Pane Overlays (EMA, BOLL, AVP/VWAP)
+  // Sync Main-Pane Technical Overlays (all 7 native overlays)
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
-    try { chart.removeIndicator('candle_pane', 'EMA'); } catch {}
-    try { chart.removeIndicator('candle_pane', 'BOLL'); } catch {}
-    try { chart.removeIndicator('candle_pane', 'AVP'); } catch {}
-    if (showEma) chart.createIndicator({ name: 'EMA', calcParams: [20, 50, 200] }, true, { id: 'candle_pane' });
-    if (showBoll) chart.createIndicator({ name: 'BOLL', calcParams: [20, 2] }, true, { id: 'candle_pane' });
-    if (showVwap) chart.createIndicator('AVP', true, { id: 'candle_pane' });
-  }, [chartReady, symbol, timeframe, showEma, showBoll, showVwap, dataList]);
+    for (const ind of MAIN_INDICATORS) {
+      try { chart.removeIndicator('candle_pane', ind.id); } catch {}
+    }
+    for (const ind of MAIN_INDICATORS) {
+      if (!mainInds[ind.id]) continue;
+      try {
+        if (ind.calcParams.length) {
+          chart.createIndicator({ name: ind.id, calcParams: ind.calcParams }, true, { id: 'candle_pane' });
+        } else {
+          chart.createIndicator(ind.id, true, { id: 'candle_pane' });
+        }
+      } catch {}
+    }
+  }, [chartReady, symbol, timeframe, mainInds, dataList]);
 
-  // Sync Sub-Pane Indicators (VOL, RSI, MACD, KDJ)
+  // Sync Sub-Pane Indicators (all 20 native sub-panes dynamically)
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
-    const syncSub = (key, name, enabled, heightPx) => {
-      const existing = paneIdsRef.current[key];
-      if (enabled && !existing) {
-        paneIdsRef.current[key] = chart.createIndicator(name, false, { height: heightPx });
-      } else if (!enabled && existing) {
-        try { chart.removeIndicator(existing, name); } catch {}
-        paneIdsRef.current[key] = null;
+    const map = subPanesRef.current;
+    for (const ind of SUB_INDICATORS) {
+      const enabled = Boolean(subInds[ind.id]);
+      const existingPaneId = map.get(ind.id);
+      if (enabled && !existingPaneId) {
+        try {
+          const paneId = chart.createIndicator(ind.id, false, { height: ind.height });
+          if (paneId) map.set(ind.id, paneId);
+        } catch {}
+      } else if (!enabled && existingPaneId) {
+        try { chart.removeIndicator(existingPaneId, ind.id); } catch {}
+        map.delete(ind.id);
       }
-    };
-    syncSub('vol', 'VOL', showVol, 84);
-    syncSub('rsi', 'RSI', showRsi, 96);
-    syncSub('macd', 'MACD', showMacd, 96);
-    syncSub('kdj', 'KDJ', showKdj, 96);
+    }
     try { chart.resize(); } catch {}
-  }, [chartReady, showVol, showRsi, showMacd, showKdj]);
+  }, [chartReady, subInds]);
 
-  // Sync Active Trade Plan Overlay (Entry / SL / TP1 / TP2)
+  // Sync System Overlays (Trade Plan, SMC OB/FVG, Pivot/S-R/PriceLines, Markers) without disturbing user drawings
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart || !chartReady) return;
-    if (planOverlayIdRef.current) {
-      try { chart.removeOverlay(planOverlayIdRef.current); } catch {}
-      planOverlayIdRef.current = null;
-    }
-    if (showPlan && plan && Number.isFinite(plan.entry) && Number.isFinite(plan.stop) && dataList.length) {
-      const lastTs = dataList.at(-1).timestamp;
-      const pts = [
-        { timestamp: lastTs, value: plan.entry },
-        { timestamp: lastTs, value: plan.stop },
-        { timestamp: lastTs, value: Number.isFinite(plan.tp1) ? plan.tp1 : plan.entry },
-        { timestamp: lastTs, value: Number.isFinite(plan.tp2) ? plan.tp2 : (plan.tp1 ?? plan.entry) },
-      ];
-      const id = chart.createOverlay({
+    try { chart.removeOverlay({ groupId: 'nugaom_sys' }); } catch {}
+    if (!dataList.length) return;
+
+    const lastTs = dataList.at(-1).timestamp;
+    const firstTs = dataList[0].timestamp;
+
+    // 1. Active Trade Plan Box
+    if (showPlan && plan && Number.isFinite(plan.entry) && Number.isFinite(plan.stop)) {
+      chart.createOverlay({
         name: 'nugaomPlanOverlay',
+        groupId: 'nugaom_sys',
         lock: true,
-        points: pts,
+        points: [
+          { timestamp: lastTs, value: plan.entry },
+          { timestamp: lastTs, value: plan.stop },
+          { timestamp: lastTs, value: Number.isFinite(plan.tp1) ? plan.tp1 : plan.entry },
+          { timestamp: lastTs, value: Number.isFinite(plan.tp2) ? plan.tp2 : (plan.tp1 ?? plan.entry) },
+        ],
       });
-      if (typeof id === 'string') planOverlayIdRef.current = id;
     }
-  }, [chartReady, symbol, timeframe, showPlan, plan, dataList]);
+
+    // 2. SMC Order Block & Fair Value Gap
+    if (showSmc && smc?.available) {
+      if (smc.activeOb && Number.isFinite(smc.activeOb.top) && Number.isFinite(smc.activeOb.bottom)) {
+        chart.createOverlay({
+          name: 'nugaomSmcBand',
+          groupId: 'nugaom_sys',
+          lock: true,
+          points: [
+            { timestamp: firstTs, value: smc.activeOb.top },
+            { timestamp: lastTs, value: smc.activeOb.bottom },
+          ],
+          extendData: {
+            label: 'SMC Order Block',
+            fill: 'rgba(16, 185, 129, 0.13)',
+            border: 'rgba(52, 211, 153, 0.5)',
+            labelColor: '#6ee7b7',
+          },
+        });
+      }
+      if (smc.activeFvg && Number.isFinite(smc.activeFvg.top) && Number.isFinite(smc.activeFvg.bottom)) {
+        chart.createOverlay({
+          name: 'nugaomSmcBand',
+          groupId: 'nugaom_sys',
+          lock: true,
+          points: [
+            { timestamp: firstTs, value: smc.activeFvg.top },
+            { timestamp: lastTs, value: smc.activeFvg.bottom },
+          ],
+          extendData: {
+            label: 'SMC FVG',
+            fill: 'rgba(245, 158, 11, 0.12)',
+            border: 'rgba(251, 191, 36, 0.5)',
+            labelColor: '#fde68a',
+          },
+        });
+      }
+    }
+
+    // 3. Support / Resistance / Pivots / TFEX Overlays / Caller Price Lines
+    const levelItems = [];
+    if (showPivots) {
+      const piv = analysis?.levels?.pivots || analysis?.pivots || overlays;
+      if (piv) {
+        const defs = [
+          ['Pivot', piv.PP ?? piv.pivot, '#94a3b8'],
+          ['R1', piv.R1 ?? piv.r1 ?? analysis?.resistance, '#f59e0b'],
+          ['S1', piv.S1 ?? piv.s1 ?? analysis?.support, '#10b981'],
+          ['H3', piv.H3, '#38bdf8'],
+          ['L3', piv.L3, '#fb923c'],
+          ['PDH', piv.pdh ?? piv.previousHigh, '#fbbf24'],
+          ['PDL', piv.pdl ?? piv.previousLow, '#34d399'],
+        ];
+        for (const [title, val, color] of defs) {
+          if (Number.isFinite(val) && val > 0) levelItems.push({ price: val, title, color });
+        }
+      } else {
+        if (Number.isFinite(analysis?.resistance) && analysis.resistance > 0) {
+          levelItems.push({ price: analysis.resistance, title: 'แนวต้าน', color: '#f59e0b' });
+        }
+        if (Number.isFinite(analysis?.support) && analysis.support > 0) {
+          levelItems.push({ price: analysis.support, title: 'แนวรับ', color: '#10b981' });
+        }
+      }
+    }
+    for (const pl of priceLines || []) {
+      if (Number.isFinite(pl?.price) && pl.price > 0) {
+        levelItems.push({ price: pl.price, title: pl.title || 'Level', color: pl.color || '#38bdf8', lineWidth: 1.4 });
+      }
+    }
+    for (const lvl of levelItems) {
+      chart.createOverlay({
+        name: 'nugaomHLevel',
+        groupId: 'nugaom_sys',
+        lock: true,
+        points: [{ timestamp: lastTs, value: lvl.price }],
+        extendData: { title: lvl.title, color: lvl.color, lineWidth: lvl.lineWidth || 1 },
+      });
+    }
+
+    // 4. Signal & SMC Markers
+    if (showMarkers) {
+      const combined = [...(markers || []), ...(showSmc && Array.isArray(smc?.markers) ? smc.markers : [])];
+      if (combined.length) {
+        const barMap = new Map(dataList.map((b) => [b.timestamp, b]));
+        for (const m of combined.slice(-24)) {
+          const ts = parseTimestamp(m?.time);
+          if (!Number.isFinite(ts)) continue;
+          const bar = barMap.get(ts);
+          const above = m.position === 'aboveBar';
+          const value = Number.isFinite(m.price) ? m.price : (bar ? (above ? bar.high : bar.low) : null);
+          if (!Number.isFinite(value)) continue;
+          chart.createOverlay({
+            name: 'nugaomPinMarker',
+            groupId: 'nugaom_sys',
+            lock: true,
+            points: [{ timestamp: ts, value }],
+            extendData: { text: m.text || (above ? 'SELL' : 'BUY'), color: m.color, position: m.position },
+          });
+        }
+      }
+    }
+  }, [chartReady, symbol, timeframe, showPlan, showSmc, showPivots, showMarkers, plan, smc, analysis, overlays, priceLines, markers, dataList]);
 
   // Trigger interactive KLineChart drawing tool
   const activateDrawingTool = useCallback((toolId) => {
@@ -699,7 +1476,9 @@ export default function NugaomKLineChart({
     if (!chart || toolId === 'cursor') return;
     chart.createOverlay({
       name: toolId,
+      groupId: 'nugaom_user',
       mode: magnet ? 'weak_magnet' : 'normal',
+      ...(toolId === 'simpleAnnotation' ? { extendData: noteText.trim() || '📌 จุดสังเกต' } : {}),
       onDrawEnd: () => {
         setDrawCount((c) => c + 1);
         setActiveTool('cursor');
@@ -712,7 +1491,7 @@ export default function NugaomKLineChart({
         return true;
       },
     });
-  }, [magnet]);
+  }, [magnet, noteText]);
 
   function autoFit() {
     const chart = chartRef.current;
@@ -728,28 +1507,21 @@ export default function NugaomKLineChart({
     try { chart.zoomAtCoordinate(scale); } catch {}
   }
 
-  function clearAllDrawings() {
+  function clearUserDrawings() {
     const chart = chartRef.current;
     if (!chart) return;
-    // Remove all overlays then re-attach plan if shown
-    chart.removeOverlay();
-    planOverlayIdRef.current = null;
+    try { chart.removeOverlay({ groupId: 'nugaom_user' }); } catch {}
     setDrawCount(0);
     setActiveTool('cursor');
-    if (showPlan && plan && Number.isFinite(plan.entry) && Number.isFinite(plan.stop) && dataList.length) {
-      const lastTs = dataList.at(-1).timestamp;
-      const id = chart.createOverlay({
-        name: 'nugaomPlanOverlay',
-        lock: true,
-        points: [
-          { timestamp: lastTs, value: plan.entry },
-          { timestamp: lastTs, value: plan.stop },
-          { timestamp: lastTs, value: Number.isFinite(plan.tp1) ? plan.tp1 : plan.entry },
-          { timestamp: lastTs, value: Number.isFinite(plan.tp2) ? plan.tp2 : (plan.tp1 ?? plan.entry) },
-        ],
-      });
-      if (typeof id === 'string') planOverlayIdRef.current = id;
-    }
+  }
+
+  function resetIndicators() {
+    setMainInds({ EMA: true, MA: false, BOLL: false, AVP: timeframe !== '1d' && timeframe !== '1D', SAR: false, SMA: false, BBI: false });
+    setSubInds({ VOL: true, RSI: false, MACD: false, KDJ: false });
+    setShowPlan(Boolean(plan));
+    setShowSmc(Boolean(smc?.available));
+    setShowPivots(false);
+    setShowMarkers(true);
   }
 
   function capturePng() {
@@ -769,12 +1541,31 @@ export default function NugaomKLineChart({
     }
   }
 
-  const activeFxCount = [showEma, showBoll, showVwap, showPlan && Boolean(plan), showVol, showRsi, showMacd, showKdj].filter(Boolean).length;
+  const toggleMainInd = (id) => setMainInds((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggleSubInd = (id) => setSubInds((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const activeFxCount =
+    Object.values(mainInds).filter(Boolean).length +
+    activeSubKeys.length +
+    (showPlan && plan ? 1 : 0) +
+    (showSmc && smc?.available ? 1 : 0) +
+    (showPivots ? 1 : 0);
+
+  const q = fxSearch.trim().toLowerCase();
+  const filteredMain = q
+    ? MAIN_INDICATORS.filter((i) => `${i.id} ${i.name} ${i.desc} ${i.badge}`.toLowerCase().includes(q))
+    : MAIN_INDICATORS;
+  const filteredSub = q
+    ? SUB_INDICATORS.filter((i) => `${i.id} ${i.name} ${i.desc} ${i.badge} ${i.group}`.toLowerCase().includes(q))
+    : SUB_INDICATORS;
+
+  const activeToolMeta = ALL_DRAW_TOOLS.find((t) => t.id === activeTool);
+  const hasLevels = Boolean(analysis?.support || analysis?.resistance || analysis?.levels?.pivots || overlays || priceLines?.length);
 
   return (
     <div className={`${styles.shell} ${fullscreen ? styles.fullscreen : ''}`} data-theme={theme}>
-      {/* ─── KLineChart Pro Top Command Bar ─── */}
-      <div className={styles.topBar} role="toolbar" aria-label="แถบเครื่องมือกราฟ KLineChart Pro">
+      {/* ─── KLineChart Full-Option Top Command Bar ─── */}
+      <div className={styles.topBar} role="toolbar" aria-label="แถบเครื่องมือกราฟ KLineChart Full Option">
         <div className={styles.barGroup}>
           <div className={styles.segmented} role="group" aria-label="รูปแบบแท่งเทียน">
             {CHART_STYLES.map((st) => (
@@ -783,111 +1574,288 @@ export default function NugaomKLineChart({
                 type="button"
                 className={`${styles.segBtn} ${chartType === st.id ? styles.segBtnActive : ''}`}
                 onClick={() => setChartType(st.id)}
-                title={st.label}
+                title={`${st.label} — ${st.desc}`}
                 aria-label={st.label}
               >
                 <Icon name={st.icon} size={14} />
-                {chartType === st.id && <span className={styles.segLabel}>{st.label}</span>}
+                {chartType === st.id && <span className={styles.segLabel}>{st.short}</span>}
               </button>
             ))}
           </div>
 
           <span className={styles.vDivider} aria-hidden="true" />
 
-          <div className={styles.popoverAnchor}>
+          <div className={styles.popoverAnchor} ref={fxPopRef}>
             <button
               type="button"
               className={`${styles.cmdBtn} ${fxOpen ? styles.cmdBtnActive : ''}`}
               onClick={() => setFxOpen((v) => !v)}
               aria-expanded={fxOpen}
+              title="เปิดคลังอินดิเคเตอร์ทั้งหมด 27 ตัว + SMC + แผนเทรด"
             >
               <Icon name="fx" size={14} />
               <span>อินดิเคเตอร์</span>
               <span className={styles.countBadge}>{activeFxCount}</span>
             </button>
             {fxOpen && (
-              <div className={styles.fxPopover} role="dialog" aria-label="เลือกอินดิเคเตอร์ KLineChart">
-                <div className={styles.fxSectionTitle}>Main Chart Overlays</div>
-                <label className={styles.fxRow}><input type="checkbox" checked={showEma} onChange={(e) => setShowEma(e.target.checked)} /><span>EMA (20 / 50 / 200)</span><small>เทรนด์</small></label>
-                <label className={styles.fxRow}><input type="checkbox" checked={showBoll} onChange={(e) => setShowBoll(e.target.checked)} /><span>Bollinger Bands (20, 2)</span><small>กรอบผันผวน</small></label>
-                <label className={styles.fxRow}><input type="checkbox" checked={showVwap} onChange={(e) => setShowVwap(e.target.checked)} /><span>VWAP / Average Price</span><small>ต้นทุนเฉลี่ย</small></label>
-                {plan && <label className={styles.fxRow}><input type="checkbox" checked={showPlan} onChange={(e) => setShowPlan(e.target.checked)} /><span>Trade Plan (Entry/SL/TP)</span><small>กล่องแผนเทรด</small></label>}
-                <div className={styles.fxSectionTitle}>Sub-Panes (ปรับความสูงได้)</div>
-                <label className={styles.fxRow}><input type="checkbox" checked={showVol} onChange={(e) => setShowVol(e.target.checked)} /><span>Volume (ปริมาณซื้อขาย)</span><small>VOL</small></label>
-                <label className={styles.fxRow}><input type="checkbox" checked={showRsi} onChange={(e) => setShowRsi(e.target.checked)} /><span>RSI (Relative Strength)</span><small>โมเมนตัม</small></label>
-                <label className={styles.fxRow}><input type="checkbox" checked={showMacd} onChange={(e) => setShowMacd(e.target.checked)} /><span>MACD (12, 26, 9)</span><small>รอบคลื่น</small></label>
-                <label className={styles.fxRow}><input type="checkbox" checked={showKdj} onChange={(e) => setShowKdj(e.target.checked)} /><span>KDJ Stochastic</span><small>จังหวะกลับตัว</small></label>
-                <button type="button" className={styles.fxDoneBtn} onClick={() => setFxOpen(false)}>ปิดหน้าต่าง</button>
+              <div className={`${styles.fxPopover} ${styles.fxPopoverWide}`} role="dialog" aria-label="เลือกอินดิเคเตอร์ KLineChart Full Option">
+                <div className={styles.fxSearchRow}>
+                  <input
+                    type="search"
+                    className={styles.fxSearchInput}
+                    value={fxSearch}
+                    onChange={(e) => setFxSearch(e.target.value)}
+                    placeholder="ค้นหา 27 อินดิเคเตอร์ เช่น RSI, SAR, DMI, OBV..."
+                    aria-label="ค้นหาอินดิเคเตอร์"
+                  />
+                </div>
+                <div className={styles.fxScroll}>
+                  {!q && (
+                    <>
+                      <div className={styles.fxSectionTitle}>Nugaom Intelligence Overlays</div>
+                      {plan && (
+                        <label className={styles.fxRow}>
+                          <input type="checkbox" checked={showPlan} onChange={(e) => setShowPlan(e.target.checked)} />
+                          <span>Trade Plan (Entry / SL / TP)<em>กล่องแผนเทรด 2R อัตโนมัติ</em></span>
+                          <small>Plan</small>
+                        </label>
+                      )}
+                      {smc?.available && (
+                        <label className={styles.fxRow}>
+                          <input type="checkbox" checked={showSmc} onChange={(e) => setShowSmc(e.target.checked)} />
+                          <span>SMC Smart Money<em>Order Block / FVG / BOS / CHoCH</em></span>
+                          <small>SMC</small>
+                        </label>
+                      )}
+                      <label className={styles.fxRow}>
+                        <input type="checkbox" checked={showPivots} onChange={(e) => setShowPivots(e.target.checked)} />
+                        <span>แนวรับ–แนวต้าน / Pivot<em>เส้นอ้างอิงสำคัญจากข้อมูลตลาด</em></span>
+                        <small>S/R</small>
+                      </label>
+                      {(markers?.length > 0 || smc?.markers?.length > 0) && (
+                        <label className={styles.fxRow}>
+                          <input type="checkbox" checked={showMarkers} onChange={(e) => setShowMarkers(e.target.checked)} />
+                          <span>หมุดสัญญาณบนแท่งเทียน<em>BUY / SELL / BOS / Sweep</em></span>
+                          <small>Pin</small>
+                        </label>
+                      )}
+                    </>
+                  )}
+
+                  {filteredMain.length > 0 && (
+                    <>
+                      <div className={styles.fxSectionTitle}>Main Chart Overlays ({filteredMain.length})</div>
+                      {filteredMain.map((ind) => (
+                        <label key={ind.id} className={styles.fxRow}>
+                          <input type="checkbox" checked={Boolean(mainInds[ind.id])} onChange={() => toggleMainInd(ind.id)} />
+                          <span>{ind.name}<em>{ind.desc}</em></span>
+                          <small>{ind.badge}</small>
+                        </label>
+                      ))}
+                    </>
+                  )}
+
+                  {filteredSub.length > 0 && (
+                    <>
+                      <div className={styles.fxSectionTitle}>Sub-Pane Indicators ({filteredSub.length} · ลากปรับความสูงได้)</div>
+                      {filteredSub.map((ind) => (
+                        <label key={ind.id} className={styles.fxRow}>
+                          <input type="checkbox" checked={Boolean(subInds[ind.id])} onChange={() => toggleSubInd(ind.id)} />
+                          <span>{ind.name}<em>{ind.desc}</em></span>
+                          <small>{ind.badge}</small>
+                        </label>
+                      ))}
+                    </>
+                  )}
+                </div>
+                <div className={styles.fxFooter}>
+                  <button type="button" className={styles.fxResetBtn} onClick={resetIndicators}>รีเซ็ตค่าเริ่มต้น</button>
+                  <button type="button" className={styles.fxDoneBtn} onClick={() => setFxOpen(false)}>เสร็จสิ้น</button>
+                </div>
               </div>
             )}
           </div>
 
-          <button type="button" className={`${styles.quickChip} ${showEma ? styles.quickChipActive : ''}`} onClick={() => setShowEma((v) => !v)}>EMA</button>
-          <button type="button" className={`${styles.quickChip} ${showBoll ? styles.quickChipActive : ''}`} onClick={() => setShowBoll((v) => !v)}>BOLL</button>
-          <button type="button" className={`${styles.quickChip} ${showVwap ? styles.quickChipActive : ''}`} onClick={() => setShowVwap((v) => !v)}>VWAP</button>
+          <button type="button" className={`${styles.quickChip} ${mainInds.EMA ? styles.quickChipActive : ''}`} onClick={() => toggleMainInd('EMA')} title="เส้นค่าเฉลี่ย EMA 20 / 50 / 200">EMA</button>
+          <button type="button" className={`${styles.quickChip} ${mainInds.BOLL ? styles.quickChipActive : ''}`} onClick={() => toggleMainInd('BOLL')} title="กรอบความผันผวน Bollinger Bands">BOLL</button>
+          <button type="button" className={`${styles.quickChip} ${mainInds.AVP ? styles.quickChipActive : ''}`} onClick={() => toggleMainInd('AVP')} title="เส้นต้นทุนเฉลี่ย VWAP / Average Price">VWAP</button>
+          <button type="button" className={`${styles.quickChip} ${mainInds.SAR ? styles.quickChipActive : ''}`} onClick={() => toggleMainInd('SAR')} title="จุดกลับตัว Parabolic SAR">SAR</button>
           {plan && (
-            <button type="button" className={`${styles.quickChip} ${showPlan ? styles.quickChipActive : ''}`} onClick={() => setShowPlan((v) => !v)}>
+            <button type="button" className={`${styles.quickChip} ${showPlan ? styles.quickChipActive : ''}`} onClick={() => setShowPlan((v) => !v)} title="แสดง/ซ่อนกล่องแผนเทรด Entry / SL / TP">
               <Icon name="plan" size={12} /> Plan
             </button>
           )}
-          <button type="button" className={`${styles.quickChip} ${showRsi ? styles.quickChipActive : ''}`} onClick={() => setShowRsi((v) => !v)}>RSI</button>
-          <button type="button" className={`${styles.quickChip} ${showMacd ? styles.quickChipActive : ''}`} onClick={() => setShowMacd((v) => !v)}>MACD</button>
+          {smc?.available && (
+            <button type="button" className={`${styles.quickChip} ${showSmc ? styles.quickChipActive : ''}`} onClick={() => setShowSmc((v) => !v)} title="แสดง/ซ่อนโซน SMC Order Block & FVG">SMC</button>
+          )}
+          {hasLevels && (
+            <button type="button" className={`${styles.quickChip} ${showPivots ? styles.quickChipActive : ''}`} onClick={() => setShowPivots((v) => !v)} title="แสดง/ซ่อนเส้นแนวรับ–แนวต้านและ Pivot">S/R</button>
+          )}
+          <button type="button" className={`${styles.quickChip} ${subInds.RSI ? styles.quickChipActive : ''}`} onClick={() => toggleSubInd('RSI')} title="เปิด/ปิด RSI โมเมนตัม">RSI</button>
+          <button type="button" className={`${styles.quickChip} ${subInds.MACD ? styles.quickChipActive : ''}`} onClick={() => toggleSubInd('MACD')} title="เปิด/ปิด MACD รอบคลื่น">MACD</button>
+          <button type="button" className={`${styles.quickChip} ${subInds.KDJ ? styles.quickChipActive : ''}`} onClick={() => toggleSubInd('KDJ')} title="เปิด/ปิด KDJ Stochastic">KDJ</button>
         </div>
 
         <div className={styles.barGroup}>
-          <button type="button" className={`${styles.cmdBtn} ${styles.autoBtn}`} onClick={autoFit} title="Auto-Fit จัดระยะแท่งเทียนสวยพอดีจอทันที">
+          <button
+            type="button"
+            className={`${styles.iconBtn} ${showGrid ? styles.iconBtnActive : ''}`}
+            onClick={() => setShowGrid((v) => !v)}
+            title={showGrid ? 'ซ่อนเส้นตารางพื้นหลัง (Grid)' : 'แสดงเส้นตารางพื้นหลัง (Grid)'}
+            aria-label="เปิดปิดเส้นตาราง"
+          >
+            <Icon name="grid" size={14} />
+          </button>
+          <button type="button" className={`${styles.cmdBtn} ${styles.autoBtn}`} onClick={autoFit} title="Auto-Fit จัดระยะแท่งเทียนพอดีจอทันที (ดับเบิลคลิกกราฟได้)">
             <Icon name="autofit" size={14} />
             <span>Auto</span>
           </button>
           <div className={styles.iconPair}>
-            <button type="button" className={styles.iconBtn} onClick={() => zoom(0.25)} title="ซูมเข้า"><Icon name="zoomIn" size={14} /></button>
-            <button type="button" className={styles.iconBtn} onClick={() => zoom(-0.25)} title="ซูมออก"><Icon name="zoomOut" size={14} /></button>
+            <button type="button" className={styles.iconBtn} onClick={() => zoom(0.25)} title="ซูมเข้า (ขยายแท่งเทียน)"><Icon name="zoomIn" size={14} /></button>
+            <button type="button" className={styles.iconBtn} onClick={() => zoom(-0.25)} title="ซูมออก (ดูภาพกว้าง)"><Icon name="zoomOut" size={14} /></button>
           </div>
-          <button type="button" className={styles.iconBtn} onClick={capturePng} title="บันทึกรูปกราฟ PNG">
+          <button type="button" className={styles.iconBtn} onClick={capturePng} title="บันทึกรูปกราฟเป็นไฟล์ PNG">
             {shotStatus ? <span className={styles.shotOk}>{shotStatus}</span> : <Icon name="camera" size={14} />}
           </button>
-          <button type="button" className={`${styles.iconBtn} ${fullscreen ? styles.iconBtnActive : ''}`} onClick={() => setFullscreen((v) => !v)} title={fullscreen ? 'ย่อกราฟ' : 'ขยายกราฟเต็มจอ'}>
+          <button type="button" className={`${styles.iconBtn} ${fullscreen ? styles.iconBtnActive : ''}`} onClick={() => setFullscreen((v) => !v)} title={fullscreen ? 'ย่อกราฟกลับ (ESC)' : 'ขยายกราฟเต็มจอ'}>
             <Icon name={fullscreen ? 'shrink' : 'expand'} size={14} />
           </button>
         </div>
       </div>
 
-      {/* ─── Left Vertical Draggable Drawing Rail + Native KLineChart Canvas ─── */}
+      {/* ─── Compact Live Data & Context Ribbon (OHLCV + S/R + Trend) ─── */}
+      {latestSummary && (
+        <div className={styles.dataStrip} aria-label="สรุปข้อมูลราคาล่าสุดบนกราฟ">
+          <span className={styles.stripSymbol}>{symbol}</span>
+          <span className={styles.hudTf}>{timeframe}</span>
+          <span className={styles.kv}>ปิด <b className={latestSummary.diff >= 0 ? styles.up : styles.down}>{latestSummary.close.toFixed(precision)}</b></span>
+          <span className={`${styles.deltaBadge} ${latestSummary.diff >= 0 ? styles.deltaUp : styles.deltaDown}`}>
+            {latestSummary.diff >= 0 ? '+' : ''}{latestSummary.diff.toFixed(precision)} ({latestSummary.pct >= 0 ? '+' : ''}{latestSummary.pct.toFixed(2)}%)
+          </span>
+          <span className={styles.kv}>H <b>{latestSummary.high.toFixed(precision)}</b></span>
+          <span className={styles.kv}>L <b>{latestSummary.low.toFixed(precision)}</b></span>
+          <span className={styles.kv}>Vol <b>{formatCompactVol(latestSummary.volume)}</b></span>
+          {Number.isFinite(analysis?.support) && (
+            <span className={styles.kv}>รับ <b className={styles.up}>{analysis.support.toFixed(precision)}</b></span>
+          )}
+          {Number.isFinite(analysis?.resistance) && (
+            <span className={styles.kv}>ต้าน <b className={styles.down}>{analysis.resistance.toFixed(precision)}</b></span>
+          )}
+          {analysis?.trend && (
+            <span className={styles.stripBadge}>
+              {analysis.trend === 'up' ? '↗ ขาขึ้น' : analysis.trend === 'down' ? '↘ ขาลง' : '↔ แกว่งในกรอบ'}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* ─── Left Vertical Redesigned Drawing Rail + Rich Hover Tooltips + KLineChart Canvas ─── */}
       <div className={styles.workspaceBody}>
         <aside className={styles.drawRail} aria-label="เครื่องมือวาดกราฟ KLineChart Pro">
-          {DRAW_TOOLS.map((tool) => (
-            <button
-              key={tool.id}
-              type="button"
-              className={`${styles.railBtn} ${activeTool === tool.id ? styles.railBtnActive : ''}`}
-              onClick={() => activateDrawingTool(tool.id)}
-              title={tool.label}
-              aria-label={tool.label}
-              aria-pressed={activeTool === tool.id}
-            >
-              <Icon name={tool.icon} size={15} />
-            </button>
+          {DRAW_TOOL_GROUPS.map((group, gIdx) => (
+            <div key={group.id} className={styles.railGroup}>
+              {gIdx > 0 && <span className={styles.railDivider} aria-hidden="true" />}
+              {group.tools.map((tool) => {
+                const isActive = activeTool === tool.id;
+                const isHovered = hoveredTool === tool.id;
+                const nearBottom = gIdx >= 3;
+                return (
+                  <div
+                    key={tool.id}
+                    className={styles.railItemWrap}
+                    onMouseEnter={() => setHoveredTool(tool.id)}
+                    onMouseLeave={() => setHoveredTool((cur) => (cur === tool.id ? null : cur))}
+                  >
+                    <button
+                      type="button"
+                      className={`${styles.railBtn} ${isActive ? styles.railBtnActive : ''}`}
+                      onClick={() => activateDrawingTool(tool.id)}
+                      onFocus={() => setHoveredTool(tool.id)}
+                      onBlur={() => setHoveredTool((cur) => (cur === tool.id ? null : cur))}
+                      aria-label={`${tool.name} (${tool.en}) — ${tool.meaning}`}
+                      aria-pressed={isActive}
+                    >
+                      <Icon name={tool.icon} size={17} />
+                    </button>
+                    {isHovered && (
+                      <div
+                        className={`${styles.railTooltip} ${nearBottom ? styles.railTooltipUp : ''}`}
+                        role="tooltip"
+                      >
+                        <div className={styles.railTooltipHead}>
+                          <strong style={{ color: tool.accent }}>{tool.name}</strong>
+                          <span className={styles.railTooltipTag}>{tool.en}</span>
+                        </div>
+                        <p className={styles.railTooltipMeaning}>{tool.meaning}</p>
+                        <small className={styles.railTooltipUsage}>💡 {tool.usage}</small>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           ))}
+
           <span className={styles.railDivider} aria-hidden="true" />
-          <button
-            type="button"
-            className={`${styles.railBtn} ${magnet ? styles.railBtnMagnet : ''}`}
-            onClick={() => setMagnet((v) => !v)}
-            title={magnet ? 'โหมดแม่เหล็กเปิดอยู่ (ดูดติด High/Low แท่งเทียนอัตโนมัติ)' : 'เปิดโหมดแม่เหล็ก OHLC'}
-            aria-pressed={magnet}
+
+          {/* Magnet Toggle with Rich Hover Tooltip */}
+          <div
+            className={styles.railItemWrap}
+            onMouseEnter={() => setHoveredTool('__magnet')}
+            onMouseLeave={() => setHoveredTool((cur) => (cur === '__magnet' ? null : cur))}
           >
-            <Icon name="magnet" size={15} />
-          </button>
-          <button
-            type="button"
-            className={`${styles.railBtn} ${drawCount > 0 ? styles.railBtnDanger : ''}`}
-            onClick={clearAllDrawings}
-            disabled={drawCount === 0}
-            title={`ล้างเส้นวาดทั้งหมด (${drawCount}) · หรือคลิกขวาที่เส้นเพื่อลบทีละอัน`}
+            <button
+              type="button"
+              className={`${styles.railBtn} ${magnet ? styles.railBtnMagnet : ''}`}
+              onClick={() => setMagnet((v) => !v)}
+              onFocus={() => setHoveredTool('__magnet')}
+              onBlur={() => setHoveredTool((cur) => (cur === '__magnet' ? null : cur))}
+              aria-label="โหมดแม่เหล็ก OHLC"
+              aria-pressed={magnet}
+            >
+              <Icon name="magnet" size={17} />
+            </button>
+            {hoveredTool === '__magnet' && (
+              <div className={`${styles.railTooltip} ${styles.railTooltipUp}`} role="tooltip">
+                <div className={styles.railTooltipHead}>
+                  <strong style={{ color: '#fbbf24' }}>โหมดแม่เหล็ก OHLC</strong>
+                  <span className={styles.railTooltipTag}>{magnet ? 'เปิดอยู่' : 'ปิดอยู่'}</span>
+                </div>
+                <p className={styles.railTooltipMeaning}>ดูดจุดปลายเส้นวาดและฟีโบนัชชีให้เกาะตรง High / Low แท่งเทียนแบบแม่นยำ</p>
+                <small className={styles.railTooltipUsage}>💡 กดเพื่อเปิด/ปิดได้ตลอดเวลา</small>
+              </div>
+            )}
+          </div>
+
+          {/* Clear Drawings Button with Rich Hover Tooltip */}
+          <div
+            className={styles.railItemWrap}
+            onMouseEnter={() => setHoveredTool('__trash')}
+            onMouseLeave={() => setHoveredTool((cur) => (cur === '__trash' ? null : cur))}
           >
-            <Icon name="trash" size={15} />
-            {drawCount > 0 && <span className={styles.railCount}>{drawCount}</span>}
-          </button>
+            <button
+              type="button"
+              className={`${styles.railBtn} ${drawCount > 0 ? styles.railBtnDanger : ''}`}
+              onClick={clearUserDrawings}
+              disabled={drawCount === 0}
+              onFocus={() => setHoveredTool('__trash')}
+              onBlur={() => setHoveredTool((cur) => (cur === '__trash' ? null : cur))}
+              aria-label={`ล้างเส้นวาดทั้งหมด (${drawCount})`}
+            >
+              <Icon name="trash" size={17} />
+              {drawCount > 0 && <span className={styles.railCount}>{drawCount}</span>}
+            </button>
+            {hoveredTool === '__trash' && (
+              <div className={`${styles.railTooltip} ${styles.railTooltipUp}`} role="tooltip">
+                <div className={styles.railTooltipHead}>
+                  <strong style={{ color: '#fb7185' }}>ล้างเส้นที่วาดทั้งหมด</strong>
+                  <span className={styles.railTooltipTag}>{drawCount} เส้น</span>
+                </div>
+                <p className={styles.railTooltipMeaning}>ลบเฉพาะเส้นและฟีโบนัชชีที่คุณวาดเอง (ไม่ลบ Trade Plan / SMC ของระบบ)</p>
+                <small className={styles.railTooltipUsage}>💡 ลบทีละเส้นได้โดยคลิกขวาที่เส้นนั้น</small>
+              </div>
+            )}
+          </div>
         </aside>
 
         <div
@@ -899,13 +1867,33 @@ export default function NugaomKLineChart({
             ref={hostRef}
             className={styles.canvasHost}
             role="img"
-            aria-label={ariaLabel || `กราฟ KLineChart Pro ${symbol} ${timeframe}`}
+            aria-label={ariaLabel || `กราฟ KLineChart Full Option ${symbol} ${timeframe}`}
           />
 
-          {activeTool !== 'cursor' && (
+          {activeTool !== 'cursor' && activeToolMeta && (
             <div className={styles.toolHint}>
-              {DRAW_TOOLS.find((t) => t.id === activeTool)?.label}
-              <button type="button" className={styles.hintEsc} onClick={() => setActiveTool('cursor')}>ยกเลิก</button>
+              <span>
+                <b style={{ color: activeToolMeta.accent }}>{activeToolMeta.name}</b> · {activeToolMeta.usage}
+              </span>
+              {activeTool === 'simpleAnnotation' && (
+                <input
+                  type="text"
+                  className={styles.noteInput}
+                  value={noteText}
+                  maxLength={32}
+                  onChange={(e) => setNoteText(e.target.value)}
+                  placeholder="พิมพ์โน้ต..."
+                  aria-label="ข้อความปักหมุดบนกราฟ"
+                />
+              )}
+              <button type="button" className={styles.hintEsc} onClick={() => setActiveTool('cursor')}>ยกเลิก (ESC)</button>
+            </div>
+          )}
+
+          {scanning && (
+            <div className={styles.scanPulse} role="status">
+              <span className={styles.scanDot} />
+              <span>{scanMessage || 'AI กำลังสแกนโครงสร้างราคาและแนวรับ–แนวต้าน…'}</span>
             </div>
           )}
 
@@ -920,7 +1908,7 @@ export default function NugaomKLineChart({
               type="button"
               className={`${styles.microBtn} ${scaleType === 'log' ? styles.microBtnActive : ''}`}
               onClick={() => setScaleType((s) => (s === 'log' ? 'normal' : 'log'))}
-              title="สเกล Logarithmic"
+              title="สเกล Logarithmic (เหมาะดูเทรนด์ระยะยาว)"
             >log</button>
             <button
               type="button"
@@ -932,7 +1920,7 @@ export default function NugaomKLineChart({
 
           {!dataList.length && (
             <div className={styles.emptyOverlay} role="status">
-              {loading ? 'กำลังโหลดแท่งราคาจาก Settrade TFEX…' : emptyText}
+              {loading ? `กำลังโหลดแท่งราคา ${symbol} (${timeframe})…` : emptyText}
             </div>
           )}
         </div>

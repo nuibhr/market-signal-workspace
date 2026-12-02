@@ -34,6 +34,21 @@ const markets=Object.keys(MARKET_LABELS);
 const formatTime=v=>v?new Date(v).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
 const WATCH_CUSTOM_KEY='nugaom-bell-custom-watch';
 const BELL_SEEN_KEY='nugaom_bell_seen_v1';
+const GM_SPOKEN_KEY='nugaom_gm_spoken_seqs_v1';
+function readSpokenGmSeqs(){
+  try{
+    const arr=JSON.parse(window.localStorage.getItem(GM_SPOKEN_KEY)||'[]');
+    return new Set(Array.isArray(arr)?arr.map(Number).filter(Number.isFinite):[]);
+  }catch{return new Set();}
+}
+function markSpokenGmSeq(seq){
+  const n=Number(seq);if(!Number.isFinite(n)||n<=0)return;
+  try{
+    const s=readSpokenGmSeqs();s.add(n);
+    const trimmed=[...s].sort((a,b)=>a-b).slice(-120);
+    window.localStorage.setItem(GM_SPOKEN_KEY,JSON.stringify(trimmed));
+  }catch{}
+}
 const assetMarketOf=sym=>{const up=String(sym||'').trim().toUpperCase();return ALL_ASSETS.find(a=>a.symbol.toUpperCase()===up)?.id||'thai';};
 function readLocalWatchlist(){
   const out=[];const seen=new Set();
@@ -145,7 +160,7 @@ export default function MonitorProvider({children}) {
       if(event.key===BACKGROUND_AUDIO_PREFERENCE_KEY){backgroundRef.current=backgroundAudioPreference(storage);setBackgroundMode(backgroundRef.current);syncBackgroundAudio();}
     };
     window.addEventListener('storage',preference);
-    const tick=setInterval(()=>setNow(Date.now()),1000);setNow(Date.now());
+    const tick=setInterval(()=>setNow(Date.now()),30_000);setNow(Date.now());
     const visible=()=>{adapter.current.visible();if(document.visibilityState==='visible'&&sound.current&&backgroundRef.current)keepAliveRef.current?.start();};document.addEventListener('visibilitychange',visible);
     return()=>{clearInterval(tick);keepAliveRef.current?.dispose();keepAliveRef.current=null;adapter.current.stop();document.removeEventListener('visibilitychange',visible);document.removeEventListener('pointerdown',unlock);document.removeEventListener('touchend',unlock);document.removeEventListener('click',unlock);document.removeEventListener('keydown',unlock);window.removeEventListener('storage',preference);};
   },[]);
@@ -214,14 +229,16 @@ export default function MonitorProvider({children}) {
         }
         const history=await box.history();if(!disposed)setNewsHistory(history);
       }catch{if(!disposed){setNewsStatus('SOURCE_UNAVAILABLE');setNewsArticles([]);}}
-      if(!disposed)timer=setTimeout(poll,60000);
-    };poll();return()=>{disposed=true;controller.abort();clearTimeout(timer);box.release();};
+      if(!disposed)timer=setTimeout(poll,180_000);
+    };const kickoff=setTimeout(poll,3500);return()=>{disposed=true;controller.abort();clearTimeout(kickoff);clearTimeout(timer);box.release();};
   },[active]);
   useEffect(()=>{
     if(!gmActive)return;
-    let disposed=false,timer,storage,afterSeq=0;try{storage=window.localStorage;}catch{setDurable(false);}
+    let disposed=false,timer,storage,afterSeq=0,inFlight=false;try{storage=window.localStorage;}catch{setDurable(false);}
     const controller=new AbortController(),box=createNotificationInbox({scope:'gm-broadcast:public:v1',owner:crypto.randomUUID(),storage,historyLimit:200,locks:navigator.locks,onPersistenceError:()=>setDurable(false)});
     const poll=async()=>{
+      if(inFlight||disposed)return;
+      inFlight=true;
       try{
         const r=await fetch(`/api/community/broadcasts?after=${afterSeq}`,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])}),feed=await readApiJson(r);
         if(disposed)return;
@@ -230,21 +247,27 @@ export default function MonitorProvider({children}) {
             afterSeq=Math.max(afterSeq,Number(feed.broadcasts.at(-1).seq)||0);
           }
           await box.receiveSnapshot(feed.broadcasts);
+          const spokenSeqs=readSpokenGmSeqs();
           for(let i=0;i<50&&!disposed;i++){
             const e=await box.claim(backgroundRef.current||document.visibilityState==='visible');if(!e)break;
             await box.displayed(e.id);
-            if(!referenceAlertHistorical(e)){
+            const seqNum=Number(e.seq);
+            const alreadySpoken=Number.isFinite(seqNum)&&spokenSeqs.has(seqNum);
+            if(!referenceAlertHistorical(e)&&!alreadySpoken){
               setToast(e);
               void showBackgroundNotification(window,{title:`📣 ประกาศจาก GM ${e.alias||''}`.trim(),body:e.body||'',url:pathname||'/community',tag:`gm-${e.seq||e.id}`});
             }
-            if(!referenceAlertHistorical(e)&&e.deliveryVoice==='pending'){
+            if(!referenceAlertHistorical(e)&&e.deliveryVoice==='pending'&&!alreadySpoken){
               const text=eventSpeech(e);
               if(!text){
                 await box.voice(e.id,'muted');
               }else{
+                if(Number.isFinite(seqNum)){spokenSeqs.add(seqNum);markSpokenGmSeq(seqNum);}
                 await box.voice(e.id,sound.current?'attempted':'muted');
-                if(sound.current)speak(text,value=>box.voice(e.id,value),()=>!referenceAlertHistorical(e),e.id);
+                if(sound.current)speak(text,value=>box.voice(e.id,value),()=>!referenceAlertHistorical(e),`gm-broadcast:${e.seq||e.id}`);
               }
+            }else if(alreadySpoken&&e.deliveryVoice==='pending'){
+              await box.voice(e.id,'ended');
             }
             await box.dismiss(e.id);
           }
@@ -258,10 +281,11 @@ export default function MonitorProvider({children}) {
           }
         }
       }catch{}finally{
-        if(!disposed)timer=setTimeout(poll,12000);
+        inFlight=false;
+        if(!disposed)timer=setTimeout(poll,45_000);
       }
     };
-    const kickoff=setTimeout(poll,1500);
+    const kickoff=setTimeout(poll,2500);
     const onGmSent=()=>{clearTimeout(timer);poll();};
     window.addEventListener('nugaom:gm-broadcast-sent',onGmSent);
     return()=>{disposed=true;controller.abort();clearTimeout(kickoff);clearTimeout(timer);window.removeEventListener('nugaom:gm-broadcast-sent',onGmSent);box.release();};
@@ -314,10 +338,10 @@ export default function MonitorProvider({children}) {
           }
         }
       }catch{} finally {
-        if (!disposed) timer = setTimeout(poll, 60_000);
+        if (!disposed) timer = setTimeout(poll, 180_000);
       }
     };
-    const kickoff=setTimeout(poll,intradayRev>0?200:5000);
+    const kickoff=setTimeout(poll,intradayRev>0?200:6000);
     return()=>{disposed=true;controller.abort();clearTimeout(kickoff);clearTimeout(timer);if(box){externalBoxes.current.delete(box.scope);box.release();}};
   },[active,intradayRev,watchSymbols]);
   useEffect(()=>{
@@ -387,8 +411,8 @@ export default function MonitorProvider({children}) {
         const history=(await Promise.all([...boxes.current.values(),...externalBoxes.current.values()].filter(b=>b.scope.includes(':')||allowSignals&&b.scope===identity.current).map(b=>b.history()))).flat();
         if(!disposed){setSnapshots(next);setSwingSnapshots(legacy);setErrors(fail);setEvents(history.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)));}
       }
-    };const stop=pollAfterCompletion(poll,{intervalMs:UI_POLL_INTERVAL_MS});
-    return()=>{disposed=true;stop();controller.abort();for(const box of boxes.current.values())box.release();boxes.current.clear();};
+    };let stop=()=>{};const kickoff=setTimeout(()=>{if(!disposed)stop=pollAfterCompletion(poll,{intervalMs:UI_POLL_INTERVAL_MS});},4500);
+    return()=>{disposed=true;clearTimeout(kickoff);stop();controller.abort();for(const box of boxes.current.values())box.release();boxes.current.clear();};
   },[active,revision]);
   const mergedEvents=[...events,...newsHistory].sort((a,b)=>(b.priceAt||b.createdAt||'').localeCompare(a.priceAt||a.createdAt||''));
   const markAllAlertsRead=()=>{

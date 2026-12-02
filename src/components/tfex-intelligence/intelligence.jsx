@@ -39,7 +39,7 @@ function useFeed({ mode, product, initialSnapshot, initialProduct, enabled }) {
   useEffect(() => {
     const online = () => { setOffline(false); refresh(value => value + 1); };
     const down = () => setOffline(true);
-    const timer = setInterval(() => setNow(Date.now() / 1000), 3000);
+    const timer = setInterval(() => setNow(Date.now() / 1000), 15_000);
     setOffline(!navigator.onLine);
     window.addEventListener('online', online);
     window.addEventListener('offline', down);
@@ -78,7 +78,9 @@ function useFeed({ mode, product, initialSnapshot, initialProduct, enabled }) {
         }));
       }
       if (isLiveApi || mode === 'market' || failures) {
-        timer = setTimeout(poll, Math.min(120_000, (isLiveApi ? 45_000 : 25_000) * 2 ** failures));
+        timer = setTimeout(() => {
+          if (document.visibilityState === 'visible') poll();
+        }, Math.min(240_000, (isLiveApi ? 90_000 : 60_000) * 2 ** failures));
       }
     }
     if (isLiveApi || mode === 'market' || product !== initialProduct || epoch) poll();

@@ -83,8 +83,8 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
     .map(root => contracts.find(c => c.root === root && c.symbol === selectedSymbol)?.symbol || contracts.find(c => c.root === root)?.symbol)
     .filter(Boolean), [contracts, selectedSymbol]);
 
-  const liveSnapshotQuotes = useDeskResource('/api/tfex/live-snapshot?snapshot=0', { interval: 45000, enabled: true });
-  const quoteFeed = useDeskResource('/api/tfex/quotes?symbols=' + quoteSymbols.join(','), { interval: 45000, enabled: !marketLocked });
+  const liveSnapshotQuotes = useDeskResource('/api/tfex/live-snapshot?snapshot=0', { interval: 90_000, enabled: true });
+  const quoteFeed = useDeskResource('/api/tfex/quotes?symbols=' + quoteSymbols.join(','), { interval: 90_000, enabled: !marketLocked });
   const optionSeries = contracts.find(c => c.root === 'S50' && c.symbol === selectedSymbol)?.symbol
     || contracts.find(c => c.root === 'S50')?.symbol
     || 'S50Z26';

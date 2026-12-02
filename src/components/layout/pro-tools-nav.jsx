@@ -36,11 +36,11 @@ export const PRO_TOOLS_CONFIG = [
   {
     id: 'research',
     href: '/research',
-    label: 'Research อัตโนมัติ',
-    sublabel: 'เป้านักวิเคราะห์ IAA ข่าว และ AI ออนไลน์',
+    label: 'Research Studio',
+    sublabel: 'วิเคราะห์หุ้นโลก กราฟ งบ Valuation และ Research Paper',
     icon: BookOpen,
-    badge: 'AUTO',
-    color: '#38bdf8',
+    badge: 'STUDIO',
+    color: '#2563eb',
   },
   {
     id: 'thai',

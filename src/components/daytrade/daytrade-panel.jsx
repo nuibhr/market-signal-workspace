@@ -11,7 +11,7 @@ import { apiIssueCode, requiredAccess } from '../account/access-state.mjs';
 import Link from 'next/link';
 import SignalWorkflow from '../dr/signal-workflow.jsx';
 import {pageRows,SCAN_PAGE_SIZE} from '../../monitor/workflow.mjs';
-import Mt5PriceChart from '../forex/mt5-price-chart.jsx';
+import NugaomKLineChart from '../charts/nugaom-kline-chart.jsx';
 import styles from './daytrade.module.css';
 
 const n=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:d}):'—';
@@ -86,7 +86,7 @@ export default function DaytradePanel({market='us',initialSymbol=null,onSelect,i
       <section id={`${id}-chart`} tabIndex={-1} className={styles.anchor}>{chosen?<div className={styles.detail}><div className={styles.heading}><div><span className={styles.eyebrow}>PRICE / {chosen.symbol} · {MARKET_LABELS[data.market]}</span><div className={styles.chartIdentity}><InstrumentLogo asset={{...chosen,market:data.market}}/><h3>{chosen.name}</h3></div></div><span>แท่งปิด 15m · เวลาในกราฟ UTC</span></div>
         <div className={styles.levels}>{[['Entry',plan?.entry],['Stop loss',plan?.stop],['Take profit',plan?.target]].map(([k,v])=><div key={k}><span>{k}</span><strong>{n(v,chosen.digits)}</strong></div>)}</div>
         <p className={styles.caption}>{latestTrade?'แผนที่ระบบบันทึกจริง':plan?'ระดับของไม้ทดสอบย้อนหลังที่ยังเปิด':'ยังไม่มีแผนเข้า ไม่ไล่ราคาเมื่อแท่งยืนยันยังไม่ครบ'}</p>
-        {chosen.bars.length>0?<Mt5PriceChart sourceLabel={data.source} instrument={{broker_symbol:chosen.symbol,digits:chosen.digits,point:chosen.point}} bars={chosen.bars} chartStyle="candles" plan={plan}/>:<p className={styles.empty}>รอแท่งราคาเพื่อวาดกราฟ</p>}
+        {chosen.bars.length>0?<NugaomKLineChart symbol={chosen.symbol} timeframe="15m" bars={chosen.bars} theme="dark" chartStyle="candles" timeZone="UTC" pricePrecision={chosen.digits??2} height={420} plan={plan&&Number.isFinite(plan.entry)?{side:Number.isFinite(plan.stop)&&plan.stop<plan.entry?'LONG':'SHORT',entry:plan.entry,stop:plan.stop,tp1:plan.target,tp2:plan.target2??plan.target}:null} initialToggles={{ema:true,vwap:true,plan:Boolean(plan&&Number.isFinite(plan.entry)),smc:false,pivots:false,volume:false,rsi:false,macd:false}} compact ariaLabel={`กราฟ KLineChart ${chosen.symbol} เวลา UTC`}/>:<p className={styles.empty}>รอแท่งราคาเพื่อวาดกราฟ</p>}
       </div>:<p className={styles.empty}>เลือกสินทรัพย์จาก Top 5 หรือตารางติดตามราคาเพื่อดูกราฟ</p>}</section>
       <section id={`${id}-history`} tabIndex={-1} className={styles.anchor}>
       <nav className={styles.tabs} aria-label="ประเภทประวัติ"><button aria-pressed={tab==='forward'} onClick={()=>setTab('forward')}>ไม้ที่ระบบประกาศจริง</button><button aria-pressed={tab==='replay'} onClick={()=>setTab('replay')}>ทดสอบย้อนหลัง · {chosen?.symbol||'เลือกสินทรัพย์'}</button></nav>

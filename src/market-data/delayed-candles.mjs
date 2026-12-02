@@ -1,4 +1,5 @@
 import { storage } from '../storage/database.mjs';
+import { archiveCandles } from '../auto-pick/history-store.mjs';
 import { newYorkParts } from './fmp-us.mjs';
 
 const seconds = { '15m': 900, '1h': 3600, '4h': 14400 };
@@ -58,6 +59,9 @@ export async function rememberChartSnapshot(series, asset, timeframe, now = Date
     await storage.run(`INSERT INTO provider_cache VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload_json=excluded.payload_json,expires_at=excluded.expires_at
       WHERE json_extract(excluded.payload_json,'$.dataAsOfMs') >= json_extract(provider_cache.payload_json,'$.dataAsOfMs')`,
       cacheId(asset, timeframe), JSON.stringify(wrapper), now + 7 * 86400000);
+    if (timeframe === '1d') {
+      await archiveCandles(asset.symbol, '1d', { bars: checked.bars.slice(-30), source: series.source });
+    }
   } catch { /* A chart response must not fail because its optional cache is down. */ }
 }
 

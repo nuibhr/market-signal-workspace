@@ -73,7 +73,9 @@ export default function LiveMarketWatch({ market, asset, favorites, favoritesOpe
       } finally { loading = false; }
     }
     refresh();
-    const timer = window.setInterval(refresh, market.id==='us'?300_000:60_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, market.id==='us'?300_000:180_000);
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [market.id, quoteSymbols, refreshNonce]);
 
@@ -100,7 +102,7 @@ export default function LiveMarketWatch({ market, asset, favorites, favoritesOpe
           return <div className={selected ? 'focus-row selected' : 'focus-row'} key={item.instrumentId}><button className="focus-row-main" onClick={() => onSelect(item)}><span className="focus-row-identity"><InstrumentLogo asset={item} /><span className="focus-row-copy"><b>{item.symbol} {item.sectionId==='US_ETFS'&&<em className="etf-badge">ETF</em>}</b><small>{item.name !== item.symbol ? item.name : item.sectionId}</small>{market.id==='us'&&dailyQuote&&<small className={`focus-review ${dailyQuote.trend??''}`}>{dailyQuote.score!==null?`${dailyQuote.trend==='up'?'แนวโน้มขึ้น':dailyQuote.trend==='down'?'แนวโน้มลง':'แกว่งในกรอบ'} · ${dailyQuote.score}/100`:dailyQuote.label}</small>}{tab==='favorites'&&dailyQuote?.brief&&<small className="focus-brief" title={dailyQuote.brief}>{dailyQuote.brief}</small>}</span></span><span><b>{formatQuotePrice(quote?.price, item)}</b><small className={quote?.changePercent < 0 ? 'negative' : ''}>{Number.isFinite(quote?.changePercent) ? changeLabel(quote.changePercent) : selected && isHistorical ? 'แท่งปิด' : quote ? shortTime(quote.observedAt) : watchState==='loading'?'กำลังอ่านราคา…':'ข้อมูลไม่พร้อม'}</small>{market.id==='us'&&quote&&<small>ปิด {shortTime(quote.observedAt)}</small>}</span></button><button className="focus-pin favorite-save" onClick={() => onToggleFavorite(item.symbol)} aria-pressed={saved} aria-label={`${saved ? 'เลิกติดตาม' : 'ติดตาม'} ${item.symbol} ในรายการ`}><Star size={19} fill={saved ? 'currentColor' : 'none'}/><span>{saved?'บันทึกแล้ว':'เพิ่มโปรด'}</span></button></div>;
         })}{!visible.length && <div className="focus-empty"><Star size={24}/><b>{tab === 'favorites' && !query ? 'เริ่มด้วยตัวที่คุณสนใจ' : 'ไม่พบรายการ'}</b><p>{tab === 'favorites' && !query ? 'กดดาวข้างชื่อหุ้น รายการนี้จะเก็บเฉพาะตลาดที่เปิดอยู่' : 'ลองเปลี่ยนคำค้น'}</p></div>}</div>
         <footer className="focus-pagination"><span>{rows.length ? `${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, rows.length)} จาก ${rows.length} ตัว` : 'ยังไม่มีรายการ'} · หน้า {safePage}/{pages}</span><div><button aria-label="มุมโฟกัสหน้าก่อน" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}><ChevronLeft size={17}/></button><button aria-label="มุมโฟกัสหน้าถัดไป" disabled={safePage >= pages} onClick={() => setPage(safePage + 1)}><ChevronRight size={17}/></button></div></footer>
-        <small className="focus-list-note">{quoteSymbols ? watchState === 'unavailable' ? 'รับราคาชุดนี้ไม่ได้ · เปิดกราฟหรือรีเฟรชใหม่' : market.id==='us'?'ราคาปิดรายวัน 6 ตัวต่อหน้า · คะแนนเทคนิคไม่ใช่อัตราชนะ · ตรวจข้อมูลทุก 5 นาที':'อ่านราคาเฉพาะ 6 ตัวในหน้านี้ · รีเฟรชทุก 60 วินาที' : 'เลือกตัวที่ต้องการเพื่อเปิดกราฟ · ไม่โหลดราคาทั้งตลาดพร้อมกัน'}</small>
+        <small className="focus-list-note">{quoteSymbols ? watchState === 'unavailable' ? 'รับราคาชุดนี้ไม่ได้ · เปิดกราฟหรือรีเฟรชใหม่' : market.id==='us'?'ราคาปิดรายวัน 6 ตัวต่อหน้า · คะแนนเทคนิคไม่ใช่อัตราชนะ · ตรวจข้อมูลทุก 5 นาที':'อ่านราคาเฉพาะ 6 ตัวในหน้านี้ · รีเฟรชทุก 3 นาที' : 'เลือกตัวที่ต้องการเพื่อเปิดกราฟ · ไม่โหลดราคาทั้งตลาดพร้อมกัน'}</small>
         {tab==='favorites'&&<p className="focus-kind-note">{favoritesSynced?'เก็บตามบัญชี LINE':'บันทึกไว้ในเบราว์เซอร์นี้'} · หากซื้อแล้ว ให้กรอกต้นทุนใน “หุ้นที่ฉันถือ” เพื่อดูผลตามพอร์ตของคุณ</p>}
       </div>
     </div>

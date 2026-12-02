@@ -1,6 +1,6 @@
-import {ForexStore} from '../src/forex-mt5/store.mjs';
+import {DaytradeLocalStore} from '../src/daytrade/local-store.mjs';
 import {createNativeScanner} from '../src/daytrade/native-worker.mjs';
-const store=new ForexStore(process.env.FOREX_MT5_DATABASE_PATH||'data/forex-mt5.sqlite');
+const store=new DaytradeLocalStore(process.env.DAYTRADE_DATABASE_PATH||'data/daytrade.sqlite');
 const step=createNativeScanner({db:store.db});
 let stopped=false,wake;
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>{stopped=true;wake?.();});

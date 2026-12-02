@@ -28,7 +28,8 @@ export default function TfexChart({ bars = [], overlays = null, setup = null, re
       pricePrecision={precision}
       height={520}
       plan={plan}
-      ariaLabel={`กราฟ KLineChart Pro ${symbol} ${frame} พร้อมเครื่องมือวาดและอินดิเคเตอร์`}
+      overlays={overlays}
+      ariaLabel={`กราฟ KLineChart Full Option ${symbol} ${frame} พร้อมเครื่องมือวาดและอินดิเคเตอร์`}
     />
   );
 }

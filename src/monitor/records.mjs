@@ -34,8 +34,9 @@ export function eventSpeech(event) {
   if(event.type==='GM_BROADCAST') {
     const body = String(event.body || '').trim();
     if (!body) return null;
-    const speakerName = String(event.alias || 'ทีมงาน').trim();
-    return `ประกาศจาก จีเอ็ม ${speakerName} ${body}`;
+    const rawAlias = String(event.alias || 'หนุ่ย').trim().replace(/^(?:GM|จีเอ็ม)\s*/i, '');
+    const speakerName = !rawAlias || rawAlias === 'ทีมงาน' ? 'หนุ่ย' : rawAlias;
+    return `จีเอ็ม${speakerName} บอกว่า[[PAUSE:500]]${body}`;
   }
   if(event.type==='NEWS') {
     if(!isThaiText(event.title)) return null;

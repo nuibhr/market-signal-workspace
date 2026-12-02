@@ -10,7 +10,7 @@ export default function FloatingLineOa() {
   const pathname = usePathname();
   const [hidden, setHidden] = useState(false);
 
-  if (hidden || pathname?.startsWith('/admin') || pathname?.startsWith('/team')) {
+  if (hidden || pathname?.startsWith('/admin') || pathname?.startsWith('/team') || pathname?.startsWith('/research')) {
     return null;
   }
 

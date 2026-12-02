@@ -1,6 +1,5 @@
 import { isAbsolute } from 'node:path';
 import {displayRights} from '../market-data/contracts/v1/pipeline.mjs';
-import { customerPreflight } from '../forex-mt5/customer-preflight.mjs';
 
 // Configuration evidence only; never return credential values.
 export function launchConfiguration(env = process.env, now=Date.now()) {
@@ -31,19 +30,12 @@ export function launchConfiguration(env = process.env, now=Date.now()) {
   add('maintenance', 'การเปิดเว็บลูกค้า', env.LAUNCH_MAINTENANCE !== 'true', env.LAUNCH_MAINTENANCE === 'true' ? 'เว็บยังอยู่ในโหมด maintenance' : 'ยังต้องทดสอบเส้นทางลูกค้าบนเว็บจริง');
   let evidence;try{evidence=JSON.parse(env.CANONICAL_DISPLAY_RIGHTS_JSON||'{}');}catch{evidence={};}
   // Configuration evidence only; legacy boolean flags cannot certify a license.
-  const providers={thai:['settrade','yahoo'],dr:['settrade','yahoo'],us:['fmp','yahoo'],tfex:['settrade'],forex:['owner-ingest']};
+  const providers={thai:['settrade','yahoo'],dr:['settrade','yahoo'],us:['fmp','yahoo'],tfex:['settrade']};
   for(const [market,sources] of Object.entries(providers)){
     add(`rights-${market}`,`สิทธิแสดงข้อมูล ${market}`,sources.some(id=>displayRights(evidence,market,id,now)==='CONFIRMED'),
       'ตรวจ canonical evidence ที่ยังไม่หมดอายุ; ต้องตรวจเอกสารจริงและสิทธิ์ของทุกแหล่งที่จะใช้ก่อนเปิดบริการ');
   }
   if (env.MARKETDX_API_KEY) add('rights-news', 'สิทธิแสดงข่าว', env.MARKETDX_PUBLIC_DISPLAY_RIGHTS_CONFIRMED === 'true', 'ต้องยืนยันสิทธิแสดงข่าวแก่ลูกค้า');
   if (env.FRED_API_KEY) add('rights-macro', 'สิทธิแสดงข้อมูลเศรษฐกิจ', env.FRED_PUBLIC_DISPLAY_RIGHTS_CONFIRMED === 'true', 'ต้องยืนยันสิทธิแสดงชุดข้อมูลเศรษฐกิจ');
-  if (env.FOREX_MT5_ENABLED === 'true') {
-    const forex = customerPreflight(env);
-    add('forex-receiver', 'การรับข้อมูล MT5 ของเจ้าของ', forex.configuration_ready,
-      forex.configuration_ready ? 'ตั้งค่า Node, HTTPS และฐานข้อมูล MT5 ถาวรแล้ว ยังต้องทดสอบ Terminal จริง' : `ยังไม่ผ่าน: ${forex.remaining.join(', ')}`);
-    add('forex-backup', 'สำรองและกู้คืนข้อมูล MT5', backupKey && env.FOREX_MT5_BACKUP_RECOVERY_CONFIRMED === 'true',
-      'ฐาน MT5 แยกจากฐานสมาชิก ต้องสำรองนอกเครื่องและทดสอบกู้คืนแยกก่อนยืนยัน FOREX_MT5_BACKUP_RECOVERY_CONFIRMED');
-  }
   return { checks, publicOrigin: publicHttps ? origin.origin : null };
 }

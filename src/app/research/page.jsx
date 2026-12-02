@@ -1,15 +1,30 @@
 import { Suspense } from 'react';
-import ResearchScannerPage from '../../components/research/research-scanner-page.jsx';
+import ResearchStudioShell from '../../components/research-studio/research-studio-shell.jsx';
 
 export const metadata = {
-  title: 'ห้อง Research อัตโนมัติ · เป้านักวิเคราะห์ ข่าว & AI ออนไลน์ | Nugaom AI Pick',
-  description: 'ดึงเป้านักวิเคราะห์ ตัวเลขงบสำคัญ ข่าวล่าสุด และสรุปบทวิเคราะห์หุ้นด้วย AI ออนไลน์อัตโนมัติ ไม่ต้องแนบเอกสาร',
+  title: 'NUGAOM Global Research Studio · วิเคราะห์หุ้น กราฟ งบ ประเมินมูลค่า และสร้าง Research Paper | Nugaom',
+  description: 'NUGAOM Global Research Studio: ห้องทำงานวิเคราะห์หุ้นทั่วโลก กราฟเทคนิค งบการเงิน Valuation Studio แผนเทรด และ Research Paper Editor ใน Workspace เดียว',
 };
 
 export default function ResearchPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', background: '#020617', color: '#94a3b8', padding: '40px', textAlign: 'center' }}>กำลังโหลดหน้า Scan Research…</div>}>
-      <ResearchScannerPage />
+    <Suspense
+      fallback={
+        <div
+          style={{
+            minHeight: '100vh',
+            background: '#070c14',
+            color: '#9aa8bc',
+            padding: '48px 20px',
+            textAlign: 'center',
+            fontFamily: 'var(--font-apple)',
+          }}
+        >
+          กำลังโหลด NUGAOM Global Research Studio…
+        </div>
+      }
+    >
+      <ResearchStudioShell />
     </Suspense>
   );
 }

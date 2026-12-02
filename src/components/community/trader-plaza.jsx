@@ -398,29 +398,50 @@ export default function TraderPlaza({ initialSnapshot }) {
     } catch {}
   }, [viewer.authenticated, viewer.hasSavedAvatar, viewer.gmKind, initialSnapshot.viewer.appearance]);
 
-  const speakBroadcast = useCallback((item) => {
+  const monitorRef = useRef(monitor);
+  monitorRef.current = monitor;
+  const spokenBroadcastSeqsRef = useRef(new Set());
+
+  const speakBroadcast = useCallback((item, manual = false) => {
     if (!item?.body) return;
-    const prefix = item.cost === 0 ? `ประกาศจาก จีเอ็ม ${item.alias || 'ทีมงาน'}` : `ประกาศจาก ${item.alias || 'สมาชิก'}`;
-    const script = `${prefix} ${String(item.body).trim()}`;
+    const body = String(item.body).trim();
+    if (!body) return;
+    const seq = Number(item.seq);
+    if (!manual && Number.isFinite(seq) && seq > 0) {
+      if (spokenBroadcastSeqsRef.current.has(seq)) return;
+      spokenBroadcastSeqsRef.current.add(seq);
+      // GM broadcasts (cost === 0) are already spoken globally by MonitorProvider across all pages.
+      // Play only the subtle plaza chime here so the voice NEVER speaks twice!
+      if (item.cost === 0) {
+        playPlazaChime('bell');
+        return;
+      }
+    }
+    const rawAlias = String(item.alias || 'หนุ่ย').trim().replace(/^(?:GM|จีเอ็ม)\s*/i, '');
+    const gmName = !rawAlias || rawAlias === 'ทีมงาน' ? 'หนุ่ย' : rawAlias;
+    const script = item.cost === 0
+      ? `จีเอ็ม${gmName} บอกว่า[[PAUSE:500]]${body}`
+      : `${rawAlias || 'สมาชิก'} บอกว่า[[PAUSE:500]]${body}`;
     playPlazaChime('bell');
-    if (monitor?.speak) {
-      monitor.speak(script, () => {}, () => true, `plaza-gm:${item.seq || Date.now()}`);
+    const mon = monitorRef.current;
+    if (mon?.speak) {
+      mon.speak(script, () => {}, () => true, manual ? `plaza-replay:${seq || Date.now()}` : `gm-broadcast:${seq || Date.now()}`);
     } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(script);
+        const u = new SpeechSynthesisUtterance(script.replace(/\[\[PAUSE:\d+\]\]/g, ' '));
         u.lang = 'th-TH';
         window.speechSynthesis.speak(u);
       } catch {}
     }
-  }, [monitor]);
+  }, []);
 
   useEffect(() => {
     if (!activeBroadcast) return;
     if (soundPreference(window.localStorage)) {
-      speakBroadcast(activeBroadcast);
+      speakBroadcast(activeBroadcast, false);
     }
-  }, [activeBroadcast, speakBroadcast]);
+  }, [activeBroadcast?.seq, speakBroadcast]);
 
   const syncPresence = useCallback(async (nextPos, nextFacing, nextEmote = '', customBubble = null, extra = {}) => {
     if (typeof window === 'undefined') return;
@@ -480,7 +501,9 @@ export default function TraderPlaza({ initialSnapshot }) {
       } catch {}
     };
     tick();
-    const id = setInterval(tick, 4000);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') tick();
+    }, 8000);
     return () => {
       stopped = true;
       clearInterval(id);
@@ -1108,7 +1131,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                 onClick={() => setMobileLabels(show => !show)}>ป้ายชื่อ</button>
             </div>
             {fullscreen && <button type="button" autoFocus className={styles.leaveFullscreen} onClick={leaveFullscreen}>✕ ออกจากเต็มจอ</button>}
-            {activeBroadcast && <BroadcastRibbon key={activeBroadcast.seq} announcement={activeBroadcast} onFinished={finishBroadcast} onSpeak={speakBroadcast} />}
+            {activeBroadcast && <BroadcastRibbon key={activeBroadcast.seq} announcement={activeBroadcast} onFinished={finishBroadcast} onSpeak={(item) => speakBroadcast(item, true)} />}
 
             <div className={styles.emoteOverlay} role="toolbar" aria-label="อีโมตด่วน">
               {EMOTES.map(em => (

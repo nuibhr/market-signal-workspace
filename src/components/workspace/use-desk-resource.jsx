@@ -1,7 +1,7 @@
 'use client';
 import {readApiJson} from '../../security/api-response.mjs';
 import {useEffect,useState} from 'react';
-export function useDeskResource(url,{interval=60000,enabled=true}={}){
+export function useDeskResource(url,{interval=180000,enabled=true}={}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
  useEffect(()=>{
   if(!enabled)return;let stopped=false,timer;const controller=new AbortController();setData(null);setError('');
