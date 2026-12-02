@@ -5,6 +5,9 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer, request } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
+import { DatabaseSync } from 'node:sqlite';
 
 const host=process.argv[2]||'127.0.0.1';
 const port=Number(process.argv[3]||3142);
@@ -25,6 +28,36 @@ const env={
   SESSION_SECRET:randomBytes(40).toString('hex'),
   QUAY_PLAYTEST_KEY:key,
 };
+const archivePath=process.argv[4],rightsPath=process.argv[5];
+if(Boolean(archivePath)!==Boolean(rightsPath))throw Error('Pass both a read-only scanner archive and its rights configuration.');
+if(archivePath){
+  const {displayRights}=await import('../src/market-data/contracts/v1/pipeline.mjs');
+  const {providerFor}=await import('../src/market-data/contracts/v1/adapters.mjs');
+  const {universeAssetsFor}=await import('../src/market-data/contracts/v1/universe-scanner.mjs');
+  const evidence=parseEnv(readFileSync(rightsPath,'utf8')).CANONICAL_DISPLAY_RIGHTS_JSON||'{}';
+  const registry=JSON.parse(evidence);
+  const now=Date.now();
+  const confirmed=source=>displayRights(registry,'thai',providerFor(source),now)==='CONFIRMED';
+  const symbols=universeAssetsFor('thai','default').map(asset=>asset.symbol);
+  Object.assign(process.env,{STORAGE_PROVIDER:'sqlite',DATABASE_PATH:env.DATABASE_PATH});
+  const {sqliteDatabase}=await import('../src/storage/sqlite.mjs');
+  const target=sqliteDatabase(), archive=new DatabaseSync(archivePath,{readOnly:true});
+  const copy=target.prepare('INSERT OR IGNORE INTO scanner_candles(symbol,timeframe,time,bar_json,source) VALUES(?,?,?,?,?)');
+  const cutoff=new Date(now-480*86400000).toISOString().slice(0,10);
+  const selected=archive.prepare("SELECT symbol,timeframe,time,bar_json,source FROM scanner_candles WHERE timeframe='1d' AND time>=? AND symbol IN (SELECT value FROM json_each(?))");
+  let count=0;
+  target.exec('BEGIN');
+  try{
+    for(const row of selected.iterate(cutoff,JSON.stringify(symbols)))if(confirmed(row.source)){
+      count+=Number(copy.run(row.symbol,row.timeframe,row.time,row.bar_json,row.source).changes);
+    }
+    target.exec('COMMIT');
+  }catch(error){target.exec('ROLLBACK');throw error;}finally{archive.close();}
+  if(!count)throw Error('The archive holds no authorized Thai daily data.');
+  env.CANONICAL_DISPLAY_RIGHTS_JSON=evidence;
+  env.QUAY_PLAYTEST_ARCHIVE='true';
+  console.log('Copied '+count+' authorized Thai daily bars into the isolated preview');
+}
 const local=createServer();
 local.listen(0,'127.0.0.1');
 await once(local,'listening');
@@ -35,7 +68,7 @@ const child=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-
 // Next's proxy middleware runs on loopback. Forward only to this isolated Next process.
 const publicPreview=createServer((incoming,response)=>{
   const proxy=request({host:'127.0.0.1',port:backendPort,path:incoming.url,method:incoming.method,
-    headers:{...incoming.headers,host:host+':'+port,'x-forwarded-host':host+':'+port,'x-forwarded-proto':'http'}},upstream=>{
+    headers:{...incoming.headers,host:host+':'+port,'x-forwarded-host':host+':'+port,'x-forwarded-proto':'http','x-forwarded-for':incoming.socket.remoteAddress}},upstream=>{
     response.writeHead(upstream.statusCode,upstream.headers);
     upstream.pipe(response);
   });

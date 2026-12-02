@@ -2,6 +2,7 @@ import {createHash,timingSafeEqual} from 'node:crypto';
 import {currentMember,privateHeaders,SESSION_COOKIE} from '../../../../../membership/server.mjs';
 import {createSession,upsertLineMember} from '../../../../../membership/store.mjs';
 import {rateLimit,requestErrorResponse} from '../../../../../security/request-guard.mjs';
+import {storage} from '../../../../../storage/database.mjs';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -34,6 +35,11 @@ export async function GET(request) {
     const limited=await rateLimit('quay-playtest',keyPrint,36);
     if(limited)return limited;
     const member=await upsertLineMember({lineId,displayName:player==='a'?'นักเดินทาง A':'นักเดินทาง B'});
+    if(process.env.QUAY_PLAYTEST_ARCHIVE==='true'){
+      const now=new Date();
+      await storage.run('UPDATE members SET trial_started_at=COALESCE(trial_started_at,?),trial_ends_at=? WHERE id=?',
+        now.toISOString(),new Date(now.getTime()+86400000).toISOString(),member.id);
+    }
     const session=await createSession(member.id,new Date(Date.now()+86400000).toISOString());
     headers.append('Set-Cookie',SESSION_COOKIE+'='+session.value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400');
     return new Response(null,{status:303,headers});

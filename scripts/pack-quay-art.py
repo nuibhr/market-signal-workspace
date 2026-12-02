@@ -6,6 +6,7 @@ from PIL import Image, ImageOps, ImageFilter, ImageChops, ImageDraw
 
 source = Path(sys.argv[1])
 hero_only = '--hero-only' in sys.argv[2:]
+city_only = '--city-only' in sys.argv[2:]
 out = Path(__file__).resolve().parents[1] / 'public/community/quay'
 out.mkdir(parents=True, exist_ok=True)
 LANCZOS = Image.Resampling.LANCZOS
@@ -22,10 +23,45 @@ def remove_checker(im):
     pigment = ImageChops.subtract(high,low).point(lambda value:max(0,min(255,(value-13)*17)))
     im.putalpha(ImageChops.lighter(darkness,pigment))
 
+def isolate_pet(im):
+    # A neighboring horn crossed one source cell. Keep the centered silhouette and its antialiasing.
+    mask=im.getchannel('A').point(lambda value:255 if value>75 else 0)
+    mask.thumbnail((128,128),Image.Resampling.NEAREST)
+    width,height=mask.size
+    active={(x,y) for y in range(height) for x in range(width) if mask.getpixel((x,y))}
+    largest=set()
+    while active:
+        point=active.pop()
+        pixels={point}
+        stack=[point]
+        while stack:
+            x,y=stack.pop()
+            for neighbor in ((x-1,y),(x+1,y),(x,y-1),(x,y+1)):
+                if neighbor in active:
+                    active.remove(neighbor)
+                    pixels.add(neighbor)
+                    stack.append(neighbor)
+        if len(pixels)>len(largest):
+            largest=pixels
+    supported=Image.new('L',mask.size)
+    for point in largest:
+        supported.putpixel(point,255)
+    supported=supported.filter(ImageFilter.MaxFilter(5)).resize(im.size,Image.Resampling.NEAREST)
+    im.putalpha(ImageChops.multiply(im.getchannel('A'),supported))
+    return im.crop(im.getchannel('A').getbbox())
+
 def split(name, columns, rows, row_edges=None):
     im = Image.open(source/(name+'.png')).convert('RGBA')
     if name in ('hero','hero-poses') and im.getchannel('A').getextrema() == (255,255):
         remove_checker(im)
+    if name == 'city-pets' and im.getchannel('A').getextrema() == (255,255):
+        # The source has a dark green-grey checker, saved in RGB.
+        red,green,blue,_ = im.split()
+        low=ImageChops.darker(red,ImageChops.darker(green,blue))
+        high=ImageChops.lighter(red,ImageChops.lighter(green,blue))
+        pigment=ImageChops.subtract(high,low).point(lambda value:max(0,min(255,(value-8)*23)))
+        neutral=low.point(lambda value: min(255,(42-value)*21) if value<42 else max(0,min(255,(value-115)*19)))
+        im.putalpha(ImageChops.lighter(pigment,neutral))
     if name == 'glasses':
         # This export has a neutral white studio spill behind the opaque, warm-toned actor.
         red, green, blue, alpha = im.split()
@@ -83,10 +119,10 @@ def pack_district():
         pose = ('pickup','seated','sleeping')[i//6]
         save(ImageOps.contain(cell,(212,192),LANCZOS),'pose-'+character+'-'+pose)
 
-if not hero_only:
+if not hero_only and not city_only:
     pack_district()
 
-if (source/'hero.png').exists():
+if not city_only and (source/'hero.png').exists():
     frames = list(split('hero',4,3))
     for row,rank in enumerate(('rookie','scout','harbormaster')):
         sheet = Image.new('RGBA',(384,384))
@@ -99,8 +135,18 @@ if (source/'hero.png').exists():
         face=group[0].crop((0,0,group[0].width,round(group[0].height*.55)))
         save(ImageOps.contain(face,(162,170),LANCZOS),'face-hero-'+rank)
 
-if (source/'hero-poses.png').exists():
+if not city_only and (source/'hero-poses.png').exists():
     for i,cell in enumerate(split('hero-poses',3,3)):
         rank=('rookie','scout','harbormaster')[i//3]
         pose=('pickup','seated','sleeping')[i%3]
         save(ImageOps.contain(cell,(212,192),LANCZOS),'pose-hero-'+rank+'-'+pose)
+
+if not hero_only and (source/'market.png').exists():
+    market=Image.open(source/'market.png').convert('RGB')
+    for name,size,quality in (('market-district',(1800,1200),88),('market-mobile',(1050,700),85),('market-chart',(240,160),78)):
+        save(market.resize(size,LANCZOS),name,quality)
+
+if not hero_only and (source/'city-pets.png').exists():
+    for i,cell in enumerate(split('city-pets',3,2)):
+        name=('cat','owl','bull')[i%3]
+        save(ImageOps.contain(isolate_pet(cell),(130,130),LANCZOS),'pet-'+name+'-form-'+str(i//3+1))

@@ -194,14 +194,16 @@ export async function loadStoredSeriesMap(market, catalog, { db = storage, now =
         JSON.stringify(chunk)
       );
       for (const row of rows || []) {
+        const providerId = providerFor(row.source);
+        if (providerId === 'unknown' || displayRights(evidence, market, providerId, now) !== 'CONFIRMED') continue;
         let parsed;
         try {
           parsed = JSON.parse(row.bar_json);
         } catch {
           continue;
         }
-        const entry = grouped.get(row.symbol) ?? { source: row.source || 'SET EOD Historical', bars: [] };
-        if (!entry.source && row.source) entry.source = row.source;
+        const key = row.symbol+'|'+providerId;
+        const entry = grouped.get(key) ?? { symbol: row.symbol, source: row.source, providerId, bars: [] };
         entry.bars.push({
           time: row.time,
           open: parsed.open,
@@ -210,24 +212,22 @@ export async function loadStoredSeriesMap(market, catalog, { db = storage, now =
           close: parsed.close,
           volume: parsed.volume ?? 0,
         });
-        grouped.set(row.symbol, entry);
+        grouped.set(key, entry);
       }
     }
-    for (const [sym, entry] of grouped.entries()) {
+    for (const entry of grouped.values()) {
       const bars = normalizeClosedBars(entry.bars, market, now);
-      if (bars.length) {
-        const providerId = providerFor(entry.source);
-        if (providerId !== 'unknown' && displayRights(evidence, market, providerId, now) === 'CONFIRMED') {
-          bySymbol.set(sym, {
-            symbol: sym,
-            source: entry.source,
-            providerId,
-            receivedAt: new Date(candleClosedAt(bars.at(-1), '1d', market)).toISOString(),
-            bars,
-            fallback: true,
-          });
-        }
-      }
+      const existing = bySymbol.get(entry.symbol);
+      const last = bars.at(-1)?.time;
+      if (!last || (existing && (last < existing.bars.at(-1).time || (last === existing.bars.at(-1).time && bars.length <= existing.bars.length)))) continue;
+      bySymbol.set(entry.symbol, {
+        symbol: entry.symbol,
+        source: entry.source,
+        providerId: entry.providerId,
+        receivedAt: new Date(candleClosedAt(bars.at(-1), '1d', market)).toISOString(),
+        bars,
+        fallback: true,
+      });
     }
   } catch {}
 

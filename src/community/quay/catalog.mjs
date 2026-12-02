@@ -15,6 +15,12 @@ export const guilds = [
 ];
 export const station={x:1208,y:403,name:'โต๊ะนายทะเบียน'};
 export const restSpot={x:597,y:554,name:'ม้านั่งริมน้ำ'};
+export const cityZones={
+  quay:{id:'quay',name:'ย่านท่าเรือนักลงทุน',spawn:{x:788,y:663},gate:{x:452,y:248},arrival:{x:493,y:272}},
+  market:{id:'market',name:'ย่านตลาดหุ้น',spawn:{x:750,y:854},gate:{x:750,y:907},arrival:{x:750,y:854}},
+};
+export const researchDesk={x:1090,y:342,name:'กระดานสแกนตลาด'};
+export const otherZone=zone=>zone==='market'?cityZones.quay:cityZones.market;
 export const workshops=[
   {id:'workshop',name:'โรงช่างของสะสม',x:417,y:427,description:'ใช้แว่นส่องตราเป็นวัสดุอัปเกรดเข็มทิศและเข็มกลัด'},
   {id:'invest',name:'หอฝึกลงทุน',x:1040,y:330,description:'ทดสอบขนาดสถานะ ทำภารกิจ และเปิดเครื่องมือลงทุนของ NUGAOM'},

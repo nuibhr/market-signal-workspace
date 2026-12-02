@@ -3,6 +3,8 @@ import { storage, operation } from '../../storage/database.mjs';
 import { RequestError } from '../../security/request-guard.mjs';
 import { boxPool, fieldRank, marketLessons, upgradeable } from './progress.mjs';
 import { opaqueId } from './session.mjs';
+import { marketSummary } from './market-ledger.mjs';
+import { marketMilestone } from './market-exercise.mjs';
 
 const fail=(error,status=409)=>{throw new RequestError(error,status);};
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{28}$/.test(id);
@@ -23,11 +25,12 @@ export async function wornRelic(identity) {
       FROM quay_profiles p JOIN quay_items item ON item.id=p.equipped AND item.owner=p.id WHERE p.id=?`,identity.id);
 }
 export async function characterProgress(identity) {
-  const [row,relic]=await Promise.all([
+  const [row,relic,market]=await Promise.all([
     storage.first('SELECT count(*) AS n FROM quay_contracts WHERE profile=? AND completed IS NOT NULL',identity.id),
-    wornRelic(identity),
+    wornRelic(identity),marketSummary(identity),
   ]);
-  return {rank:fieldRank(row.n).id,relic:relic ? {kind:relic.kind,itemLevel:relic.itemLevel} : null};
+  return {rank:fieldRank(row.n).id,relic:relic ? {kind:relic.kind,itemLevel:relic.itemLevel} : null,
+    market:{...market,...marketMilestone(market.points)}};
 }
 
 async function openBox(identity,mission,here,now) {

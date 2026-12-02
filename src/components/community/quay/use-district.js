@@ -6,7 +6,7 @@ const url='/api/community/quay';
 const messages={TOO_FAR:'เดินเข้าใกล้ของอีกนิด',ALREADY_TAKEN:'มีคนเก็บชิ้นนี้ไปแล้ว',ITEM_CHANGED_OR_BAG_FULL:'ของถูกย้ายแล้ว หรือกระเป๋าส่วนกลางเต็ม 24 ช่อง',
   VISIT_REGISTRAR:'เดินไปที่โต๊ะนายทะเบียนก่อน',NEED_EVIDENCE:'เก็บหลักฐานของภารกิจนี้ก่อนส่ง',TRY_ANSWER:'คำตอบยังไม่ตรง ลองตรวจตัวเลขอีกครั้ง',
   ITEM_CHANGED:'ของชิ้นนี้ย้ายไปแล้ว',VISIT_BENCH:'เดินไปใกล้ม้านั่งก่อนพัก',RATE_LIMITED:'พักสักครู่ แล้วลองอีกครั้ง',DISTRICT_FULL:'ลานนี้เต็มแล้ว ลองเข้าอีกครั้งภายหลัง',
-  BOX_UNAVAILABLE:'ส่งภารกิจหรือจัดพื้นที่ในกระเป๋าก่อนเปิดกล่อง',NEED_MATERIAL:'ต้องมีแว่นขยายจากพื้นหนึ่งชิ้น',UPGRADE_UNAVAILABLE:'ชิ้นนี้อัปเกรดไม่ได้หรือถูกย้ายแล้ว',EQUIP_UNAVAILABLE:'เก็บของชิ้นนี้เข้ากระเป๋าก่อน'};
+  VISIT_CITY_GATE:'เดินไปที่ประตูเมืองก่อน', BOX_UNAVAILABLE:'ส่งภารกิจหรือจัดพื้นที่ในกระเป๋าก่อนเปิดกล่อง',NEED_MATERIAL:'ต้องมีแว่นขยายจากพื้นหนึ่งชิ้น',UPGRADE_UNAVAILABLE:'ชิ้นนี้อัปเกรดไม่ได้หรือถูกย้ายแล้ว',EQUIP_UNAVAILABLE:'เก็บของชิ้นนี้เข้ากระเป๋าก่อน'};
 async function request(payload,version='') {
   const response=await fetch(payload ? url : url+'?v='+encodeURIComponent(version),payload
     ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'}
@@ -16,7 +16,7 @@ async function request(payload,version='') {
   return data;
 }
 export default function useDistrict(viewer) {
-  const [initial]=useState(()=>({self:{id:'local',look:viewer.appearance,pose:'standing',mood:'',route:makeTravel(spawn,spawn,0)},peers:[],ground:[],bag:[],contracts:[],guest:!viewer.authenticated||viewer.cityReadOnly}));
+  const [initial]=useState(()=>({district:'quay',districtCount:1,self:{id:'local',look:viewer.appearance,pose:'standing',mood:'',route:makeTravel(spawn,spawn,0)},peers:[],ground:[],bag:[],contracts:[],guest:!viewer.authenticated||viewer.cityReadOnly}));
   const [world,setWorld]=useState(initial),[connection,setConnection]=useState('joining'),[notice,setNotice]=useState('');
   const live=useRef(initial),clock=useRef(0),version=useRef(''),serial=useRef(Promise.resolve()),pending=useRef(0),generation=useRef(0),active=useRef(false),attempt=useRef(0);
   const publish=useCallback((data,sent,applySelf=true)=>{
@@ -40,7 +40,7 @@ export default function useDistrict(viewer) {
         if(!disposed&&epoch===generation.current){if(err.message==='REJOIN'){active.current=false;version.current='';}setConnection('offline');}
       } finally {reading=false;}
     }
-    sync();const timer=setInterval(sync,1800);
+    sync();const timer=setInterval(sync,2000);
     window.addEventListener('online',sync);document.addEventListener('visibilitychange',sync);
     return ()=>{disposed=true;active.current=false;clearInterval(timer);window.removeEventListener('online',sync);document.removeEventListener('visibilitychange',sync);};
   },[publish]);
@@ -51,7 +51,7 @@ export default function useDistrict(viewer) {
     if(payload.type==='move'||payload.type==='stop'){
       const current=live.current, now=Date.now()+clock.current, pos=travelAt(current.self.route,now);
       const start={x:pos.x,y:pos.y};
-      const self={...current.self,pose:'standing',route:makeTravel(start,payload.type==='move'?payload:start,now,{dx:pos.dx,dy:pos.dy})};
+      const self={...current.self,pose:'standing',route:makeTravel(start,payload.type==='move'?payload:start,now,{dx:pos.dx,dy:pos.dy},current.district)};
       live.current={...current,self};setWorld(live.current);
     }
     const perform=async()=>{

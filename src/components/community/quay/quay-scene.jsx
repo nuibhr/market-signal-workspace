@@ -1,8 +1,8 @@
 'use client';
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
-import { MapPin, Landmark, Armchair, ChartCandlestick, Hammer } from 'lucide-react';
+import { MapPin, Landmark, Armchair, ChartCandlestick, Hammer, Signpost } from 'lucide-react';
 import { atlasRoot, distance, inDirection, travelAt, WORLD } from '../../../community/quay/terrain.mjs';
-import { items,itemImage,station,restSpot,workshops } from '../../../community/quay/catalog.mjs';
+import { items,itemImage,station,restSpot,workshops,cityZones,otherZone,researchDesk } from '../../../community/quay/catalog.mjs';
 import foreground from '../../../community/quay/occlusion.json';
 import { gearById } from '../../../community/gear.mjs';
 import s from './quay.module.css';
@@ -16,6 +16,7 @@ function Actor({walker,self,nodes}) {
   const rank=walker.progress?.rank||'rookie';
   const hero=look.character==='short';
   const relic=walker.progress?.relic;
+  const petForm=walker.progress?.market?.form||0;
   const art=hero?'hero-'+rank:look.character;
   return <div ref={el=>{if(el)nodes.current.set(walker.id,el);else nodes.current.delete(walker.id);}} className={s.actor} data-q-actor={walker.id} data-self={self||undefined} data-pose={walker.pose} aria-label={look.alias || 'นักเดินทาง'}>
     <span className={s.shadow}/><span className={s.feet}/><span className={s.rankAura} data-rank={rank}/>
@@ -28,12 +29,14 @@ function Actor({walker,self,nodes}) {
       {look.costume!=='traveler' && <span className={s.clothing} style={{'--cloth-front':'url('+atlasRoot+'wear-'+look.costume+'-front.webp)','--cloth-back':'url('+atlasRoot+'wear-'+look.costume+'-back.webp)'}}/>}
       {['hat','hand'].map(slot=>gearById.get(look[slot])&&<img key={slot} className={s[slot]} alt="" src={gearById.get(look[slot]).image}/>)}
     </span>
-    {look.pet!=='none' && <span className={s.pet} style={{'--idle':'url('+atlasRoot+'pet-'+look.pet+'-idle.webp)','--walking':'url('+atlasRoot+'pet-'+look.pet+'-walk.webp)'}}/>}
+    {look.pet!=='none' && <span className={s.pet} data-form={petForm} style={{'--idle':'url('+atlasRoot+'pet-'+look.pet+(petForm?'-form-'+petForm:'-idle')+'.webp)','--walking':'url('+atlasRoot+'pet-'+look.pet+(petForm?'-form-'+petForm:'-walk')+'.webp)'}}/>}
     <span className={s.name}>{self?'คุณ':look.alias||'นักเดินทาง'}</span>
     {walker.mood&&<span className={s.mood}>{emotes[walker.mood]}</span>}
   </div>;
 }
 const QuayScene=forwardRef(function QuayScene({world,live,clock,send,onInteract,onNearest,blocked,target,guide,atlasSkill,zoom,muted},ref) {
+  const zone=world.district||'quay', atMarket=zone==='market';
+  const gate=cityZones[zone].gate, destination=otherZone(zone);
   const stage=useRef(null),terrain=useRef(null),position=useRef(null),camera=useRef(null),intent=useRef(null),hold=useRef(null),keys=useRef(new Set()),pendingPickup=useRef(0);
   const config=useRef({});config.current={live,clock,send,onInteract,onNearest,blocked,zoom,muted};
   const nodes=useRef(new Map());
@@ -68,7 +71,7 @@ const QuayScene=forwardRef(function QuayScene({world,live,clock,send,onInteract,
     config.current.onInteract(action);
   }
   function step(dx,dy,range) {
-    const point=inDirection(here(),dx,dy,range);
+    const point=inDirection(here(),dx,dy,range,config.current.live.current.district);
     walk(point);
   }
   function release() {
@@ -156,18 +159,20 @@ const QuayScene=forwardRef(function QuayScene({world,live,clock,send,onInteract,
       const box=stage.current.getBoundingClientRect(),c=camera.current;
       walk({x:clamp((e.clientX-box.left-c.x)/c.k,0,WORLD.width),y:clamp((e.clientY-box.top-c.y)/c.k,0,WORLD.height)});}}
     onPointerCancel={()=>{finger.current=null;}}>
-    <div className={s.terrain} ref={terrain} style={{width:WORLD.width,height:WORLD.height}}>
-      {foreground.map(prop=>{
+    <div className={s.terrain} data-district={zone} ref={terrain} style={{width:WORLD.width,height:WORLD.height}}>
+      {!atMarket&&foreground.map(prop=>{
         const xs=prop.points.map(p=>Math.round(p[0]*5/3)),ys=prop.points.map(p=>Math.round(p[1]*5/3));
         return <img alt="" className={s.front} key={prop.id} src={atlasRoot+'front-'+prop.id+'.webp'} style={{left:Math.min(...xs),top:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs)+1,zIndex:Math.round(prop.foot*5/3)}}/>;
       })}
-      <span className={s.water} aria-hidden="true"/>
+      {!atMarket&&<><span className={s.water} aria-hidden="true"/>
       <span className={s.stationNpc} aria-hidden="true" style={coords({x:station.x+19,y:station.y-7})}/>
       <button data-station type="button" className={s.landmark} style={coords(station)} onClick={()=>walk(station,{kind:'station'})}><Landmark/>นายทะเบียน</button>
       <button className={s.bench} data-bench type="button" style={coords(restSpot)} onClick={()=>walk(restSpot,{kind:'bench'})}><Armchair size={16}/>ม้านั่ง</button>
       {workshops.map(place=><button key={place.id} type="button" data-destination={place.id} className={s.districtSign} style={coords(place)} onClick={()=>walk(place,{kind:place.id})}>
         {place.id==='invest'?<ChartCandlestick size={16}/>:<Hammer size={16}/>} {place.name}
-      </button>)}
+      </button>)}</>}
+      <button type="button" data-city-gate={destination.id} className={s.districtSign} data-gate style={coords(gate)} onClick={()=>walk(gate,{kind:'travel',district:destination.id})}><Signpost size={18}/>{destination.name}</button>
+      {atMarket&&<button type="button" data-market-desk className={s.districtSign} style={coords(researchDesk)} onClick={()=>walk(researchDesk,{kind:'marketBoard'})}><ChartCandlestick size={18}/>กระดานสแกนตลาด</button>}
       {world.ground.map(it=><button type="button" key={it.id} data-ground={it.kind} data-item-id={it.id} data-version={it.version} className={s.loot} data-bound={!!it.bound} style={coords(it)}
         aria-label={'เก็บ '+items[it.kind].name} onClick={()=>walk(it,{kind:'item',item:it})}><span/><img src={itemImage(it.kind)} alt=""/><i>⌄</i></button>)}
       {target&&<span className={s.beacon} style={coords(target)} aria-hidden="true"><MapPin size={21}/></span>}
@@ -175,11 +180,11 @@ const QuayScene=forwardRef(function QuayScene({world,live,clock,send,onInteract,
     </div>
   </div>
   <button type="button" className={s.mini} aria-label="เปิดแผนที่และสถานที่" onClick={()=>onInteract({kind:'map'})}>
-    <span className={s.miniMap}><i ref={position} className={s.youPin}/><b style={{left:station.x/15+'%',top:station.y/10+'%'}}/>
-    {workshops.map(place=><b key={place.id} className={s.sitePin} style={{left:place.x/15+'%',top:place.y/10+'%'}}/>)}
+    <span className={s.miniMap} data-district={zone}><i ref={position} className={s.youPin}/>
+    {(atMarket?[gate,researchDesk]:[station,gate,...workshops]).map((place,i)=><b key={i} className={s.sitePin} style={{left:place.x/15+'%',top:place.y/10+'%'}}/>)}
     {guide&&<em style={{left:guide.x/15+'%',top:guide.y/10+'%'}}/>}
     {atlasSkill&&world.ground.filter(i=>!i.bound).map(i=><small key={i.id} style={{left:i.x/15+'%',top:i.y/10+'%'}}/>)}</span>
-    <span>แผนที่ท่าเรือ <span>↗</span></span>
+    <span>แผนที่เมือง <span>↗</span></span>
   </button></>;
 });
 export default QuayScene;

@@ -3,8 +3,8 @@ export const spawn = {x:788,y:663};
 export const atlasRoot = '/community/quay/';
 export const distance = (a,b) => Math.hypot(b.x-a.x,(b.y-a.y)/WORLD.yScale);
 const CELL = 26;
-const ground = [[81,459],[235,371],[255,283],[403,182],[569,126],[700,218],[811,162],[956,181],[1096,246],[1118,302],[1099,325],[1214,376],[1302,366],[1438,432],[1370,512],[1245,561],[1192,661],[1046,739],[980,839],[979,984],[523,984],[514,848],[422,800],[344,730],[322,654],[244,600],[225,557],[105,511]];
-const obstacles = [
+const quayGround = [[81,459],[235,371],[255,283],[403,182],[569,126],[700,218],[811,162],[956,181],[1096,246],[1118,302],[1099,325],[1214,376],[1302,366],[1438,432],[1370,512],[1245,561],[1192,661],[1046,739],[980,839],[979,984],[523,984],[514,848],[422,800],[344,730],[322,654],[244,600],[225,557],[105,511]];
+const quayObstacles = [
   [[618,412],[666,367],[759,340],[852,374],[888,424],[876,465],[801,507],[702,507],[625,469]],
   [[531,483],[551,463],[659,515],[645,551],[533,502]],
   [[840,522],[929,467],[962,488],[945,513],[864,555]],
@@ -19,80 +19,89 @@ export function inside(point,polygon) {
   }
   return result;
 }
-export function walkable(point) {
-  return Number.isFinite(point?.x) && Number.isFinite(point?.y) && inside(point,ground) && !obstacles.some(p=>inside(point,p));
-}
 function interpolate(a,b,t) { return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}; }
-export function clearSegment(a,b) {
-  const n=Math.max(1,Math.ceil(distance(a,b)/7));
-  for(let i=0;i<=n;i++) if(!walkable(interpolate(a,b,i/n))) return false;
-  return true;
-}
-const key=(c,r)=>c+','+r;
-const grid=new Map();
-for(let r=0;r*CELL<WORLD.height;r++) for(let c=0;c*CELL<WORLD.width;c++) {
-  const point={x:c*CELL+CELL/2,y:r*CELL+CELL/2};
-  if(walkable(point)) grid.set(key(c,r),{c,r,point,neighbors:[]});
-}
-for(const node of grid.values()) {
-  for(const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
-    const other=grid.get(key(node.c+dc,node.r+dr));
-    if(other && clearSegment(node.point,other.point)) node.neighbors.push(other);
+function walkMesh(ground,obstacles) {
+  function walkable(point) {
+    return Number.isFinite(point?.x) && Number.isFinite(point?.y) && inside(point,ground) && !obstacles.some(p=>inside(point,p));
   }
-}
-function nearest(point,visible=false) {
-  let best,score=Infinity;
+  function clearSegment(a,b) {
+    const n=Math.max(1,Math.ceil(distance(a,b)/7));
+    for(let i=0;i<=n;i++) if(!walkable(interpolate(a,b,i/n))) return false;
+    return true;
+  }
+  const key=(c,r)=>c+','+r;
+  const grid=new Map();
+  for(let r=0;r*CELL<WORLD.height;r++) for(let c=0;c*CELL<WORLD.width;c++) {
+    const point={x:c*CELL+CELL/2,y:r*CELL+CELL/2};
+    if(walkable(point)) grid.set(key(c,r),{c,r,point,neighbors:[]});
+  }
   for(const node of grid.values()) {
-    const d=distance(point,node.point);
-    if(d<score && (!visible || clearSegment(point,node.point))) {best=node;score=d;}
+    for(const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
+      const other=grid.get(key(node.c+dc,node.r+dr));
+      if(other && clearSegment(node.point,other.point)) node.neighbors.push(other);
+    }
   }
-  return best;
-}
-export function pathTo(origin,requested) {
-  if(!walkable(origin) || !Number.isFinite(requested?.x) || !Number.isFinite(requested?.y)) return [origin];
-  const goal=walkable(requested) ? requested : nearest(requested).point;
-  if(clearSegment(origin,goal)) return [origin,goal];
-  const start=nearest(origin,true), end=nearest(goal,true);
-  if(!start || !end) return [origin];
-  const pending=new Set([start]), costs=new Map([[start,0]]), parent=new Map();
-  while(pending.size) {
+  function nearest(point,visible=false) {
     let best,score=Infinity;
-    for(const n of pending) {
-      const f=costs.get(n)+distance(n.point,end.point);
-      if(f<score){score=f;best=n;}
+    for(const node of grid.values()) {
+      const d=distance(point,node.point);
+      if(d<score && (!visible || clearSegment(point,node.point))) {best=node;score=d;}
     }
-    if(best===end) {
-      const nodes=[goal];for(let p=end;p;p=parent.get(p)) nodes.unshift(p.point);
-      const path=[origin];
-      for(let i=0;i<nodes.length;) {
-        let j=nodes.length-1;
-        while(j>i && !clearSegment(path.at(-1),nodes[j])) j--;
-        if(distance(path.at(-1),nodes[j])>.05) path.push(nodes[j]);i=j+1;
-      }
-      return path;
-    }
-    pending.delete(best);
-    for(const next of best.neighbors) {
-      const cost=costs.get(best)+distance(best.point,next.point);
-      if(cost>=(costs.get(next)??Infinity)) continue;
-      parent.set(next,best);costs.set(next,cost);pending.add(next);
-    }
+    return best;
   }
-  return [origin];
+  function pathTo(origin,requested) {
+    if(!walkable(origin) || !Number.isFinite(requested?.x) || !Number.isFinite(requested?.y)) return [origin];
+    const goal=walkable(requested) ? requested : nearest(requested).point;
+    if(clearSegment(origin,goal)) return [origin,goal];
+    const start=nearest(origin,true), end=nearest(goal,true);
+    if(!start || !end) return [origin];
+    const pending=new Set([start]), costs=new Map([[start,0]]), parent=new Map();
+    while(pending.size) {
+      let best,score=Infinity;
+      for(const n of pending) {
+        const f=costs.get(n)+distance(n.point,end.point);
+        if(f<score){score=f;best=n;}
+      }
+      if(best===end) {
+        const nodes=[goal];for(let p=end;p;p=parent.get(p)) nodes.unshift(p.point);
+        const path=[origin];
+        for(let i=0;i<nodes.length;) {
+          let j=nodes.length-1;
+          while(j>i && !clearSegment(path.at(-1),nodes[j])) j--;
+          if(distance(path.at(-1),nodes[j])>.05) path.push(nodes[j]);i=j+1;
+        }
+        return path;
+      }
+      pending.delete(best);
+      for(const next of best.neighbors) {
+        const cost=costs.get(best)+distance(best.point,next.point);
+        if(cost>=(costs.get(next)??Infinity)) continue;
+        parent.set(next,best);costs.set(next,cost);pending.add(next);
+      }
+    }
+    return [origin];
+  }
+  return {walkable,clearSegment,pathTo};
 }
-export function inDirection(start,dx,dy,range=WORLD.stride) {
+const quay=walkMesh(quayGround,quayObstacles);
+const market=walkMesh([[210,305],[309,229],[1184,229],[1276,300],[1276,901],[844,901],[844,988],[664,988],[664,901],[210,901]],[]);
+const mesh=zone=>zone==='market'?market:quay;
+export const walkable=(point,zone)=>mesh(zone).walkable(point);
+export const clearSegment=(a,b,zone)=>mesh(zone).clearSegment(a,b);
+export const pathTo=(from,to,zone)=>mesh(zone).pathTo(from,to);
+export function inDirection(start,dx,dy,range=WORLD.stride,zone='quay') {
   const length=Math.hypot(dx,dy);
   if(!length) return start;
   let point=start;
   for(let d=Math.min(5,range);d<=range;d=Math.min(range,d+5)) {
     const next={x:start.x+dx/length*d,y:start.y+dy/length*d*WORLD.yScale};
-    if(!walkable(next)) break;
+    if(!walkable(next,zone)) break;
     point=next;if(d===range) break;
   }
   return point;
 }
-export function makeTravel(start,target,now,heading={dx:1,dy:1}) {
-  const path=pathTo(start,target);
+export function makeTravel(start,target,now,heading={dx:1,dy:1},zone='quay') {
+  const path=pathTo(start,target,zone);
   const lengths=path.slice(1).map((p,i)=>distance(path[i],p));
   const total=lengths.reduce((a,b)=>a+b,0);
   const ramp=Math.min(WORLD.speed/WORLD.acceleration,Math.sqrt(total/WORLD.acceleration));

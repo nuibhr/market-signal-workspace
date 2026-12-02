@@ -7,7 +7,7 @@ import { distance, spawn, travelAt } from './terrain.mjs';
 import { missions, sources, station } from './catalog.mjs';
 import { opaqueId } from './session.mjs';
 import { activityState, characterProgress, rewardAction } from './rewards.mjs';
-import { changeMotion, crowd, currentWalker, enterWalker, roomState, roomVersion } from './players.mjs';
+import { arriveInZone, changeMotion, crowd, currentWalker, reserveDestination, enterWalker, roomState, roomVersion } from './players.mjs';
 
 const PERIOD=15*60_000;
 const DAY=86400000;
@@ -49,18 +49,18 @@ export async function districtSnapshot(identity,known='',now=Date.now()) {
   const actor=currentWalker(identity,now);
   // A completed route writes one checkpoint. Idle presence polls do not write player coordinates.
   const sequence=actor.seq;
-  if(actor.savedSeq!==sequence && now>=actor.route.start+actor.route.duration) {
+  if(!actor.travelling && actor.savedSeq!==sequence && now>=actor.route.start+actor.route.duration) {
     const point=travelAt(actor.route,now);
-    await storage.run('UPDATE quay_profiles SET x=?, y=?, last_visit=? WHERE id=? AND last_visit<=?',point.x,point.y,now,identity.id,now);
+    await storage.run('UPDATE quay_profiles SET x=?, y=?, last_visit=? WHERE id=? AND district=? AND last_visit<=?',point.x,point.y,now,identity.id,actor.zone,now);
     actor.savedSeq=Math.max(actor.savedSeq,sequence);
   }
   await prepareRoom(identity,now);
   const date=new Date(now+7*3600000).toISOString().slice(0,10);
-  const version=roomVersion(identity.room,now)+'-'+date;
+  const version=roomVersion(identity.room,now)+'-'+date+'-'+actor.zone;
   const view={...crowd(identity,actor,now),version};
   if(version===known) return view;
   const [ground,bag,contracts,activity]=await Promise.all([
-    storage.all('SELECT id,kind,x,y,version,item_level AS itemLevel,(reserved IS NOT NULL) AS bound FROM quay_items WHERE room=? AND owner IS NULL AND (reserved IS NULL OR reserved=?) AND (expires IS NULL OR expires>?) ORDER BY (reserved IS NOT NULL) DESC,id LIMIT 600',identity.room,identity.id,now),
+    storage.all('SELECT id,kind,x,y,version,item_level AS itemLevel,(reserved IS NOT NULL) AS bound FROM quay_items WHERE room=? AND district=? AND owner IS NULL AND (reserved IS NULL OR reserved=?) AND (expires IS NULL OR expires>?) ORDER BY (reserved IS NOT NULL) DESC,id LIMIT 120',identity.room,actor.zone,identity.id,now),
     storage.all('SELECT id,kind,version,item_level AS itemLevel,(reserved IS NOT NULL) AS bound FROM quay_items WHERE owner=? ORDER BY kind,id',identity.id),
     storage.all('SELECT mission AS id,accepted,completed FROM quay_contracts WHERE profile=? ORDER BY accepted',identity.id),
     activityState(identity,now),
@@ -70,22 +70,22 @@ export async function districtSnapshot(identity,known='',now=Date.now()) {
 function tokenId(body) {
   if(typeof body.item!=='string'||!/^[a-f0-9]{28}$/.test(body.item)||!Number.isSafeInteger(body.version)||body.version<0) fail('BAD_ITEM',400);
 }
-async function transfer(identity,body,here,now) {
+async function transfer(identity,body,here,now,zone) {
   tokenId(body);
   if(body.type==='pickup') {
-    const row=await storage.first('SELECT x,y FROM quay_items WHERE id=? AND room=? AND owner IS NULL AND (reserved IS NULL OR reserved=?)',body.item,identity.room,identity.id);
+    const row=await storage.first('SELECT x,y FROM quay_items WHERE id=? AND room=? AND district=? AND owner IS NULL AND (reserved IS NULL OR reserved=?)',body.item,identity.room,zone,identity.id);
     if(!row) fail('ALREADY_TAKEN');
     if(distance(here,row)>64) fail('TOO_FAR');
     // Mission evidence has a reserved slot, even when the regular satchel is full.
-    const result=await storage.run(`UPDATE quay_items SET owner=?,version=version+1,expires=NULL WHERE id=? AND version=? AND room=?
+    const result=await storage.run(`UPDATE quay_items SET owner=?,version=version+1,expires=NULL WHERE id=? AND version=? AND room=? AND district=?
       AND owner IS NULL AND (reserved IS NULL OR reserved=?) AND (expires IS NULL OR expires>?)
       AND (reserved IS NOT NULL OR (SELECT count(*) FROM quay_items WHERE owner=? AND reserved IS NULL)<?)`,
-      identity.id,body.item,body.version,identity.room,identity.id,now,identity.id,LIMIT);
+      identity.id,body.item,body.version,identity.room,zone,identity.id,now,identity.id,LIMIT);
     if(!result.changes) fail('ITEM_CHANGED_OR_BAG_FULL');
   } else {
     const [result]=await storage.batch([
-      operation('UPDATE quay_items SET owner=NULL,x=?,y=?,version=version+1,expires=CASE WHEN reserved IS NULL THEN ? ELSE NULL END WHERE id=? AND owner=? AND version=? AND room=?',
-        here.x,here.y,now+DAY,body.item,identity.id,body.version,identity.room),
+      operation("UPDATE quay_items SET owner=NULL,x=?,y=?,district=?,version=version+1,expires=CASE WHEN reserved IS NULL THEN ? ELSE NULL END WHERE id=? AND owner=? AND version=? AND room=? AND (reserved IS NULL OR ?='quay')",
+        here.x,here.y,zone,now+DAY,body.item,identity.id,body.version,identity.room,zone),
       operation('UPDATE quay_profiles SET equipped=NULL WHERE id=? AND equipped=? AND NOT EXISTS(SELECT 1 FROM quay_items WHERE id=? AND owner=?)',
         identity.id,body.item,body.item,identity.id),
     ]);
@@ -123,6 +123,17 @@ async function contract(identity,body,here,now) {
 export async function districtAction(identity,body,now=Date.now()) {
   const actor=currentWalker(identity,now);
   const here=travelAt(actor.route,now);
+  if(body.type==='travel') {
+    const {next,release}=reserveDestination(actor,body.district,now);
+    try {
+      const saved=await storage.run('UPDATE quay_profiles SET district=?,x=?,y=?,last_visit=? WHERE id=? AND district=?',
+        next.id,next.arrival.x,next.arrival.y,now,identity.id,actor.zone);
+      if(!saved.changes) fail('VISIT_CITY_GATE');
+      arriveInZone(identity,actor,next,now);
+    } finally {release();}
+    return districtSnapshot(identity,'',now);
+  }
+  if(actor.travelling) fail('VISIT_CITY_GATE');
   if(['move','stop','rest','emote'].includes(body.type)) {
     changeMotion(actor,body,now);
     return {...crowd(identity,actor,now),version:roomVersion(identity.room,now)};
@@ -135,14 +146,17 @@ export async function districtAction(identity,body,now=Date.now()) {
     }
     actor.look=await accountLook(identity,await storage.first('SELECT guest_look FROM quay_profiles WHERE id=?',identity.id));
   } else if(['pickup','drop'].includes(body.type)) {
-    await transfer(identity,body,here,now);
+    await transfer(identity,body,here,now,actor.zone);
     if(body.type==='pickup') actor.pickupAt=now;
   }
-  else if(['accept','submit'].includes(body.type)) await contract(identity,body,here,now);
+  else if(['accept','submit'].includes(body.type)) {
+    if(actor.zone!=='quay') fail('VISIT_REGISTRAR');
+    await contract(identity,body,here,now);
+  }
   else if(['openBox','upgrade','equip','guess'].includes(body.type)) await rewardAction(identity,body,here,now);
   else fail('BAD_ACTION',400);
   if(['submit','equip','upgrade','drop'].includes(body.type)) actor.progress=await characterProgress(identity);
-  await storage.run('UPDATE quay_profiles SET x=?,y=?,last_visit=? WHERE id=?',here.x,here.y,now,identity.id);
+  await storage.run('UPDATE quay_profiles SET x=?,y=?,last_visit=? WHERE id=? AND district=? AND last_visit<=?',here.x,here.y,now,identity.id,actor.zone,now);
   roomState(identity.room,now).revision++;
   return districtSnapshot(identity,'',now);
 }

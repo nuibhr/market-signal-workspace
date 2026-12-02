@@ -5,6 +5,7 @@ import { itemImage,items,missions } from '../../../community/quay/catalog.mjs';
 import { boxPool,fieldRank,fieldRanks,marketLessons } from '../../../community/quay/progress.mjs';
 import { atlasRoot } from '../../../community/quay/terrain.mjs';
 import { calculatePositionSize } from '../../../risk/calculator.mjs';
+import { useMonitor } from '../../monitor/monitor-provider.jsx';
 import s from './quay.module.css';
 
 export function useQuayBroadcasts(){
@@ -86,9 +87,10 @@ export function QuayInvestment({world,busy,act,onMissions}){
   </div>;
 }
 export function QuayAnnouncements({announcements}){
+  const monitor=useMonitor();
   return <div className={s.panelBody}>
     {announcements.length ? <div className={s.announcementList}>{[...announcements].reverse().map(note=>
-      <article key={note.id}><header><Bell size={16}/><strong>GM {note.alias}</strong><time dateTime={note.createdAt}>{new Date(note.createdAt).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})}</time></header><p>{note.body}</p></article>)}</div>:
+      <article key={note.id}><header><Bell size={16}/><strong>GM {note.alias}</strong><time dateTime={note.createdAt}>{new Date(note.createdAt).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})}</time></header><p>{note.body}</p><button className={s.secondary} onClick={()=>monitor?.speak?.('ประกาศจากจีเอ็ม '+note.alias+' '+note.body,undefined,()=>true,'city-gm-replay:'+note.id)}>ฟังประกาศ</button></article>)}</div>:
       <p className={s.empty}>ยังไม่มีประกาศ GM ในช่วง 15 นาทีล่าสุด</p>}
   </div>;
 }

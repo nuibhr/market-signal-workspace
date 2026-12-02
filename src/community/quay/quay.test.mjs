@@ -5,11 +5,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {storage,withD1Database} from '../../storage/database.mjs';
 import {sharedDatabase} from '../../storage/sqlite.mjs';
-import {QUAY_SCHEMA,FIELD_REWARDS_SCHEMA} from './schema.mjs';
+import {QUAY_SCHEMA,FIELD_REWARDS_SCHEMA,MARKET_QUEST_SCHEMA} from './schema.mjs';
 import {quayIdentity} from './session.mjs';
 import {enterDistrict,districtSnapshot,districtAction} from './store.mjs';
 import {makeTravel,travelAt,walkable,clearSegment,inDirection,distance,spawn,WORLD} from './terrain.mjs';
-import {missions,station,restSpot,workshops} from './catalog.mjs';
+import {missions,station,restSpot,workshops,cityZones,researchDesk} from './catalog.mjs';
+import {crowd,enterWalker} from './players.mjs';
 import {POST,GET} from '../../app/api/community/quay/route.js';
 
 const dir=mkdtempSync(join(tmpdir(),'quay-db-'));
@@ -138,12 +139,43 @@ test('field boxes, cosmetic upgrades and the daily simulator cannot be rerolled 
   assert.deepEqual(pick.picks,retry.picks);
   assert.equal(retry.picks[0].digit,4);
 });
+test('the city gate requires arrival, isolates presence and items by district, and survives reconnect',async()=>{
+  assert.equal(MARKET_QUEST_SCHEMA.trim(),readFileSync('deploy/cloudflare/migrations/0036_city_market_quests.sql','utf8').trim());
+  const a=await member('city-travel-a'),b=await member('city-travel-b');
+  await enterDistrict(a,now);await enterDistrict(b,now);
+  await assert.rejects(districtAction(a,{type:'travel',district:'market'},now),/VISIT_CITY_GATE/);
+  const aStart=await districtSnapshot(a,'',now);
+  const drop=aStart.ground.find(item=>item.kind==='lens');
+  const grabbedAt=timeFor(await walk(a,drop,now),now);
+  await districtAction(a,{type:'pickup',item:drop.id,version:drop.version},grabbedAt);
+  const at=timeFor(await walk(a,cityZones.quay.gate,grabbedAt),grabbedAt);
+  const moved=await districtAction(a,{type:'travel',district:'market'},at);
+  assert.equal(moved.district,'market');assert.equal(moved.peers.length,0);
+  assert.equal((await districtSnapshot(b,'',at)).peers.some(peer=>peer.id===moved.self.id),false);
+  await assert.rejects(districtAction(a,{type:'accept',mission:'risk'},at),/VISIT_REGISTRAR/);
+  await districtAction(a,{type:'drop',item:drop.id,version:drop.version+1},at);
+  assert.equal((await districtSnapshot(b,'',at)).ground.some(item=>item.id===drop.id),false);
+  const reconnect=await enterDistrict(a,at+115000);
+  assert.equal(reconnect.district,'market');
+  assert.ok(walkable(researchDesk,'market')&&clearSegment(cityZones.market.arrival,researchDesk,'market'));
+  assert.ok(reconnect.ground.some(item=>item.id===drop.id));
+});
+test('district caps one hundred active residents and each viewer receives a bounded nearby roster',()=>{
+  const resident=i=>({id:'capacity-'+i,room:'capacity-room',guest:false});
+  const first=enterWalker(resident(0),{district:'market',...cityZones.market.spawn},{alias:'แรก'},now);
+  for(let i=1;i<100;i++) enterWalker(resident(i),{district:'market',...cityZones.market.spawn},{alias:'ทดสอบ'},now);
+  assert.throws(()=>enterWalker(resident(101),{district:'market',...cityZones.market.spawn},{alias:'เกิน'},now),/DISTRICT_FULL/);
+  const snapshot=crowd(resident(0),first,now);
+  assert.equal(snapshot.districtCount,100);
+  assert.equal(snapshot.peers.length,30);
+  assert.ok(Buffer.byteLength(JSON.stringify(snapshot))<24000);
+});
 test('native D1 migration and isolated guest contract transaction survive retries',async()=>{
   const {getPlatformProxy}=await import('wrangler');
   const proxy=await getPlatformProxy({configPath:'deploy/cloudflare/wrangler.local.jsonc',persist:false});
   try {
     await proxy.env.DB.prepare('CREATE TABLE members(id TEXT PRIMARY KEY)').run();
-    for(const sql of (QUAY_SCHEMA+FIELD_REWARDS_SCHEMA).split(';').map(i=>i.trim()).filter(Boolean)) await proxy.env.DB.prepare(sql).run();
+    for(const sql of (QUAY_SCHEMA+FIELD_REWARDS_SCHEMA+MARKET_QUEST_SCHEMA).split(';').map(i=>i.trim()).filter(Boolean)) await proxy.env.DB.prepare(sql).run();
     await withD1Database(proxy.env.DB,()=>contractJourney(quayIdentity(null,null,true),now));
   } finally {await proxy.dispose();}
 });

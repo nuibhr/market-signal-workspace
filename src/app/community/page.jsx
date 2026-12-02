@@ -3,6 +3,8 @@ import { getPlazaSnapshot } from '../../community/plaza.mjs';
 import TraderPlaza from '../../components/community/trader-plaza.jsx';
 import MarketQuay from '../../components/community/quay/market-quay.jsx';
 import { quayLoadout } from '../../community/quay/loadout.mjs';
+import CommunityServices from '../../components/community/community-services.jsx';
+import { redirect } from 'next/navigation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,8 +15,10 @@ export const metadata = {
 
 export default async function Page({searchParams}) {
   const [query,member] = await Promise.all([searchParams,currentMember()]);
-  if(query?.district==='fountain' || query?.coinTopup || query?.compose==='1') {
+  if(query?.district==='fountain'&&query.panel==='gear') redirect('/community?panel=gear');
+  if(query?.view==='services'||query?.compose==='1') return <CommunityServices snapshot={await getPlazaSnapshot(member)}/>;
+  if(query?.district==='fountain' || query?.coinTopup) {
     return <TraderPlaza initialSnapshot={await getPlazaSnapshot(member)} initialPanel={query.panel} />;
   }
-  return <MarketQuay snapshot={await quayLoadout(member)} />;
+  return <MarketQuay snapshot={await quayLoadout(member)} initialArea={['gear','class','pets'].includes(query?.panel)?query.panel:undefined} />;
 }
