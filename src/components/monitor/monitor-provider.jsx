@@ -1,4 +1,5 @@
 'use client';
+import {browserId} from '../../security/browser-id.mjs';
 import {readApiJson} from '../../security/api-response.mjs';
 import {pollAfterCompletion} from '../../monitor/poll.mjs';
 import {UI_POLL_INTERVAL_MS} from '../../signals/cadence.mjs';
@@ -204,7 +205,7 @@ export default function MonitorProvider({children}) {
   useEffect(()=>{
     if(!active)return;
     let disposed=false,timer,storage;try{storage=window.localStorage;}catch{setDurable(false);}
-    const controller=new AbortController(),box=createNotificationInbox({scope:'news:public:v1',owner:crypto.randomUUID(),storage,historyLimit:1000,locks:navigator.locks,onPersistenceError:()=>setDurable(false)});
+    const controller=new AbortController(),box=createNotificationInbox({scope:'news:public:v1',owner:browserId(),storage,historyLimit:1000,locks:navigator.locks,onPersistenceError:()=>setDurable(false)});
     const poll=async()=>{
       try{
         const r=await fetch('/api/news?alerts=1',{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])}),feed=await readApiJson(r);
@@ -235,7 +236,7 @@ export default function MonitorProvider({children}) {
   useEffect(()=>{
     if(!gmActive)return;
     let disposed=false,timer,storage,afterSeq=0,inFlight=false;try{storage=window.localStorage;}catch{setDurable(false);}
-    const controller=new AbortController(),box=createNotificationInbox({scope:'gm-broadcast:public:v1',owner:crypto.randomUUID(),storage,historyLimit:200,locks:navigator.locks,onPersistenceError:()=>setDurable(false)});
+    const controller=new AbortController(),box=createNotificationInbox({scope:'gm-broadcast:public:v1',owner:browserId(),storage,historyLimit:200,locks:navigator.locks,onPersistenceError:()=>setDurable(false)});
     const poll=async()=>{
       if(inFlight||disposed)return;
       inFlight=true;
@@ -293,7 +294,7 @@ export default function MonitorProvider({children}) {
   useEffect(()=>{
     if(!active)return;
     let disposed=false,timer,storage;try{storage=window.localStorage;}catch{setDurable(false);}
-    const controller=new AbortController(),owner=crypto.randomUUID();
+    const controller=new AbortController(),owner=browserId();
     let box=null;
     const poll=async()=>{
       try{
@@ -346,7 +347,7 @@ export default function MonitorProvider({children}) {
   },[active,intradayRev,watchSymbols]);
   useEffect(()=>{
     if(!active)return;
-    let disposed=false,timer;const controller=new AbortController(),owner=crypto.randomUUID();
+    let disposed=false,timer;const controller=new AbortController(),owner=browserId();
     const request=async url=>{const r=await fetch(url,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});const d=await readApiJson(r);if(!r.ok)throw Error(d.error?.code||d.code||d.error||`HTTP_${r.status}`);return d;};
     const boxFor=scope=>{
       if(!boxes.current.has(scope)){let storage;try{storage=window.localStorage;}catch{setDurable(false);}

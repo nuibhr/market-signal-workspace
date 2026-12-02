@@ -1,4 +1,5 @@
 'use client';
+import {browserId} from '../../security/browser-id.mjs';
 
 import { useRef, useState } from 'react';
 import { canWearGear } from '../../community/appearance.mjs';
@@ -35,7 +36,7 @@ export default function GearMenu({ draft, setDraft, viewer, onUnlocked }) {
     try {
       let requestId = pending.current.get(key);
       try { requestId ||= sessionStorage.getItem(key); } catch {}
-      requestId ||= crypto.randomUUID();
+      requestId ||= browserId();
       pending.current.set(key, requestId);
       try { sessionStorage.setItem(key, requestId); } catch {}
       const response = await fetch('/api/community/economy', {

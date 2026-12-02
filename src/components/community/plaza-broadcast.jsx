@@ -1,4 +1,5 @@
 'use client';
+import {browserId} from '../../security/browser-id.mjs';
 
 import { useEffect, useRef, useState } from 'react';
 import styles from './plaza.module.css';
@@ -76,7 +77,7 @@ export default function BroadcastComposer({ viewer, onBalance }) {
     event.preventDefault();
     const body = text.trim();
     if (!body || sending.current) return;
-    if (intent.current?.text !== body) intent.current = { requestId: crypto.randomUUID(), text: body };
+    if (intent.current?.text !== body) intent.current = { requestId: browserId(), text: body };
     sending.current = true;
     setBusy(true);
     setMessage('');

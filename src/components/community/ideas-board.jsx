@@ -1,4 +1,5 @@
 'use client';
+import {browserId} from '../../security/browser-id.mjs';
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -176,7 +177,7 @@ export default function IdeasBoard({ viewer, guestIdeas = [], onNotice, initialS
             const ok = await postAction(
               {
                 action: 'create-idea',
-                operationId: crypto.randomUUID(),
+                operationId: browserId(),
                 roomId: form.roomId,
                 market: form.market,
                 symbol: form.symbol,
@@ -431,7 +432,7 @@ export default function IdeasBoard({ viewer, guestIdeas = [], onNotice, initialS
                         e.preventDefault();
                         if (!commentBody.trim()) return;
                         const ok = await postAction(
-                          { action: 'comment-idea', operationId: crypto.randomUUID(), ideaId: idea.id, body: commentBody },
+                          { action: 'comment-idea', operationId: browserId(), ideaId: idea.id, body: commentBody },
                           'เพิ่มความเห็นแล้ว ✓'
                         );
                         if (ok) setCommentBody('');

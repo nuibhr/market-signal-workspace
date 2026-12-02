@@ -1,4 +1,5 @@
 'use client';
+import {browserId} from '../../security/browser-id.mjs';
 import { summarizeCoverage } from '../../auto-pick/coverage-view.mjs';
 import DrTracker from '../dr/dr-tracker.jsx';
 
@@ -105,7 +106,7 @@ export default function AutoPickBoard({ onSelect, marketId=null }) {
           alertRef.current = null; setAlerts([]); spokenId.current = null;
           let browserStorage;
           try { browserStorage = window.localStorage; } catch { setPersistenceError(true); }
-          owner.current ??= window.crypto.randomUUID();
+          owner.current ??= browserId();
           inbox.current = createNotificationInbox({ scope: data.notificationScope, owner: owner.current, storage: browserStorage, historyLimit:1000,
             locks: navigator.locks, onPersistenceError: () => { if (!stopped) setPersistenceError(true); } });
         }

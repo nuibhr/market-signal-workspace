@@ -1,4 +1,5 @@
 'use client';
+import {browserId} from '../../security/browser-id.mjs';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -379,7 +380,7 @@ export default function TraderPlaza({ initialSnapshot, initialPanel }) {
     try {
       let vid = sessionStorage.getItem('nugaom_visitor_id');
       if (!vid) {
-        vid = `v_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+        vid = `v_${browserId().replace(/-/g, '').slice(0, 16)}`;
         sessionStorage.setItem('nugaom_visitor_id', vid);
       }
       visitorIdRef.current = vid;

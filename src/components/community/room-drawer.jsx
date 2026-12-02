@@ -1,4 +1,5 @@
 'use client';
+import {browserId} from '../../security/browser-id.mjs';
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -85,7 +86,7 @@ export default function RoomDrawer({ stall, viewer, mode = 'room', onClose, onAc
       kind,
       channelId,
       lastSeq,
-      operationId: crypto.randomUUID(),
+      operationId: browserId(),
     }).then(() => onActivity?.());
   }, [channel.data, channelUrl, mode, stall?.id, selectedThreadId, onActivity]);
 

@@ -13,6 +13,7 @@ export async function checkQuay({browser,webkit,devices,origin,artifacts,check,w
     const context=await engine.newContext(options);
     if(token) await context.addCookies([{name:'nugaom_session',value:token,url:origin}]);
     const page=await context.newPage();
+    if(options.viewport?.width===360) await page.addInitScript(()=>Object.defineProperty(crypto,'randomUUID',{value:undefined}));
     watch(page);
     await page.goto(origin+'/community',{waitUntil:'domcontentloaded'});
     await page.locator('[data-quay-game][data-ready=true]').waitFor();
