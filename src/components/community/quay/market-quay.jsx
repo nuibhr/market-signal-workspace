@@ -1,0 +1,196 @@
+'use client';
+import { useEffect,useRef,useState } from 'react';
+import { Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backpack, Bell, ChartCandlestick, Check, ChevronRight, Compass, Footprints, Gift, Hammer, Hand, House, Landmark, Map, Minus, Plus, ScrollText, Settings2, UserRound, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { jobMeta } from '../../../community/progression.mjs';
+import { atlasRoot,distance } from '../../../community/quay/terrain.mjs';
+import { items,itemImage,missions,restSpot,station,workshops } from '../../../community/quay/catalog.mjs';
+import QuayCharacter from './quay-character.jsx';
+import QuayScene from './quay-scene.jsx';
+import useDistrict from './use-district.js';
+import { fieldRank, upgradeable } from '../../../community/quay/progress.mjs';
+import { QuayAnnouncements, QuayInvestment, QuayRewards, useQuayBroadcasts } from './quay-activities.jsx';
+import s from './quay.module.css';
+
+const panels={missions:'สมุดภารกิจ',bag:'กระเป๋าภาคสนาม',character:'ตัวละครและคู่หู',map:'แผนที่และสถานที่',station:'โต๊ะนายทะเบียน',bench:'ม้านั่งริมน้ำ',settings:'เมนูเมือง',social:'ผู้เล่นในท่าเรือ',rewards:'รางวัลและเลเวล',invest:'หอฝึกลงทุน',workshop:'โรงช่างของสะสม',gm:'ประกาศ GM'};
+const nav=[['missions','ภารกิจ',ScrollText],['bag','กระเป๋า',Backpack],['character','ตัวละคร',UserRound],['map','แผนที่',Map],['invest','ลงทุน',ChartCandlestick]];
+const iconsFor={missions:ScrollText,bag:Backpack,character:UserRound,map:Map,station:Landmark,bench:Footprints,settings:Settings2,social:Users,rewards:Gift,invest:ChartCandlestick,workshop:Hammer,gm:Bell};
+function Dialog({panel,onClose,children}){
+  const ref=useRef(null);
+  useEffect(()=>{const el=ref.current;el.showModal();return ()=>el.close();},[]);
+  const Icon=iconsFor[panel];
+  return <dialog ref={ref} className={s.dialog} onCancel={onClose} onClick={e=>{if(e.target===ref.current)onClose();}} aria-labelledby="quay-dialog-title">
+    <div className={s.sheet}><header className={s.sheetHead}><span><Icon size={22}/><h2 id="quay-dialog-title">{panels[panel]}</h2></span><button className={s.icon} onClick={onClose} aria-label="ปิดหน้าต่าง"><X/></button></header>{children}</div>
+  </dialog>;
+}
+function Dpad({scene}){
+  return <div className={s.dpad} aria-label="ปุ่มเดิน">{[[0,-1,'เดินขึ้น',ArrowUp],[-1,0,'เดินซ้าย',ArrowLeft],[1,0,'เดินขวา',ArrowRight],[0,1,'เดินลง',ArrowDown]].map(([dx,dy,label,Icon],i)=><button key={label} className={s['d'+i]} aria-label={label}
+    onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);scene.current.direction(dx,dy);}}
+    onPointerUp={()=>scene.current.release()} onLostPointerCapture={()=>scene.current.release()} onClick={e=>{if(e.detail===0)scene.current.step(dx,dy);}}><Icon size={16}/></button>)}</div>;
+}
+export default function MarketQuay({snapshot}) {
+  const [viewer,setViewer]=useState(snapshot.viewer),[pet,setPet]=useState(snapshot.petCompanion);
+  const {world,live,clock,send,connection,notice,setNotice}=useDistrict(viewer);
+  const announcements=useQuayBroadcasts();
+  const [panel,setPanel]=useState(''),[selected,setSelected]=useState('risk'),[marked,setMarked]=useState(''),[target,setTarget]=useState(null),[bagId,setBagId]=useState(null);
+  const [busy,setBusy]=useState(false),working=useRef(false),scene=useRef(null);
+  const [muted,setMuted]=useState(true),[zoom,setZoom]=useState(1),[answerMsg,setAnswerMsg]=useState('');
+  const [dpad,setDpad]=useState(false);
+  useEffect(()=>{try{setMuted(localStorage.getItem('quay.audio')!=='on');setDpad(localStorage.getItem('quay.pad')==='on');}catch{}},[]);
+  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),5000);return ()=>clearTimeout(t);},[notice,setNotice]);
+  const appearance=world.self.look, job=jobMeta(appearance.job), guest=world.guest, contract=id=>world.contracts.find(m=>m.id===id);
+  const done=world.contracts.filter(m=>m.completed).length;
+  const claimable=done-(world.boxes?.length||0);
+  const rank=fieldRank(done);
+  const active=missions.find(m=>m.id===marked&&!contract(m.id)?.completed)||missions.find(m=>contract(m.id)&&!contract(m.id).completed)||missions.find(m=>!contract(m.id)?.completed);
+  const hasClue=m=>world.bag.some(i=>i.bound&&i.kind===m.kind);
+  const clue=m=>world.ground.find(i=>i.bound&&i.kind===m.kind);
+  const nextPlace=active&&contract(active.id)?(hasClue(active)?station:clue(active)||active.point):null;
+  const currentMission=missions.find(m=>m.id===selected)||missions[0];
+  const selectedItem=world.bag.find(i=>i.id===bagId)||world.bag[0];
+  const localNotice=text=>setNotice(text);
+  function open(name){setAnswerMsg('');if(name==='missions'&&active)setSelected(active.id);setPanel(name);}
+  function go(point,action){setPanel('');setTarget(point);scene.current.walk(point,action);}
+  async function act(payload,success){
+    if(working.current)return false;
+    working.current=true;setBusy(true);
+    try{const ok=await send(payload);if(ok&&success)localNotice(success);return ok;}
+    finally{working.current=false;setBusy(false);}
+  }
+  async function accept(m){
+    if(await act({type:'accept',mission:m.id},'รับงานแล้ว · ตามเครื่องหมายไปเก็บหลักฐาน')){setMarked(m.id);setSelected(m.id);setPanel('');setTarget(m.point);}
+  }
+  function guideTo(m){
+    setMarked(m.id);setSelected(m.id);
+    if(hasClue(m)){go(station,{kind:'station',mission:m.id});return;}
+    const ground=clue(m);
+    if(ground) go(ground,{kind:'item',item:ground});
+    else localNotice('กำลังค้นหาตำแหน่งหลักฐาน');
+  }
+  function interact(action){
+    setTarget(null);
+    if(action.kind==='item'){void act({type:'pickup',item:action.item.id,version:action.item.version},'เก็บ'+items[action.item.kind].name+'เข้ากระเป๋าแล้ว');return;}
+    if(action.kind==='station'){setSelected(action.mission||missions.find(m=>contract(m.id)&&!contract(m.id).completed&&hasClue(m))?.id||active?.id||'risk');}
+    setAnswerMsg('');setPanel(action.kind);
+  }
+  function nearest(here){
+    const choices=[...live.current.ground.map(item=>({point:item,action:{kind:'item',item}})),{point:station,action:{kind:'station'}},{point:restSpot,action:{kind:'bench'}},
+      ...workshops.map(point=>({point,action:{kind:point.id}}))];
+    choices.sort((a,b)=>distance(here,a.point)-distance(here,b.point));
+    const nearest=choices[0];if(distance(here,nearest.point)>180){localNotice('แตะวัตถุบนพื้นหรือเลือกจุดหมายจากแผนที่');return;}
+    go(nearest.point,nearest.action);
+  }
+  async function submit(m,index){
+    const ok=await act({type:'submit',mission:m.id,answer:index});
+    if(ok){setAnswerMsg(m.explain);localNotice('ส่งงานสำเร็จ · ได้รับ'+items[m.reward].name);setMarked('');}
+    else if(index!==m.correct)setAnswerMsg(m.hint);
+  }
+  async function memberRequest(url,method,body){
+    const response=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await response.json();if(!response.ok)throw Error(data.error);return data;
+  }
+  async function accountAction(fn){
+    if(working.current)return;working.current=true;setBusy(true);
+    try{await fn();}catch{localNotice('บันทึกไม่ได้ โปรดตรวจสิทธิ์ ยอดเหรียญ และการเชื่อมต่อ');}
+    finally{working.current=false;setBusy(false);}
+  }
+  const reloadAccount=async()=>{
+    const res=await fetch('/api/community/plaza',{cache:'no-store'});if(!res.ok)return;
+    const data=await res.json();const snap=data.snapshot||data;
+    if(snap.viewer)setViewer(snap.viewer);if(snap.petCompanion)setPet(snap.petCompanion);
+  };
+  function saveLook(draft){return accountAction(async()=>{
+    if(!guest)await memberRequest('/api/community/appearance','PUT',draft);
+    if(await send({type:'look',look:draft})){localNotice('บันทึกตัวละครแล้ว');setPanel('');if(!guest)await reloadAccount();}
+  });}
+  function care(petAction,petName){return accountAction(async()=>{
+    const r=await memberRequest('/api/community/economy','POST',{action:'pet_care',petAction,petName});if(r.pet)setPet(r.pet);localNotice(r.feedback||'ดูแลคู่หูแล้ว');await reloadAccount();
+  });}
+  function buy(itemType,itemId){return accountAction(async()=>{
+    await memberRequest('/api/community/economy','POST',{action:'buy',itemType,itemId});await reloadAccount();localNotice('เพิ่มของที่ปลดล็อกในคลังแล้ว');
+  });}
+  function toggleSound(){const next=!muted;setMuted(next);try{localStorage.setItem('quay.audio',next?'off':'on');}catch{}}
+  function togglePad(){setDpad(v=>{try{localStorage.setItem('quay.pad',v?'off':'on');}catch{}return !v;});}
+  const hasPerk=id=>job.path===id||job.id==='portfolio_commander';
+  const allow=connection==='ready';
+  return <main className={s.game} data-quay-game data-ready={allow}>
+    <QuayScene ref={scene} world={world} live={live} clock={clock} send={send} onInteract={interact} onNearest={nearest} blocked={!!panel||!allow}
+      target={target} guide={nextPlace} atlasSkill={hasPerk('markets')} zoom={zoom} muted={muted}/>
+    <div className={s.vignette} aria-hidden="true"/>
+    <header className={s.top}><div className={s.brand}><div className={s.brandIcon}><Anchor/></div>
+      <div><span>NUGAOM WORLD</span><h1>ย่านท่าเรือนักลงทุน</h1></div></div>
+      <div className={s.topControls}><button className={s.online} aria-label="ดูผู้เล่นในลาน" onClick={()=>open('social')}><i/>{guest?'ลานฝึกส่วนตัว':(world.peers.length+1)+' คนในลาน'}</button>
+        <button className={s.icon} data-indicator={announcements.length>0} onClick={()=>open('gm')} aria-label="ประกาศ GM"><Bell/></button>
+        <button className={s.icon} onClick={()=>open('settings')} aria-label="เมนูเมือง"><Settings2/></button></div></header>
+    {active?<aside className={s.taskHud}><header><ScrollText size={16}/><span>ภารกิจภาคสนาม</span><small>{done}/{missions.length}</small></header>
+      <strong>{active.title}</strong><p>{!contract(active.id)?'งานฝึกลงทุนจากสมาคมท่าเรือ':hasClue(active)?'นำหลักฐานไปตรวจที่โต๊ะนายทะเบียน':'ตามหา'+items[active.kind].name}</p>
+      <button disabled={!allow||busy} onClick={()=>contract(active.id)?guideTo(active):accept(active)}>{!contract(active.id)?'รับภารกิจ':hasClue(active)?'เดินไปส่งงาน':'เดินไปเก็บหลักฐาน'}<ChevronRight size={15}/></button>
+    </aside>:<aside className={s.taskHud}><header><Check size={16}/>สมุดภาคสนาม</header><strong>ส่งครบทั้งสามภารกิจ</strong><button onClick={()=>open('missions')}>ดูบันทึกของคุณ <ChevronRight size={16}/></button></aside>}
+    <div className={s.zoom}><button aria-label="ซูมเข้า" disabled={zoom>=1.55} onClick={()=>setZoom(v=>Math.min(1.55,v+.18))}><Plus/></button><button aria-label="ซูมออก" disabled={zoom<=.82} onClick={()=>setZoom(v=>Math.max(.82,v-.18))}><Minus/></button></div>
+    <div className={s.underHud}><button className={s.profile} onClick={()=>open('character')} aria-label="ดูตัวละครของฉัน"><img src={atlasRoot+'face-'+(appearance.character==='short'?'hero-'+rank.id:appearance.character)+'.webp'} alt=""/>
+      <span><small>{rank.name} · {job.name}</small><strong>{appearance.alias||viewer.displayName||'นักเดินทาง'}</strong></span></button>
+      <div className={s.quick}><button className={s.icon} aria-label="โบกมือ" disabled={!allow} onClick={()=>act({type:'emote',mood:'wave'},'โบกมือทักทายแล้ว')}><Hand/></button>
+      <button className={s.interact} disabled={!allow} onClick={()=>scene.current.nearest()}><Hand size={17}/>โต้ตอบ <kbd>E</kbd></button></div></div>
+    <nav className={s.dock} aria-label="เมนูเกม">{nav.map(([id,title,Icon])=><button data-nav={id} key={id} onClick={()=>open(id)}><Icon size={20}/><span>{title}</span>{id==='bag'&&world.bag.length>0&&<b>{world.bag.length}</b>}</button>)}</nav>
+    {dpad&&<Dpad scene={scene}/>}
+    {connection!=='ready'&&<div className={s.connection} role="status">{connection==='joining'?'กำลังเปิดท่าเรือ…':'ขาดการเชื่อมต่อ · กำลังกลับเข้าลาน'}</div>}
+    {notice&&!panel&&<div className={s.toast} role="status">{notice}</div>}
+    {panel&&<Dialog key={panel} panel={panel} onClose={()=>setPanel('')}>
+      {notice&&<p role="status" className={s.message}>{notice}</p>}
+      {panel==='missions'&&<div className={s.panelBody}><div className={s.sectionIntro}><span>บันทึกนักเดินทาง</span><strong>{done} / {missions.length} ภารกิจสำเร็จ</strong></div>
+        <div className={s.missionCards}>{missions.map(m=>{const c=contract(m.id);return <button data-contract={m.id} key={m.id} aria-pressed={selected===m.id} onClick={()=>setSelected(m.id)}>
+          <img src={itemImage(m.kind)} alt=""/><span><small>{c?.completed?'ส่งงานแล้ว':c?'กำลังสำรวจ':'พร้อมรับงาน'}</small><strong>{m.title}</strong></span><ChevronRight/></button>;})}</div>
+        <div className={s.detail}><span className={s.kicker}>โจทย์ลงทุนจำลอง</span><h3>{currentMission.title}</h3><p>{currentMission.brief}</p>
+        <div className={s.reward}><img alt="" src={itemImage(currentMission.reward)}/>รางวัล · {items[currentMission.reward].name}</div>
+        {contract(selected)?.completed?<p className={s.success}><Check/>{currentMission.explain}</p>:<button className={s.primary} disabled={!allow||busy} onClick={()=>contract(selected)?guideTo(currentMission):accept(currentMission)}>{contract(selected)?hasClue(currentMission)?'เดินไปส่งงาน':'เดินไปเก็บหลักฐาน':'รับงานนี้'}<ArrowRight size={16}/></button>}</div>
+      </div>}
+      {panel==='bag'&&<div className={s.panelBody}><div className={s.sectionIntro}><span>สิ่งของที่เก็บมา</span><strong>{world.bag.filter(i=>!i.bound).length} / 24 ช่องทั่วไป</strong></div>
+        <button className={s.secondary} onClick={()=>open('rewards')}><Gift size={18}/>กล่องรางวัล{claimable>0?' · '+claimable+' กล่อง':''}</button>
+        {!selectedItem?<div className={s.empty}><Backpack size={38}/><h3>กระเป๋ายังว่าง</h3><p>แตะของที่ส่องแสงบนพื้น ตัวละครจะเดินไปเก็บให้</p><button className={s.primary} disabled={!world.ground.length} onClick={()=>go(world.ground[0],{kind:'item',item:world.ground[0]})}>เดินไปเก็บของ</button></div>:<>
+          <div className={s.bagGrid}>{world.bag.map(it=><button key={it.id} data-bag={it.kind} aria-pressed={it.id===selectedItem.id} onClick={()=>setBagId(it.id)}><img src={itemImage(it.kind)} alt=""/><span>{items[it.kind].name}{it.itemLevel?' +'+it.itemLevel:''}</span></button>)}</div>
+          <div className={s.detail}><span className={s.kicker}>{items[selectedItem.kind].group}</span><h3>{items[selectedItem.kind].name}</h3><p>{items[selectedItem.kind].detail}</p>
+          <small>{selectedItem.bound?'หลักฐานส่วนตัว · คุณเก็บกลับได้เมื่อวางบนพื้น':guest?'ของในลานฝึกส่วนตัวของคุณ':'เมื่อวางลงพื้น ผู้เล่นใกล้เคียงเก็บต่อได้'}</small>
+          {upgradeable(selectedItem.kind)&&<div className={s.row}>
+            <button className={s.primary} disabled={busy||!allow} onClick={()=>act({type:'equip',item:world.equipped?.id===selectedItem.id?null:selectedItem.id})}>{world.equipped?.id===selectedItem.id?'ถอดของประดับ':'สวมเป็นของประดับ'}</button>
+            <button className={s.secondary} disabled={busy||!allow||selectedItem.itemLevel>=2||!world.bag.some(i=>i.kind==='lens'&&!i.bound)} onClick={()=>act({type:'upgrade',item:selectedItem.id,version:selectedItem.version},'อัปเกรดสำเร็จ')}>{selectedItem.itemLevel>=2?'ระดับสูงสุด +2':'อัปเกรดเป็น +'+(selectedItem.itemLevel+1)+' · ใช้แว่น 1 ชิ้น'}</button>
+          </div>}
+          <button className={s.secondary} disabled={busy||!allow} onClick={async()=>{if(await act({type:'drop',item:selectedItem.id,version:selectedItem.version},'วาง'+items[selectedItem.kind].name+'ลงพื้นแล้ว'))setPanel('');}}><ArrowDown size={16}/>วางของลงพื้น</button></div></>}
+      </div>}
+      {panel==='rewards'&&<QuayRewards world={world} completed={done} act={act} busy={busy||!allow}/>}
+      {panel==='invest'&&<QuayInvestment world={world} busy={busy||!allow} act={act} onMissions={()=>open('missions')}/>}
+      {panel==='workshop'&&<div className={s.panelBody}>
+        <p>เข็มทิศและเข็มกลัดอัปเกรดได้ถึง +2 แต่ละขั้นใช้แว่นส่องตราพ่อค้าหนึ่งชิ้น</p>
+        <div className={s.destinations}>{world.bag.filter(item=>upgradeable(item.kind)).map(item=><button key={item.id} onClick={()=>{setBagId(item.id);open('bag');}}>
+          <img src={itemImage(item.kind)} alt=""/><span>{items[item.kind].name}{item.itemLevel?' +'+item.itemLevel:''}<small>เปิดช่องสวมใส่และอัปเกรด</small></span><ChevronRight/>
+        </button>)}</div>
+        {!world.bag.some(item=>upgradeable(item.kind))&&<button className={s.primary} onClick={()=>open('missions')}>ดูภารกิจที่ให้ของสะสม <ChevronRight size={17}/></button>}
+      </div>}
+      {panel==='gm'&&<QuayAnnouncements announcements={announcements}/>}
+      {panel==='station'&&<div className={s.panelBody}><div className={s.registrar}><img src={atlasRoot+'guild-portfolio.webp'} alt="นายทะเบียน"/><div><span className={s.kicker}>สมาคมพ่อค้าริมคลอง</span><h3>ครูอรรณพ</h3><p>{contract(selected)?.completed?'ข้าลงตราให้แล้ว เก็บบทเรียนนี้ไว้ใช้ในงานหน้า':hasClue(currentMission)?'มาช่วยกันตรวจหลักฐานที่เจอเถอะ':'หลักฐานหนึ่งชิ้นช่วยให้เราตรวจแผนได้รอบคอบขึ้น'}</p></div></div>
+        {contract(selected)?.completed?<div className={s.detail}><h3>ส่งงานสำเร็จ</h3><p>{currentMission.explain}</p><div className={s.reward}><img alt="" src={itemImage(currentMission.reward)}/>{items[currentMission.reward].name}</div><button className={s.primary} onClick={()=>open('missions')}>เปิดสมุดภารกิจ</button></div>
+        :hasClue(currentMission)?<div className={s.detail}><span className={s.kicker}>สถานการณ์จำลอง</span><h3>{currentMission.title}</h3><p>{currentMission.question}</p>
+        {hasPerk(currentMission.id==='allocation'?'portfolio':currentMission.guild)&&<p className={s.paperNote}>บันทึกจากคลาส · {currentMission.hint}</p>}
+        <div className={s.answers}>{currentMission.choices.map((choice,i)=><button key={choice} disabled={busy} onClick={()=>submit(currentMission,i)}>{choice}<ChevronRight size={16}/></button>)}</div>{answerMsg&&<p role="status">{answerMsg}</p>}</div>
+        :<button className={s.primary} onClick={()=>open('missions')}>ดูงานและหลักฐานที่ต้องหา</button>}</div>}
+      {panel==='character'&&<div className={s.panelBody}><QuayCharacter viewer={viewer} look={appearance} pet={pet} guest={guest} busy={busy} onSave={saveLook} onCare={care} onBuy={buy}/></div>}
+      {panel==='map'&&<div className={s.panelBody}>
+        <div className={s.sectionIntro}><span>เมืองนักลงทุน</span><strong>ย่านท่าเรือนักลงทุน</strong></div>
+        <div className={s.mapCard}><img src={atlasRoot+'district-mobile.webp'} alt="เส้นทางจากท่าเรือไปหอฝึกลงทุน โรงช่าง ลานน้ำพุ และนายทะเบียน"/>
+          {[...workshops,{...station,id:'station'}].map(place=>{const Icon=iconsFor[place.id];return <button key={place.id} aria-label={'เดินไป'+place.name} style={{left:place.x/15+'%',top:place.y/10+'%'}} onClick={()=>go(place,{kind:place.id})}><Icon size={17}/></button>;})}</div>
+        <div className={s.destinations}>
+        {workshops.map(place=>{const Icon=iconsFor[place.id];return <button key={place.id} onClick={()=>go(place,{kind:place.id})}><Icon/><span>{place.name}<small>{place.description}</small></span><ChevronRight/></button>;})}
+        <button onClick={()=>go(station,{kind:'station'})}><Landmark/><span>โต๊ะนายทะเบียน<small>ตรวจหลักฐานและส่งภารกิจ</small></span><ChevronRight/></button>
+        <button onClick={()=>go(restSpot,{kind:'bench'})}><Footprints/><span>ม้านั่งริมน้ำ<small>นั่งพักหรือนอนดูท้องฟ้า</small></span><ChevronRight/></button>
+        <a href="/community?district=fountain"><House/><span>ย่านลานน้ำพุ<small>พบป้าบัว ห้องสนทนา กิจกรรม และร้านแลกเหรียญเดิม</small></span><ChevronRight/></a></div></div>}
+      {panel==='bench'&&<div className={s.panelBody}><h3>พักที่ม้านั่งริมน้ำ</h3><p>เลือกท่าพัก แล้วแตะพื้นเมื่อต้องการออกเดิน</p><div className={s.row}>{[['seated','นั่งพัก'],['sleeping','นอนพัก']].map(([pose,label])=><button key={pose} className={s.primary} onClick={async()=>{if(await act({type:'rest',pose}))setPanel('');}}>{label}</button>)}</div></div>}
+      {panel==='social'&&<div className={s.panelBody}><div className={s.sectionIntro}><span>{guest?'ลานฝึกส่วนตัว':'ท่าเรือส่วนกลาง'}</span><strong>{world.peers.length+1} คน</strong></div>
+        <div className={s.socialList}>{[world.self,...world.peers].map(p=><div key={p.id}><img src={atlasRoot+'face-'+p.look.character+'.webp'} alt=""/><span>{p.look.alias||'นักเดินทาง'}<small>{jobMeta(p.look.job).name}</small></span></div>)}</div>
+        {guest?<a className={s.primary} href="/api/auth/line/start?returnTo=%2Fcommunity">เข้า LINE เพื่อพบเพื่อนในท่าเรือ</a>:<div className={s.row}>{[['wave','โบกมือ'],['heart','ส่งหัวใจ'],['idea','แชร์ไอเดีย']].map(([m,l])=><button key={m} onClick={async()=>{await act({type:'emote',mood:m});setPanel('');}}>{l}</button>)}</div>}</div>}
+      {panel==='settings'&&<div className={s.panelBody}><div className={s.destinations}><button onClick={toggleSound}>{muted?<VolumeX/>:<Volume2/>}<span>เสียงฝีเท้าและเก็บของ<small>{muted?'ปิดอยู่':'เปิดอยู่'}</small></span></button>
+        <button onClick={togglePad}><Footprints/><span>แผงปุ่มเดินสี่ทิศ<small>{dpad?'เปิดอยู่':'ปิดอยู่'}</small></span></button>
+        <a href="/community?district=fountain"><House/><span>บริการและชุมชนลานน้ำพุ</span><ChevronRight/></a>
+        <a href="/thai"><Compass/><span>สแกนหุ้นไทย</span><ChevronRight/></a><a href="/"><ArrowLeft/><span>กลับหน้าแรก NUGAOM</span></a></div>
+        <div className={s.paperNote}><strong>การเดินทาง</strong><p>แตะพื้นเพื่อเดินอ้อมสิ่งกีดขวาง บนคอมกดลูกศรหรือ WASD สั้น ๆ เพื่อเดินหนึ่งก้าว กดค้างเพื่อเดินต่อ กด E เพื่อโต้ตอบกับของใกล้ตัว</p>
+        {guest&&<p>ของและภารกิจในลานฝึกผูกกับเบราว์เซอร์นี้ 7 วันนับจากเข้าใช้งาน ลานสมาชิกมีคลังประจำบัญชีแยกต่างหาก</p>}</div></div>}
+    </Dialog>}
+  </main>;
+}

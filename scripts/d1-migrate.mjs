@@ -14,7 +14,9 @@ const tables=['members','ai_credit_accounts','ai_credit_events','ai_conversation
   'scanner_candles','historical_replay_summaries','request_limits','scanner_jobs','provider_cache','cloud_scanner_state','coach_portfolios','coach_trades','coach_operations','community_rooms','community_staff','support_threads','community_messages','community_reads','community_reports','community_operations',
   'tfex_trade_plans','tfex_risk_profiles','community_trade_ideas','community_idea_comments','community_idea_reactions','community_idea_bookmarks','community_message_reactions',
   'signal_desk_observations','signal_desk_leases','signal_desk_profiles','signal_desk_preferences','signal_desk_profile_access','signal_desk_signals','signal_desk_events',
-  'telegram_delivery_log','market_playbook_posts','market_playbook_plans','community_pet_companions','tfex_intel_candles','tfex_intel_snapshots','tfex_intel_signals','tfex_intel_events','tfex_intel_preferences','tfex_intel_alerts'];
+  'telegram_delivery_log','market_playbook_posts','market_playbook_plans','community_pet_companions','tfex_intel_candles','tfex_intel_snapshots','tfex_intel_signals','tfex_intel_events','tfex_intel_preferences','tfex_intel_alerts',
+  'community_scan_days','community_avatars','community_coin_wallets','community_coin_ledger','community_owned_items',
+  'community_gear_unlocks','quay_profiles','quay_contracts','quay_items','quay_boxes','quay_guesses'];
 const directory=resolve(process.env.D1_MIGRATION_DIR||'data/d1-migration');
 const quoteName=value=>'"'+value.replaceAll('"','""')+'"';
 function literal(value) {
@@ -37,7 +39,21 @@ function tableManifest(db,name) {
   return {columns:fields,count,sha256:hash.digest('hex')};
 }
 function manifest(db) {return Object.fromEntries(tables.map(name=>[name,tableManifest(db,name)]));}
-function same(a,b) { return tables.every(name=>a[name].count===b[name].count&&a[name].sha256===b[name].sha256&&JSON.stringify(a[name].columns)===JSON.stringify(b[name].columns)); }
+function same(a,b) { return tables.every(name=>a[name] ? a[name].count===b[name].count&&a[name].sha256===b[name].sha256&&JSON.stringify(a[name].columns)===JSON.stringify(b[name].columns) : b[name].count===0); }
+function readManifest() {
+  const report=JSON.parse(readFileSync(join(directory,'manifest.json'),'utf8'));
+  const missing=tables.filter(name=>!report.tables[name]);
+  if(!missing.length) return report;
+  // Old archives can predate a table. If their SQL omitted existing rows, detect that before writing to D1.
+  const source=new DatabaseSync(join(directory,'snapshot.sqlite'),{readOnly:true});
+  try {
+    for(const name of missing) {
+      const exists=source.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name);
+      if(exists && source.prepare('SELECT 1 FROM '+quoteName(name)+' LIMIT 1').get()) throw new Error('SNAPSHOT_OMITS_ROWS:'+name+'; prepare a new snapshot from the archived SQLite database');
+    }
+  } finally {source.close();}
+  return report;
+}
 function wrangler(args) {
   const result=spawnSync(process.execPath,['node_modules/wrangler/bin/wrangler.js',...args],{encoding:'utf8',maxBuffer:20*1024*1024,env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
   // Import/export logs can include SQL on failure. Never echo that output with customer data.
@@ -76,7 +92,7 @@ function prepare() {
 }
 async function importAndVerify(configPath,local) {
   if(!configPath)throw new Error('D1_CONFIG_REQUIRED');
-  const report=JSON.parse(readFileSync(join(directory,'manifest.json'),'utf8'));
+  const report=readManifest();
   // The free allowance also counts index writes. Do not start a large import
   // that can strand a half-migrated customer database on a free account.
   const rowCount=Object.values(report.tables).reduce((sum,table)=>sum+table.count,0);
@@ -99,7 +115,7 @@ async function importAndVerify(configPath,local) {
   wrangler(['d1','execute','DB',...flags,'--file',join(directory,'import.sql'),'--yes']);
   await verify(configPath,local,report);
 }
-async function verify(configPath,local,report=JSON.parse(readFileSync(join(directory,'manifest.json'),'utf8'))) {
+async function verify(configPath,local,report=readManifest()) {
   if(!configPath)throw new Error('D1_CONFIG_REQUIRED');
   const flags=['--config',configPath,local?'--local':'--remote'];
   const exportPath=join(directory,'d1-export.sql');
@@ -122,7 +138,7 @@ async function verify(configPath,local,report=JSON.parse(readFileSync(join(direc
   }finally{recovered.close();}
 }
 function unchanged() {
-  const expected=JSON.parse(readFileSync(join(directory,'manifest.json'),'utf8')).tables;
+  const expected=readManifest().tables;
   if(!same(expected,manifest(sqliteDatabase())))throw new Error('SOURCE_CHANGED: freeze writers and take a fresh snapshot before switching');
   console.log('Source matches the verified snapshot. Cutover is safe while writers remain paused.');
 }

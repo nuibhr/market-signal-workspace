@@ -158,7 +158,7 @@ const AMBIENT_MOTES = [
   { x: 82, y: 42, delay: '-0.5s', size: 6 },
 ];
 
-export default function TraderPlaza({ initialSnapshot }) {
+export default function TraderPlaza({ initialSnapshot, initialPanel }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const monitor = useMonitor();
   const [timeOfDay, setTimeOfDay] = useState(initialSnapshot.timeOfDay || 'night');
@@ -203,7 +203,7 @@ export default function TraderPlaza({ initialSnapshot }) {
   const prevMyRoomStateRef = useRef(null);
 
   // Modals & Drawers
-  const [wardrobeOpen, setWardrobeOpen] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(initialPanel === 'gear' ? 'gear' : false);
   const [shareOpen, setShareOpen] = useState(false);
   const [gmModalOpen, setGmModalOpen] = useState(false);
   const [inspectResident, setInspectResident] = useState(null);
@@ -235,6 +235,7 @@ export default function TraderPlaza({ initialSnapshot }) {
     const checkout = url.searchParams.get('coinTopup');
     if (!['returned', 'cancelled'].includes(checkout)) return;
     url.searchParams.delete('coinTopup');
+    url.searchParams.set('district','fountain');
     window.history.replaceState(window.history.state, '', url);
     setEventModalTab('shop');
     setCoinTopupReturn(checkout);
@@ -989,6 +990,7 @@ export default function TraderPlaza({ initialSnapshot }) {
           </span>
         </Link>
         <div className={styles.topActions}>
+          <Link className={styles.btnGhost} href="/community">⚓ ไปท่าเรือนักลงทุน</Link>
           <SmartBackLink fallback="/thai" currentPathname="/community" className={styles.btnGhost} />
           {viewer.authenticated && (
             <button type="button" className={styles.btnGhost} onClick={() => setEventModalTab('shop')} title="เปิดร้านแลกเหรียญ & ภารกิจรับเหรียญ">

@@ -176,14 +176,20 @@ test('SQLite encrypted recovery includes community messages, roles and audit',()
 });
 test('SQLite and D1 community schema are the same additive migration',()=>{assert.equal(COMMUNITY_SCHEMA,readFileSync('deploy/cloudflare/migrations/0008_community.sql','utf8'));});
 test('fixture cutover preserves all community tables and rejects a destination that already has customer data',()=>{
+  const db=sharedDatabase();
+  db.prepare("INSERT INTO quay_profiles(id,x,y,last_visit) VALUES('quay-fixture',788,663,1)").run();
+  db.prepare("INSERT INTO quay_contracts(profile,mission,accepted) VALUES('quay-fixture','risk',1)").run();
+  db.prepare("INSERT INTO quay_items(id,kind,room,x,y,owner) VALUES('fixture-ledger','ledger','quay-fixture',788,663,'quay-fixture')").run();
   const directory=join(temporary,'cutover');mkdirSync(directory);
   const configPath=join(directory,'wrangler.json');
   writeFileSync(configPath,JSON.stringify({name:'nugaom-cutover-fixture',compatibility_date:'2026-10-07',d1_databases:[{binding:'DB',database_name:'fixture-cutover',database_id:'00000000-0000-0000-0000-000000000001',migrations_dir:resolve('deploy/cloudflare/migrations')}]}));
   const env={...process.env,BACKUP_ENCRYPTION_KEY:'a'.repeat(64),BACKUP_DIRECTORY:join(directory,'backups'),D1_MIGRATION_DIR:join(directory,'snapshot'),WRANGLER_SEND_METRICS:'false'};
-  const run=(args)=>spawnSync(process.execPath,args,{encoding:'utf8',env,timeout:45000});
-  assert.equal(run(['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--config',configPath]).status,0);
+  const run=(args)=>spawnSync(process.execPath,args,{encoding:'utf8',env,timeout:120000});
+  const applied=run(['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--config',configPath]);
+  assert.equal(applied.status,0,applied.error?.message||applied.stderr);
   const prepared=run(['scripts/d1-migrate.mjs','prepare']);assert.equal(prepared.status,0,prepared.stderr);
   const manifest=JSON.parse(readFileSync(join(directory,'snapshot','manifest.json'),'utf8'));
+  for(const table of ['quay_profiles','quay_contracts','quay_items']) assert.equal(manifest.tables[table].count,1);
   for(const table of ['community_rooms','community_staff','support_threads','community_messages','community_reads','community_reports','community_operations'])assert.ok(manifest.tables[table],`${table} included in manifest`);
   const imported=run(['scripts/d1-migrate.mjs','import',configPath,'--local']);assert.equal(imported.status,0,imported.stderr);
   const rejected=run(['scripts/d1-migrate.mjs','import',configPath,'--local']);assert.equal(rejected.status,1);assert.match(rejected.stderr,/DESTINATION_NOT_EMPTY/);

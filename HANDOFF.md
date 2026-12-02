@@ -7,7 +7,9 @@
 
 ## Branch preview · NUGAOM WORLD 2.0
 
-**Development branch, 2 Dec 2026:** `feature/nugaom-world-2` is based on `5791823` of `fix/cloudflare-login-demo-scanner-ai`, including Global Research Studio. The existing `/community` plaza now has three career paths, a shared wardrobe and pet home, a layered traveler, and a three-part gardener story. Preview locally on port 3142 using the [World setup, architecture and file guide](docs/world-2/README.md).
+The investor quay is the entry at `/community`. It uses the existing member, wardrobe, companion and scanner systems. Spatial inventory, guest training rooms, investment field missions and field rewards use migrations 34 and 35. The [quay guide and verification](docs/world-2/quay.md) covers the walkable city map, local A/B preview, art sources and multiplayer limits.
+
+**Development branch, 2 Dec 2026:** `feature/nugaom-world-2` is based on `5791823` of `fix/cloudflare-login-demo-scanner-ai`, including Global Research Studio. The fountain district at `/community?district=fountain` has three career paths, a shared wardrobe and pet home, a layered traveler and a three-part gardener story. Preview locally on port 3142 using the [World setup, architecture and file guide](docs/world-2/README.md).
 
 The four source sheets and their import instructions are in the [Game Art Bible](docs/world-2/art-bible.md). [Verification and screenshots](docs/world-2/verification.md) cover the separate local database, two signed-in players, mobile layouts and render timings. The deployment record below belongs to the existing service.
 

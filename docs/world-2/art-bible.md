@@ -34,3 +34,25 @@ Four designs were generated in the shared NUGAOM WORLD 2.0 project using the exi
 4. Equip **ผ้าคลุมนักสำรวจคลอง** with the short-haired traveler to inspect all six original frames. The other five character bodies keep their familiar shapes with separate cape overlays for standing and sitting. Their sleeping pose uses a transform. The calico has two poses in the canal outfit. Owl and bull currently use the existing sprites.
 
 The terrain, fountain footprint, building entrances, and scanner stalls use the existing day/night maps. The new panorama is a district illustration. To add another actor with six hand-aligned poses, retain the same cell order, frame pivot and cape anchors and compare the walk, seat, sleep and greeting at mobile zoom.
+
+## ย่านท่าเรือ
+
+ฉากท่าเรือใช้สัดส่วนคนแบบธรรมชาติ แสงบ่ายอุ่นจากทางซ้าย หินปูนสีทราย ไม้สัก ทองเหลือง และหยก กล้องมองเฉียงจากมุมสูง รองเท้าทั้งสองข้างต้องยึดจุดสัมผัสพื้นเดียวกันเมื่อเปลี่ยนเฟรม รูปร่างไอเทมต้องแยกออกได้บนจอ 360px เครื่องแต่งกายต้องมีทั้งมุมหน้าและหลังโดยเว้นใบหน้าและมือไว้ให้ร่างหลัก รูป NPC และคู่หูใช้ทิศแสงเดียวกับฉาก HUD ใช้สีเขียวเข้มและตัวอักษรสีงาช้างเพื่อให้อ่านบนพื้นหินสว่างได้
+
+| ชื่อต้นฉบับสำหรับนำเข้า | เนื้อหาของภาพ | ต้นฉบับ Magnific |
+| --- | --- | --- |
+| `quay.png` | แผนที่ริมน้ำเต็มฉาก ใช้ตัดแผ่นบังหน้าน้ำพุและม้านั่ง | [ท่าเรือนักลงทุน](https://www.magnific.com/app/creation/gOfqPpqSXO) |
+| `short.png`, `braid.png` | คนส่งสารเสื้อเขียวและนักเดินทางผมเปีย แผ่นละ 4 × 2 เฟรม | [คนส่งสาร](https://www.magnific.com/app/creation/JNF1ieMOq4) · [นักเดินทาง](https://www.magnific.com/app/creation/fHceb3hCDY) |
+| `glasses.png`, `veteran.png` | นักบัญชีแว่นตาและพ่อค้าอาวุโส แผ่นละ 4 × 2 เฟรม | [นักบัญชี](https://www.magnific.com/app/creation/iGrSnom3uK) · [พ่อค้า](https://www.magnific.com/app/creation/KLBvl8Bkqp) |
+| `lady.png`, `alchemist.png` | นักสำรวจเสื้อคลุมเขียวและนักวิจัยผมเงิน แผ่นละ 4 × 2 เฟรม | [นักสำรวจ](https://www.magnific.com/app/creation/bxdmL0s5Y2) · [นักวิจัย](https://www.magnific.com/app/creation/ksoagvc16B) |
+| `items.png` | บัญชี แว่นขยาย เทป สมุด เข็มทิศ เข็มกลัด เรียงซ้ายไปขวา 3 × 2 | [ของในท่าเรือ](https://www.magnific.com/app/creation/IfA0EZ7tvE) |
+| `guilds.png` | ภาพตัวแทนสามสมาคม จากซ้ายไปขวาตามลำดับในหน้าคลาส | [ภาพสามสาย](https://www.magnific.com/app/creation/9ZKsA7MNYZ) |
+| `pets.png` | แมว นกฮูก กระทิง แถวแรกท่าพัก แถวสองท่าเดิน | [คู่หูท่าเรือ](https://www.magnific.com/app/creation/vQYDHeta47) |
+| `wear.png` | เสื้อคลุมคลอง นักปราชญ์ อัศวิน แม่ทัพ 4 คอลัมน์ แถวบนด้านหน้า แถวล่างด้านหลัง | [ชุดสวมใส่](https://www.magnific.com/app/creation/JNF1WkvOq4) |
+| `poses.png` | ตัวละครทั้งหกตามลำดับด้านบน แถวก้มเก็บของ นั่ง และนอน | [ท่าปฏิสัมพันธ์](https://www.magnific.com/app/creation/ksoaNFz16B) |
+
+Magnific บันทึกการใช้ 1,070 เครดิตสำหรับต้นฉบับท่าเรือ 12 ภาพ แผนที่และแผ่นท่าปฏิสัมพันธ์ภาพละ 135 เครดิต อีกสิบภาพภาพละ 80 เครดิต
+
+นักเดินทางผมสั้นได้ชุดภาพสัดส่วนตัวเล็กแบบเกม RPG 2.5D เพิ่มใน `hero.png` และ `hero-poses.png` แถวภาพเรียงนักลงทุนฝึกหัด นักสำรวจตลาด และนักวางกลยุทธ์ แผ่นเดินใช้สี่คอลัมน์ หน้าอยู่กับที่ หน้าออกก้าว หลังอยู่กับที่ และหลังออกก้าว แผ่นปฏิสัมพันธ์ใช้สามคอลัมน์ ก้มเก็บ นั่ง และนอน พื้นตารางสีขาวเป็นส่วนหนึ่งของ RGB ต้นฉบับ ตัวแพ็กเอาพื้นออกก่อนแปลงเป็น WebP สองภาพมีค่าใช้ 255 เครดิต [แผ่นเดินสามขั้น](https://www.magnific.com/app/creation/rgIEi9bxtc) · [แผ่นท่าปฏิสัมพันธ์สามขั้น](https://www.magnific.com/app/creation/1l8CA69r4r)
+
+นำ PNG ทั้ง 12 ไฟล์ใส่โฟลเดอร์เดียวกัน ติดตั้ง Pillow แล้วรัน `python3 scripts/pack-quay-art.py /path/to/originals` เพื่อตัดขอบโปร่งใส จัดสไปรต์เท้าตรงจุดอ้างอิง สร้างแผ่นซ้อนฉากตาม `occlusion.json` และส่งออก WebP ไปยัง `public/community/quay` ทุกภาพส่งจากเว็บเกมโดยตรง ตัวละครทุกท่ามีเสื้อผ้าพื้นฐานในภาพ ชุดที่เลือก หมวก และของถือวางทับด้วยจุดยึดเฉพาะท่ายืน เดิน ก้ม นั่ง และนอน

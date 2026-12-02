@@ -48,7 +48,7 @@ function check(name) { checks.push(name); console.log('PASS',name); }
 function watch(page) {
   page.on('pageerror', e => errors.push(e.message));
   page.on('response', res => {
-    if (res.url().includes('/community/world-2/') && res.status() >= 400) errors.push('Texture HTTP ' + res.status());
+    if (/\/community\/(quay|world-2)\//.test(res.url()) && res.status() >= 400) errors.push('Texture HTTP ' + res.status()+' '+new URL(res.url()).pathname);
   });
 }
 const button = (page, name) => page.getByRole('button',{name,exact:true});
@@ -68,7 +68,7 @@ async function picture(page,name) {
   await sharp(png).webp({quality:83}).toFile(join(artifacts,name+'.webp'));
 }
 async function pageReady(page) {
-  await page.goto(origin+'/community',{waitUntil:'domcontentloaded'});
+  await page.goto(origin+'/community?district=fountain',{waitUntil:'domcontentloaded'});
   await page.locator('[data-city-self]').waitFor();
   await page.waitForFunction(() => /ออนไลน์ [1-9]/.test(document.body.innerText));
   await page.evaluate(() => document.fonts.ready);
@@ -123,6 +123,16 @@ try {
   }
   browser = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHANNEL ? {channel:process.env.PLAYWRIGHT_CHANNEL} : {}),
     args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'] });
+  if(process.env.WORLD_QA_ONLY!=='fountain') {
+    const {checkQuay}=await import('./check-quay-browser.mjs');
+    const traveler=await upsertLineMember({lineId:'local-quay-member',displayName:'คนเรือ'});
+    const friend=await upsertLineMember({lineId:'local-quay-peer',displayName:'เพื่อนท่าเรือ'});
+    await storage.run('INSERT INTO plaza_broadcasts(member_id,request_id,receipt_id,alias,body,cost,created_at) VALUES(?,?,?,?,?,0,?)',traveler.id,randomBytes(16).toString('hex'),randomBytes(16).toString('hex'),'ทีมพรีวิว','ท่าเรือเปิดให้สำรวจ',Date.now());
+    await storage.batch(Array.from({length:6},(_,i)=>operation('INSERT INTO community_scan_days VALUES(?,?)',traveler.id,'2026-01-0'+(i+1))));
+    await checkQuay({browser,webkit,devices,origin,artifacts,check,watch,picture,frameSample,
+      session:(await createSession(traveler.id)).value,peerSession:(await createSession(friend.id)).value});
+  }
+  if(process.env.WORLD_QA_ONLY!=='quay') {
   const desktop = await browser.newContext({ viewport:{width:1440,height:960} });
   await desktop.addCookies([{ name:'nugaom_session',value:session.value,url:origin }]);
   const a = await desktop.newPage(); watch(a);
@@ -297,6 +307,7 @@ try {
         checks:['touch wardrobe tabs and three species','44px wardrobe menu','guest chapter after reload','no horizontal overflow']},null,2)+'\n');
       check('WebKit iPhone emulation, touch wardrobe, pets and guest journal restoration');
     } finally { await safari.close(); }
+  }
   }
   assert.deepEqual(errors,[]);
   await writeFile(join(artifacts,'measurements.json'),JSON.stringify({engine:await browser.version(),results,checks,pageErrors:errors},null,2)+'\n');
