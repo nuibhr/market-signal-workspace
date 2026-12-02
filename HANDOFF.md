@@ -7,6 +7,8 @@
 
 ## Branch preview · NUGAOM WORLD 2.0
 
+The [career academy](docs/world-2/careers.md) is available at `/community?panel=class`. Migration 37 adds six career tracks, a simulated portfolio and rebirth, timed research, and invitation-only simulated funds.
+
 The [market district](docs/world-2/market-district.md) is reachable through the quay gate. The shared city shell handles wardrobe, companions and equipment. Daily investment exercises are permissioned against the existing Thai scanner and add migration 36 for district positions, boards and journals. The same guide contains the isolated archive preview and the capacity plan.
 
 The investor quay is the entry at `/community`. It uses the existing member, wardrobe, companion and scanner systems. Spatial inventory, guest training rooms, investment field missions and field rewards use migrations 34 and 35. The [quay guide and verification](docs/world-2/quay.md) covers the walkable city map, local A/B preview, art sources and multiplayer limits.

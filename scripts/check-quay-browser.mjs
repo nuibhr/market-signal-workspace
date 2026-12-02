@@ -110,8 +110,12 @@ export async function checkQuay({browser,webkit,devices,origin,artifacts,check,w
   check('GM announcement, player evolution, recipe, wearable and earned loot box');
 
   await nav(a,'character').click();
-  await button(a,'คลาส').click();await a.locator('[data-guild=momentum]').click();
-  await dialog(a).getByText('สำนักเทปตลาด',{exact:true}).waitFor();
+  await button(a,'คลาส').click();
+  await dialog(a).getByRole('heading',{name:'Retail Investor',exact:true}).waitFor();
+  await dialog(a).getByRole('button',{name:'1,000 เครดิต',exact:true}).click();
+  await a.locator('[data-career=technical]').click();
+  await dialog(a).getByRole('button',{name:'เลือก Chartist',exact:true}).click();
+  await dialog(a).getByRole('heading',{name:'Chartist',exact:true}).waitFor();
   await picture(a,'quay-classes');
   await button(a,'รูปลักษณ์').click();await a.locator('[data-character=braid]').click();
   await a.getByRole('button',{name:/ชุดนักปราชญ์กราฟ/}).click();

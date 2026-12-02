@@ -19,7 +19,7 @@ const errors={
 };
 const emptyDraft={capital:'100000',riskPercent:'1',entry:'',stop:'',target:'',reason:''};
 
-export default function QuayMarketDesk(){
+export default function QuayMarketDesk({onCareer}){
   const monitor=useMonitor();
   const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [pair,setPair]=useState([]),[symbol,setSymbol]=useState(''),[draft,setDraft]=useState(emptyDraft);
@@ -66,7 +66,7 @@ export default function QuayMarketDesk(){
     monitor?.speak?.('รายงานกระดานหุ้นไทย จากราคาปิด '+new Date(board.asOf).toLocaleDateString('th-TH')+' '+leading.join(' · '),undefined,()=>true,'city-market:'+board.id);
   }
   return <div className={s.panelBody}>
-    <div className={s.sectionIntro}><span>ภารกิจตลาดหุ้นไทย</span><a className={s.scanLink} href="/thai"><ExternalLink size={15}/> เปิดหน้าสแกน</a></div>
+    <div className={s.sectionIntro}><button className={s.secondary} onClick={onCareer}>สถาบันอาชีพ</button><a className={s.scanLink} href="/thai"><ExternalLink size={15}/> เปิดหน้าสแกน</a></div>
     {!data&&!error&&<p role="status">กำลังเปิดกระดานสแกน…</p>}
     {error&&<p role="alert" className={s.paperNote}>{error}{!data&&<button className={s.textButton} onClick={()=>update()}>ลองอีกครั้ง</button>}</p>}
     {data?.status==='LOCKED'&&<div className={s.empty}><ChartCandlestick/><p>ใช้บัญชี LINE ที่มีสิทธิ์ดูสแกนหุ้นไทยเพื่อเทียบหุ้นและส่งแผนของคุณ</p><a className={s.primary} href="/api/auth/line/start?returnTo=%2Fcommunity">เข้าสู่ระบบ LINE</a></div>}

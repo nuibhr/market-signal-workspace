@@ -229,6 +229,35 @@
 .comparison dd {margin:0;color:#ffe2a9;}
 .comparison small {display:block;color:#c9d0bd;margin-bottom:7px;}
 .comparison button {width:100%;padding:5px;font-size:12px;}
+.careerHall .tabs {margin-top:12px;}
+.careerHall .tabs button {display:flex;align-items:center;justify-content:center;gap:5px;}
+.careerBanner {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:14px 16px;border:1px solid #bba575;border-radius:12px;color:#ffe8b1;background:radial-gradient(ellipse at top left,#405540,#233b33 72%);}
+.careerBanner h3 {margin:4px 0;color:#fff2ce;font-size:clamp(21px,4vw,31px);line-height:1.12;overflow-wrap:anywhere;}
+.careerBanner>div>span,.careerBanner small,.careerXp span {font-size:12px;}
+.careerBanner small svg {vertical-align:middle;}
+.careerBalance {display:grid;text-align:right;}
+.careerBalance strong {font-size:clamp(18px,4.2vw,29px);line-height:1.3;color:#fff6d9;font-variant-numeric:tabular-nums;}
+.careerXp {grid-column:1/-1;display:grid;gap:4px;}
+.careerXp progress {width:100%;height:8px;accent-color:#e8c873;}
+.careerGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:13px;}
+.careerGrid button {display:flex;align-items:center;gap:8px;text-align:left;min-height:58px;padding:8px;border:1px solid #78836a;border-radius:9px;background:#213830;color:#f8eed5;}
+.careerGrid button>svg {flex-shrink:0;color:var(--track-accent);}
+.careerGrid small,.careerGrid strong {display:block;overflow-wrap:anywhere;}
+.careerGrid small {font-size:11px;color:#cbd0bd;}
+.careerGrid button[aria-pressed=true] {border-color:var(--track-accent);background:#324a3b;}
+.careerTrack {margin:10px 0;padding:11px 13px;background:#1f362e;border:1px solid #96936b;border-radius:11px;}
+.careerTrack h3 {margin-top:0;}
+.careerTrack ol {margin:8px 0 12px;padding:0;list-style:none;display:grid;gap:4px;}
+.careerTrack li {display:grid;grid-template-columns:22px minmax(0,1fr) auto;align-items:center;gap:6px;padding:6px 7px;border-radius:7px;background:#365044;color:#e3e4d1;}
+.careerTrack li strong {overflow-wrap:anywhere;}
+.careerTrack li[data-current=true] {outline:1px solid #d7bf7e;color:#ffe3a4;}
+.careerTrack li span,.careerTrack li small {font-size:12px;}
+.careerStack {display:grid;gap:9px;}
+.careerStack .detail {margin-top:0;}
+.careerStack .choiceList {margin:7px 0;}
+.careerConfirm {display:flex;align-items:center;gap:8px;min-height:44px;margin:5px 0;}
+.careerConfirm input {width:18px;height:18px;}
+@media(max-width:430px){.careerHall .tabs button{gap:2px;font-size:12px;}.careerHall .tabs button>svg{width:12px;}.careerBanner{padding-inline:9px;}.careerGrid button{font-size:12px;gap:5px;}}
 .detail summary {cursor:pointer;display:list-item;min-height:44px;align-content:center;color:#f4dcab;font-weight:650;}
 @media(max-width:719px){
   .terrain {background-image:url('/community/quay/district-mobile.webp');}

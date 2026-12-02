@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {storage,withD1Database} from '../../storage/database.mjs';
 import {sharedDatabase} from '../../storage/sqlite.mjs';
-import {QUAY_SCHEMA,FIELD_REWARDS_SCHEMA,MARKET_QUEST_SCHEMA} from './schema.mjs';
+import {QUAY_SCHEMA,FIELD_REWARDS_SCHEMA,MARKET_QUEST_SCHEMA,CITY_CAREER_SCHEMA} from './schema.mjs';
 import {quayIdentity} from './session.mjs';
 import {enterDistrict,districtSnapshot,districtAction} from './store.mjs';
 import {makeTravel,travelAt,walkable,clearSegment,inDirection,distance,spawn,WORLD} from './terrain.mjs';
@@ -175,7 +175,7 @@ test('native D1 migration and isolated guest contract transaction survive retrie
   const proxy=await getPlatformProxy({configPath:'deploy/cloudflare/wrangler.local.jsonc',persist:false});
   try {
     await proxy.env.DB.prepare('CREATE TABLE members(id TEXT PRIMARY KEY)').run();
-    for(const sql of (QUAY_SCHEMA+FIELD_REWARDS_SCHEMA+MARKET_QUEST_SCHEMA).split(';').map(i=>i.trim()).filter(Boolean)) await proxy.env.DB.prepare(sql).run();
+    for(const sql of (QUAY_SCHEMA+FIELD_REWARDS_SCHEMA+MARKET_QUEST_SCHEMA+CITY_CAREER_SCHEMA).split(';').map(i=>i.trim()).filter(Boolean)) await proxy.env.DB.prepare(sql).run();
     await withD1Database(proxy.env.DB,()=>contractJourney(quayIdentity(null,null,true),now));
   } finally {await proxy.dispose();}
 });

@@ -1,37 +1,36 @@
 'use client';
 import { useState } from 'react';
 import { Check, LockKeyhole, Save } from 'lucide-react';
-import { characters, costumes, isCostumeUnlocked, isJobUnlocked, isPetUnlocked, jobMeta, restrictGmLook } from '../../../community/appearance.mjs';
-import { classRanks, companionSpecies, jobs, rankHint, stageTitleForLevel } from '../../../community/progression.mjs';
+import { characters, costumes, isCostumeUnlocked, isJobUnlocked, isPetUnlocked, restrictGmLook } from '../../../community/appearance.mjs';
+import { companionSpecies, stageTitleForLevel } from '../../../community/progression.mjs';
 import { BOX_PRICE, gear, gearById, availableGear, gearOdds } from '../../../community/gear.mjs';
 import { canWearGear } from '../../../community/appearance.mjs';
 import { atlasRoot } from '../../../community/quay/terrain.mjs';
-import { guilds } from '../../../community/quay/catalog.mjs';
+import QuayCareer from './quay-career.jsx';
 import s from './quay.module.css';
 
-export default function QuayCharacter({viewer,look,pet,rank,progress,initialArea,onSave,onCare,onBuy,onGear,onRewards,busy,guest}) {
+export default function QuayCharacter({viewer,look,pet,rank,progress,initialArea,onSave,onCare,onBuy,onGear,onRewards,onMarket,career,busy,guest,ready}) {
   const [draft,setDraft]=useState(()=>({...look,pose:'standing'}));
-  const [area,setArea]=useState(initialArea||'look'),[path,setPath]=useState(jobMeta(look.job).path==='shared'?'markets':jobMeta(look.job).path);
+  const [area,setArea]=useState(initialArea||'look');
   const [petName,setPetName]=useState(pet?.petName||''),[petChosen,setPetChosen]=useState(false);
   const change=(k,v)=>setDraft(old=>({...old,[k]:v}));
   const access={...viewer,tpHits:viewer.metrics?.tpHits||0};
   const pickSet=[['look','รูปลักษณ์'],['class','คลาส'],['pets','คู่หู'],['gear','อุปกรณ์']];
-  const selectedGuild=guilds.find(g=>g.id===path);
   const owned=viewer.ownedItems||[];
   const collection=availableGear(owned);
   const form=progress?.form||0;
   const portrait=draft.character==='short'?'hero-'+rank.id:draft.character;
   const unlocked=isCostumeUnlocked(draft.costume,access)&&isPetUnlocked(draft.pet,access)&&isJobUnlocked(draft.job,access);
   return <div className={s.characterPanel}>
-    <figure className={s.characterHero}>
+    {area!=='class'&&<figure className={s.characterHero}>
       <div className={s.appearancePreview} data-hero={draft.character==='short'} style={{backgroundImage:'url('+atlasRoot+'actor-'+portrait+'.webp)'}}>
         {draft.costume!=='traveler'&&<img className={s.previewCostume} src={atlasRoot+'wear-'+draft.costume+'-front.webp'} alt=""/>}
         {['hat','hand'].map(slot=>gearById.has(draft[slot])&&<img key={slot} className={slot==='hat'?s.previewHat:s.previewHand} src={gearById.get(draft[slot]).image} alt=""/>)}
         {draft.pet!=='none'&&<img className={s.previewPet} src={atlasRoot+'pet-'+draft.pet+(form?'-form-'+form:'-idle')+'.webp'} alt=""/>}
       </div>
-      <figcaption><strong>{draft.alias||'นักเดินทาง'}</strong><span>{rank.name} · {jobMeta(draft.job).name}</span>
+      <figcaption><strong>{draft.alias||'นักเดินทาง'}</strong><span>{rank.name} · {career?.title||'Retail Investor'}</span>
         {progress?.points>0&&<small>{progress.title} · {progress.points} แต้ม</small>}</figcaption>
-    </figure>
+    </figure>}
     <nav className={s.tabs} aria-label="หมวดตัวละคร">{pickSet.map(([id,l])=><button key={id} type="button" aria-pressed={area===id} onClick={()=>setArea(id)}>{l}</button>)}</nav>
     {area==='look'&&<>
       <div className={s.characterStrip}>{characters.map(c=><button data-character={c.id} type="button" key={c.id} aria-pressed={draft.character===c.id} onClick={()=>change('character',c.id)}>
@@ -44,15 +43,7 @@ export default function QuayCharacter({viewer,look,pet,rank,progress,initialArea
         {!guest&&!viewer.gmKind&&!isCostumeUnlocked(c.id,access)&&c.coinPrice>0&&<button className={s.buy} disabled={busy||viewer.coins<c.coinPrice} onClick={()=>onBuy('costume',c.id)}>แลก {c.coinPrice} เหรียญ</button>}
       </div>)}</div>
     </>}
-    {area==='class'&&<>
-      <div className={s.marketProgress}><strong>{progress?.points?progress.title:'ฉายาภารกิจตลาด'}</strong><span>{progress?.points||0} แต้ม</span></div>
-      <div className={s.guilds}>{guilds.map(g=><button key={g.id} aria-pressed={path===g.id} data-guild={g.id} onClick={()=>setPath(g.id)}>
-        <img alt="" src={atlasRoot+'guild-'+g.image+'.webp'}/><strong>{g.name}</strong></button>)}</div>
-      <div className={s.paperNote}><strong>{selectedGuild.title}</strong><p>{selectedGuild.perk}</p></div>
-      <div className={s.rankList}>{classRanks.map(rank=><section key={rank.tier}><header><strong>{rank.name}</strong><small>{rankHint(rank,viewer)}</small></header>
-        {jobs.filter(j=>j.tier===rank.tier&&(j.path===path||j.path==='shared')).map(j=><button key={j.id} disabled={!isJobUnlocked(j.id,access)} aria-pressed={draft.job===j.id} onClick={()=>change('job',j.id)}>
-          {j.name}{draft.job===j.id?<Check size={16}/>:!isJobUnlocked(j.id,access)&&<LockKeyhole size={15}/>}</button>)}</section>)}</div>
-    </>}
+    {area==='class'&&(ready?<QuayCareer onMarket={onMarket}/>:<p role="status">กำลังเชื่อมต่อเมือง…</p>)}
     {area==='pets'&&<>
       <div className={s.choiceList}>{companionSpecies.map(p=><div key={p.id}><button data-pet={p.id} disabled={!isPetUnlocked(p.id,access)} aria-pressed={draft.pet===p.id} onClick={()=>{change('pet',p.id);setPetChosen(true);}}>
         <img alt="" src={atlasRoot+'pet-'+p.id+(form?'-form-'+form:'-idle')+'.webp'}/><span><strong>{p.name}</strong><small>{p.badge}</small></span>{draft.pet===p.id?<Check/>:!isPetUnlocked(p.id,access)&&<LockKeyhole/>}</button>
@@ -76,7 +67,7 @@ export default function QuayCharacter({viewer,look,pet,rank,progress,initialArea
           <img src={item.image} alt=""/>{item.name} · {item.tier.price} เหรียญ</button>)}</div>
       </details>}
     </>}
-    <footer className={s.saveBar}><span>{jobMeta(draft.job).name} · Lv.{viewer.level||1}</span>
-      <button className={s.primary} disabled={!unlocked||busy} onClick={()=>onSave({...restrictGmLook(draft,viewer.gmKind),chooseCompanion:petChosen})}><Save size={16}/>{busy?'กำลังบันทึก…':'บันทึกตัวละคร'}</button></footer>
+    {area!=='class'&&<footer className={s.saveBar}><span>{career?.title||'Retail Investor'} · Lv.{viewer.level||1}</span>
+      <button className={s.primary} disabled={!unlocked||busy} onClick={()=>onSave({...restrictGmLook(draft,viewer.gmKind),chooseCompanion:petChosen})}><Save size={16}/>{busy?'กำลังบันทึก…':'บันทึกตัวละคร'}</button></footer>}
   </div>;
 }
