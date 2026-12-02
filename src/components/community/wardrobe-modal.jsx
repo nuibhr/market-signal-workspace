@@ -1,8 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PlazaNameplate from './plaza-nameplate.jsx';
+import { CityPet } from './city-sprite.jsx';
 import EquippedSprite from './equipped-sprite.jsx';
+import { ClassPathPanel, PetCollectionPanel } from './progression-panel.jsx';
+import progression from './progression.module.css';
 import GearMenu from './gear-menu.jsx';
 import { gearSlots } from '../../community/gear.mjs';
 import Link from 'next/link';
@@ -17,8 +20,6 @@ import {
   isPetUnlocked,
   isTitleUnlocked,
   jobMeta,
-  jobName,
-  jobs,
   petSpritePath,
   pets,
   spritePath,
@@ -29,7 +30,8 @@ export const PLAZA_DRAFT_KEY = 'nugaom_plaza_draft_v1';
 
 export default function WardrobeModal({
   initialAppearance,
-  startWithGear = false,
+  initialSection = 'look',
+  petCompanion,
   viewer,
   onClose,
   onSaved,
@@ -38,7 +40,18 @@ export default function WardrobeModal({
   onOpenEventBoard,
 }) {
   const [draft, setDraft] = useState(() => restrictGmLook({ job: 'novice', ...initialAppearance }, viewer.gmKind));
-  const [gearOpen, setGearOpen] = useState(startWithGear);
+  const [section, setSection] = useState(initialSection);
+  const [chooseCompanion, setChooseCompanion] = useState(false);
+  const dialog = useRef(null);
+  useEffect(() => {
+    const node = dialog.current;
+    if (!node.open) node.showModal();
+    return () => node.close();
+  }, []);
+  function choosePet(pet) {
+    setChooseCompanion(true);
+    setDraft(d=>({...d,pet}));
+  }
   const [saving, setSaving] = useState(false);
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState('');
@@ -120,7 +133,7 @@ export default function WardrobeModal({
       const res = await fetch('/api/community/appearance', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(draft),
+        body: JSON.stringify({ ...draft, chooseCompanion }),
       });
       const payload = await res.json();
       if (!res.ok) {
@@ -151,11 +164,11 @@ export default function WardrobeModal({
   }
 
   return (
-    <div className={styles.modalBackdrop} role="dialog" aria-modal="true" aria-label="ตู้เสื้อผ้า อาชีพ และฉายา">
+    <dialog ref={dialog} className={`${styles.modalBackdrop} ${progression.wardrobeDialog}`} onCancel={onClose} aria-label="ตู้เสื้อผ้า อาชีพ และฉายา">
       <div className={styles.modalCard}>
         <div className={styles.modalHeader}>
           <div>
-            <h3>🎨 ตู้เสื้อผ้า · อาชีพนักเทรด · ปลดล็อกด้วยเหรียญ</h3>
+            <h3>ตัวละครและคู่หูของฉัน</h3>
             <p className={styles.sectionSub}>
               {viewer.rank?.emblem || '🌱'} {viewer.rank?.label || 'นักฝึกหัด'} · Lv.{viewer.level} · 🪙 เหรียญนักออม: <strong style={{ color: '#fde68a' }}>{coins} เหรียญ</strong> (ใช้ปลดล็อกชุดและสัตว์เลี้ยงได้ทันที!)
             </p>
@@ -165,9 +178,13 @@ export default function WardrobeModal({
           </button>
         </div>
 
+        <nav className={progression.tabs} aria-label="หมวดตัวละคร">
+          {[['class','คลาส'],['pets','คู่หู'],['look','รูปลักษณ์'],['gear','อุปกรณ์']].map(([id,label])=>
+            <button type="button" key={id} aria-pressed={section===id} onClick={()=>setSection(id)}>{label}</button>)}
+        </nav>
         <form onSubmit={handleSubmit} className={styles.wardrobeGrid}>
           {/* Live Stage Preview */}
-          <div className={styles.previewStage}>
+          <div className={`${styles.previewStage} ${section === 'class' || section === 'pets' ? progression.compactPreview : ''}`}>
             {draft.bubble.trim() && (
               <div className={styles.speechBubble}>{draft.bubble.trim()}</div>
             )}
@@ -179,14 +196,7 @@ export default function WardrobeModal({
                 alt={selectedCostume.name}
                 style={{ height: 162, width: 'auto', position: 'relative', zIndex: 2, objectFit: 'contain' }}
               />
-              {petSpritePath(draft.pet) && (
-                <img
-                  src={petSpritePath(draft.pet)}
-                  alt={selectedPet.name}
-                  className={styles.petImg}
-                  style={{ height: 64, width: 'auto', marginLeft: -18 }}
-                />
-              )}
+              <CityPet appearance={draft} fallback={petSpritePath(draft.pet)} className={styles.petImg} />
             </div>
             <PlazaNameplate name={draft.alias.trim() || viewer.displayName || 'นักเดินทาง'} isGm={viewer.isGm} title={draft.title}
               tone={draft.costume === 'commander' || viewer.isVip ? styles.nameplateVip : styles.nameplateSelf}>
@@ -200,34 +210,17 @@ export default function WardrobeModal({
               {selectedCostume.name}
               {draft.pet !== 'none' ? ` + ${selectedPet.name}` : ''}
             </small>
-            {!viewer.authenticated && (
-              <button
-                type="button"
-                className={styles.btnGhost}
-                style={{ width: '100%', marginTop: 6 }}
-                onClick={() => {
-                  try {
-                    localStorage.setItem(PLAZA_DRAFT_KEY, JSON.stringify(draft));
-                  } catch {}
-                  onGuestDraftApply?.(draft);
-                  onClose();
-                }}
-              >
-                👁️ ลองเดินลานด้วยลุคนี้ก่อน
-              </button>
-            )}
+
           </div>
 
           {/* Controls */}
           <div className={styles.formGrid}>
-            <div className={styles.gearToolbar}>
-              <button type="button" aria-pressed={!gearOpen} className={gearOpen ? styles.btnGhost : styles.btnPrimary} onClick={() => setGearOpen(false)}>ตัวละครและชุด</button>
-              <button type="button" aria-pressed={gearOpen} className={gearOpen ? styles.btnPrimary : styles.btnGhost} onClick={() => setGearOpen(true)}>หมวกและของถือ</button>
-            </div>
             {viewer.gmKind && <small>{viewer.gmKind === 'super_admin'
               ? 'GM สูงสุดสวมของได้ทุกชิ้นโดยไม่ใช้เหรียญ'
               : 'GM สวมหมวกและของถือสามัญ ชุดนักเดินทาง และพาแมวกวักได้ฟรี'}</small>}
-            {gearOpen ? <GearMenu draft={draft} setDraft={setDraft} viewer={viewer} onUnlocked={onCoinUnlocked} /> : <>
+            {section==='class' ? <ClassPathPanel selected={draft.job} viewer={viewer} onChoose={job=>setDraft(d=>({...d,job}))} /> :
+              section==='pets' ? <PetCollectionPanel selected={draft.pet} viewer={viewer} pet={petCompanion} onChoose={choosePet} /> :
+              section==='gear' ? <GearMenu draft={draft} setDraft={setDraft} viewer={viewer} onUnlocked={onCoinUnlocked} /> : <>
             <div className={styles.formRow2}>
               <label className={styles.field}>
                 นามแฝงบนลาน (สูงสุด 24 ตัวอักษร)
@@ -238,23 +231,7 @@ export default function WardrobeModal({
                   onChange={e => setDraft(d => ({ ...d, alias: e.target.value }))}
                 />
               </label>
-              <label className={styles.field}>
-                คลาสอาชีพ (เริ่มต้นโนวิส Lv.1 → เปลี่ยนคลาส Lv.2 / Lv.4 / Lv.6 · {jobUnlocked ? '✓ พร้อมเปลี่ยน' : `🔒 ${selectedJobMeta.requirement}`})
-                <select
-                  value={draft.job || 'novice'}
-                  onChange={e => setDraft(d => ({ ...d, job: e.target.value }))}
-                >
-                  {jobs.map(j => {
-                    const ok = isJobUnlocked(j.id, { level: viewer.level, tpHits: metrics.tpHits || 0, isVip: viewer.isVip, isGm: viewer.isGm });
-                    return (
-                      <option key={j.id} value={j.id}>
-                        {ok ? '✓ ' : '🔒 '}
-                        {j.icon} {j.name} [{j.tierLabel}]
-                      </option>
-                    );
-                  })}
-                </select>
-              </label>
+
             </div>
 
             <label className={styles.field}>
@@ -335,7 +312,7 @@ export default function WardrobeModal({
 
             <div>
               <div style={{ fontSize: 12.5, color: '#cbd5e1', marginBottom: 7, fontWeight: 600 }}>
-                2. ชุด &amp; ร้านเหรียญ (4 ระดับ · ปลดล็อกด้วยเลเวล / VIP / เหรียญในอนาคต)
+                2. เลือกชุด · ชุดเริ่มต้น เลเวล VIP และชุดแลกเหรียญ
               </div>
               <div className={styles.optionGrid}>
                 {costumes.filter(c => !viewer.gmKind || isCostumeUnlocked(c.id, viewer)).map(c => {
@@ -356,43 +333,12 @@ export default function WardrobeModal({
                         {unlocked ? '✓ พร้อมใช้' : c.vipOnly ? '👑 VIP' : `🪙 ${c.coinPrice}`}
                       </span>
                       <img
-                        src={spritePath({ character: draft.character, costume: c.id, pose: 'standing' })}
+                        src={c.id === 'canal' ? '/community/world-2/cape.webp' : spritePath({ character: draft.character, costume: c.id, pose: 'standing' })}
                         alt=""
                         style={{ height: 64, width: 'auto', objectFit: 'contain' }}
                       />
                       <strong style={{ fontSize: 12 }}>{c.name}</strong>
                       <small style={{ fontSize: 10, color: '#94a3b8' }}>{c.badge}</small>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <div style={{ fontSize: 12.5, color: '#cbd5e1', marginBottom: 7, fontWeight: 600 }}>
-                3. สัตว์เลี้ยงคู่ใจเดินข้างตัวละคร
-              </div>
-              <div className={styles.optionGrid}>
-                {pets.filter(p => !viewer.gmKind || isPetUnlocked(p.id, viewer)).map(p => {
-                  const unlocked = isPetUnlocked(p.id, viewer);
-                  const img = petSpritePath(p.id);
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={`${styles.optionCard} ${draft.pet === p.id ? styles.optionCardSelected : ''} ${!unlocked ? styles.optionCardLocked : ''}`}
-                      onClick={() => setDraft(d => ({ ...d, pet: p.id }))}
-                    >
-                      <span className={styles.optionBadge}>
-                        {unlocked ? '✓ พร้อมใช้' : p.vipOnly ? '👑 VIP' : `🪙 ${p.coinPrice}`}
-                      </span>
-                      {img ? (
-                        <img src={img} alt="" style={{ height: 48, width: 'auto', objectFit: 'contain' }} />
-                      ) : (
-                        <div style={{ height: 48, display: 'grid', placeItems: 'center', fontSize: 22 }}>—</div>
-                      )}
-                      <strong style={{ fontSize: 12 }}>{p.name}</strong>
-                      <small style={{ fontSize: 10, color: '#94a3b8' }}>{p.badge}</small>
                     </button>
                   );
                 })}
@@ -405,6 +351,20 @@ export default function WardrobeModal({
             {/* Action / Conversion Footer */}
             {!viewer.authenticated ? (
               <div style={{ display: 'grid', gap: 10, paddingTop: 6 }}>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                style={{ width: '100%', marginTop: 6 }}
+                onClick={() => {
+                  try {
+                    localStorage.setItem(PLAZA_DRAFT_KEY, JSON.stringify(draft));
+                  } catch {}
+                  onGuestDraftApply?.(draft);
+                  onClose();
+                }}
+              >
+                👁️ ลองเดินลานด้วยลุคนี้ก่อน
+              </button>
                 <button type="submit" className={styles.btnLine} style={{ width: '100%' }}>
                   💚 เข้าสู่ระบบ LINE เพื่อบันทึกตัวละคร + รับสิทธิ์ทดลองฟรี 7 วัน
                 </button>
@@ -424,7 +384,7 @@ export default function WardrobeModal({
               <div style={{ display: 'grid', gap: 10, padding: 14, borderRadius: 14, background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.4)' }}>
                 <strong style={{ color: '#fde68a', fontSize: 13.5 }}>
                   🪙 ปลดล็อก “{lockedBuyTarget.name}” ถาวรได้ทันทีด้วย {lockedBuyTarget.price} เหรียญ (คุณมี {coins} 🪙)
-                  {needsVip ? ' หรือเปิดพอร์ต VIP ฟรี 3 โบรก!' : ` หรือสะสมถึงเลเวลปลดล็อก (ตอนนี้ Lv.${viewer.level})`}
+                  {needsVip ? ' หรือเปิดพอร์ต VIP ฟรี 3 โบรก!' : ` หรือสะสมถึงเลเวลเมืองที่กำหนด (ตอนนี้ Lv.${viewer.level})`}
                 </strong>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button
@@ -460,6 +420,6 @@ export default function WardrobeModal({
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

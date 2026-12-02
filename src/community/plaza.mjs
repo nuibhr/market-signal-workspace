@@ -1,10 +1,8 @@
 import { gearSlots } from './gear.mjs';
 import { ownedPlazaItems } from './gear-store.mjs';
-import { storage } from '../storage/database.mjs';
-import { withBilling } from '../billing/store.mjs';
-import { membershipFor } from '../membership/rights.mjs';
+import { resolveMemberContext } from './plaza-access.mjs';
+import { storage, operation } from '../storage/database.mjs';
 import { isDemoIdentity } from '../membership/demo-policy.mjs';
-import { isAdmin } from '../membership/store.mjs';
 import { RequestError } from '../security/request-guard.mjs';
 import { COMMUNITY_ROOM_SEEDS } from './rooms.mjs';
 import {
@@ -24,10 +22,10 @@ import {
 } from './appearance.mjs';
 import { bangkokDayKey, levelFromDays } from './scan-level.mjs';
 import { listWalkers } from './presence.mjs';
-import { plazaGmKind, isPlazaGm, plazaRoleColumns, resolveGmIdentity } from './gm.mjs';
+import { plazaGmKind, isPlazaGm, plazaRoleColumns } from './gm.mjs';
 import { listRoRooms } from './ro-rooms.mjs';
 import { getMemberEconomyState, getWeekly2RLeaderboard, SHOP_PERKS } from './economy.mjs';
-import { getPetCompanionState, getTopPetCompanions } from './pets.mjs';
+import { companionEquipmentOperation, getPetCompanionState, getTopPetCompanions } from './pets.mjs';
 
 const fail = (code, status = 400) => {
   throw new RequestError(code, status);
@@ -121,22 +119,6 @@ const GUIDE_RESIDENTS = [
     appearance: { character: 'glasses', job: 'dividend_sage', costume: 'traveler', pose: 'standing', pet: 'none', title: 'นักเดินทางมือใหม่', alias: 'ลมเหนือสายออม', bubble: 'มือใหม่เดินมาคุยที่ศาลาได้เลยนะ' },
   },
 ];
-
-async function resolveMemberContext(actor) {
-  if (!actor) return null;
-  const raw = await storage.first('SELECT * FROM members WHERE id=?', actor.id);
-  if (!raw) return null;
-  const member = await withBilling(raw);
-  const rights = membershipFor(member);
-  const admin = isAdmin(member);
-  const roles = (await storage.all('SELECT role FROM community_staff WHERE member_id=?', member.id)).map(r => r.role);
-  const gm = await resolveGmIdentity(member);
-  const team = admin || roles.length > 0;
-  const isVip = admin || team || gm.isGm || (rights.tier === 'subscriber' && (rights.planId === 'pro' || !rights.planId));
-  const canInteract = admin || team || gm.isGm || Boolean(rights.capabilities.communityPosting);
-  const canPost = canInteract && !member.demo;
-  return { member, rights, admin, roles, team, gm, isVip, canInteract, canPost };
-}
 
 export async function getMemberAvatarsMap(memberIds = []) {
   const unique = [...new Set(memberIds.filter(Boolean))];
@@ -456,6 +438,7 @@ export async function getPlazaSnapshot(actor = null) {
     ? {
         authenticated: true,
         memberId: ctx.member.id,
+        cityReadOnly: Boolean(actor.demo || isDemoIdentity(ctx.member)),
         displayName: ctx.member.display_name,
         tier: ctx.rights.tier,
         planId: ctx.rights.planId,
@@ -503,7 +486,7 @@ export async function getPlazaSnapshot(actor = null) {
         coins: 0,
         ownedItems: [],
         metrics: { days: 0, level: 1, ideasCount: 0, tpHits: 0, reactionsCount: 0 },
-        appearance: { ...defaultAppearance },
+        appearance: { ...defaultAppearance, costume: 'canal' },
         hasSavedAvatar: false,
         days: 0,
         level: 1,
@@ -613,6 +596,7 @@ export async function getPlazaSnapshot(actor = null) {
     stalls,
     residents,
     liveWalkers: livePresence.walkers,
+    onlineCount: livePresence.onlineCount,
     liveShouts: livePresence.shouts || [],
     presenceCapacity: livePresence.capacity,
     scannerFeed,
@@ -642,7 +626,7 @@ export async function getPlazaSnapshot(actor = null) {
 export async function savePlazaAppearance(actor, input) {
   const ctx = await resolveMemberContext(actor);
   if (!ctx) fail('LOGIN_REQUIRED', 401);
-  if (ctx.member.demo) fail('DEMO_READ_ONLY', 403);
+  if (actor.demo || isDemoIdentity(ctx.member)) fail('DEMO_READ_ONLY', 403);
   if (!validAppearance(input)) fail('INVALID_APPEARANCE', 400);
 
   const [dayRow, metricsRow, ownedRows] = await Promise.all([
@@ -696,12 +680,13 @@ export async function savePlazaAppearance(actor, input) {
     ? gearSlots.filter(slot => !canWearGear(slot, normalized[slot], { ownedItems }))
     : [];
   const stored = gmLoanedSlots.length ? { ...normalized, gmLoanedSlots } : normalized;
-  await storage.run(
-    'INSERT INTO community_avatars(member_id, appearance, seen) VALUES(?,?,?) ON CONFLICT(member_id) DO UPDATE SET appearance=excluded.appearance, seen=excluded.seen',
-    ctx.member.id,
-    JSON.stringify(stored),
-    Date.now()
-  );
+  const now = Date.now();
+  const equip = companionEquipmentOperation(ctx.member.id, normalized.pet, input.chooseCompanion === true, now);
+  await storage.batch([
+    ...(equip ? [equip] : []),
+    operation('INSERT INTO community_avatars(member_id, appearance, seen) VALUES(?,?,?) ON CONFLICT(member_id) DO UPDATE SET appearance=excluded.appearance, seen=excluded.seen',
+      ctx.member.id, JSON.stringify(stored), now),
+  ]);
   return {
     ok: true,
     appearance: normalized,

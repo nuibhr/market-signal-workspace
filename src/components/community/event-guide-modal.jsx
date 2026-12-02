@@ -6,15 +6,15 @@ import {
   costumes,
   earnedTitles,
   isCostumeUnlocked,
-  isJobUnlocked,
   isPetUnlocked,
   isTitleUnlocked,
-  jobs,
   petSpritePath,
   pets,
   prestigeRanks,
   spritePath,
 } from '../../community/appearance.mjs';
+import { companionById, stageTitleForLevel } from '../../community/progression.mjs';
+import { ClassPathPanel, PetBond } from './progression-panel.jsx';
 import styles from './plaza.module.css';
 
 const TABS = [
@@ -22,12 +22,6 @@ const TABS = [
   { id: 'petcare', label: '🐾 เลี้ยงสัตว์คู่ใจ' },
   { id: 'shop', label: '🪙 ร้านแลกเหรียญ' },
   { id: 'guide', label: '📖 คู่มือ & ยศ' },
-];
-
-const PET_SPECIES = [
-  { id: 'cat', emoji: '🐱', label: 'แมวกวักปันผล', sprite: '/community/pets/pet-cat.webp' },
-  { id: 'owl', emoji: '🦉', label: 'นกฮูกสแกนดึก', sprite: '/community/pets/pet-owl.webp' },
-  { id: 'bull', emoji: '🐂', label: 'ลูกกระทิงทอง', sprite: '/community/pets/pet-bull.webp' },
 ];
 
 export default function EventGuideModal({
@@ -43,6 +37,7 @@ export default function EventGuideModal({
   onClose,
   onEconomyUpdated,
   onOpenGear,
+  onOpenPets,
   onNotice,
 }) {
   const [tab, setTab] = useState(initialTab);
@@ -99,12 +94,10 @@ export default function EventGuideModal({
   }
 
   // Pet Companion State
-  const [petNameInput, setPetNameInput] = useState(petCompanion?.petName || 'น้องเหมียวปันผล');
-  const [petTypeInput, setPetTypeInput] = useState(petCompanion?.petType || 'cat');
+  const [petNameInput, setPetNameInput] = useState(petCompanion?.petName || companionById.cat.defaultName);
   useEffect(() => {
     if (petCompanion?.petName) setPetNameInput(petCompanion.petName);
-    if (petCompanion?.petType) setPetTypeInput(petCompanion.petType);
-  }, [petCompanion?.petName, petCompanion?.petType]);
+  }, [petCompanion?.petName]);
 
   const ownedItems = viewer.ownedItems || [];
   const metrics = viewer.metrics || { days: viewer.days || 0, ideasCount: 0, tpHits: 0, reactionsCount: 0 };
@@ -226,10 +219,8 @@ export default function EventGuideModal({
 
   const activePet = petCompanion || {
     petType: 'cat',
-    petLabel: 'แมวกวักปันผล',
-    petEmoji: '🐱',
-    petName: 'น้องเหมียวปันผล',
-    sprite: '/community/pets/pet-cat.webp',
+    petLabel: companionById.cat.name, petEmoji: companionById.cat.emoji,
+    petName: companionById.cat.defaultName, sprite: companionById.cat.sprite,
     level: 1,
     exp: 0,
     expInLevel: 0,
@@ -238,7 +229,7 @@ export default function EventGuideModal({
     mood: 90,
     careStreak: 0,
     caredToday: false,
-    stageTitle: '🥚 คู่หูมือใหม่',
+    stageTitle: stageTitleForLevel(1),
     petReady: true,
     feedReady: true,
     trainReady: true,
@@ -354,35 +345,15 @@ export default function EventGuideModal({
         {/* TAB 2: PET COMPANION RAISING */}
         {tab === 'petcare' && (
           <div style={{ display: 'grid', gap: 14 }}>
-            <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', border: '1px solid rgba(251, 191, 36, 0.28)', background: '#09111f' }}>
-              <img
-                src="/community/pets/pet-care-banner.jpg"
-                alt="มุมเลี้ยงสัตว์คู่ใจ Nugaom"
-                style={{ width: '100%', height: 156, objectFit: 'cover', objectPosition: 'center', opacity: 0.48, display: 'block' }}
-              />
-              <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(6,11,22,0.92) 0%, rgba(6,11,22,0.58) 60%, rgba(6,11,22,0.88) 100%)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', gap: 14, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <div style={{ width: 82, height: 82, borderRadius: 18, background: 'rgba(15,23,42,0.82)', border: '1px solid rgba(52,211,153,0.45)', display: 'grid', placeItems: 'center', flexShrink: 0, boxShadow: '0 8px 24px rgba(0,0,0,0.45)' }}>
-                    <img src={activePet.sprite || '/community/pets/pet-cat.webp'} alt={activePet.petName} style={{ width: 64, height: 64, objectFit: 'contain' }} />
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: 18, color: '#fff' }}>{activePet.petEmoji} {activePet.petName}</strong>
-                      <span className={styles.optionBadge} style={{ background: 'rgba(250,204,21,0.16)', color: '#fde68a', borderColor: 'rgba(250,204,21,0.35)' }}>
-                        Lv.{activePet.level} · {activePet.stageTitle}
-                      </span>
-                    </div>
-                    <p className={styles.sectionSub} style={{ margin: '4px 0 0' }}>
-                      สายพันธุ์: {activePet.petLabel} · ดูแลต่อเนื่อง {activePet.careStreak || 0} วัน · เติบโตทุกการลูบหัว ให้อาหาร และฝึกสกิล
-                    </p>
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right', minWidth: 120 }}>
-                  <div style={{ fontSize: 11, color: '#94a3b8' }}>EXP เลเวลถัดไป</div>
-                  <strong style={{ fontSize: 15, color: '#34d399' }}>{activePet.expInLevel ?? 0} / {activePet.expToNext ?? 100} EXP</strong>
-                </div>
-              </div>
+            <div className={styles.petHome}>
+              <img src={activePet.sprite} alt="" />
+              <div><small>บ้านคู่หู · {activePet.petLabel}</small><h4>{activePet.petName}</h4>
+                <p>{viewer.appearance?.pet === 'none' ? 'กำลังพักที่บ้าน' :
+                    viewer.appearance?.pet === activePet.petType ? 'กำลังเดินข้างคุณ' : 'คู่หูในบ้านที่เคยเลี้ยงไว้'}
+                    {' · ดูแลแล้ว '}{activePet.careStreak || 0} วัน</p></div>
+              {onOpenPets && <button type="button" className={styles.btnGhost} onClick={onOpenPets}>เลือกเพื่อนร่วมทาง</button>}
             </div>
+            <PetBond pet={activePet} />
 
             {/* Stat Bars */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
@@ -450,7 +421,7 @@ export default function EventGuideModal({
                 disabled={!viewer.authenticated || busyId === 'pet:train' || !activePet.trainReady || balance < 20}
                 onClick={() => handlePetAction('train')}
               >
-                <span style={{ fontSize: 14, fontWeight: 800 }}>🎓 ฝึกสกิลอ่านเทรนด์ (-20 🪙)</span>
+                <span style={{ fontSize: 14, fontWeight: 800 }}>🎓 ฝึกคู่หู (20 เหรียญ)</span>
                 <small style={{ fontSize: 11.5, opacity: 0.86 }}>
                   {!activePet.trainReady ? '⏳ พักฝึก 4 ชม.' : '+55 EXP! · +20 อารมณ์ (-10 อิ่ม)'}
                 </small>
@@ -468,29 +439,20 @@ export default function EventGuideModal({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  handlePetAction('rename', { petName: petNameInput, petType: petTypeInput });
+                  handlePetAction('rename', { petName: petNameInput });
                 }}
                 style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: 12, borderRadius: 12, background: 'rgba(15,23,42,0.68)', border: '1px solid rgba(148,163,184,0.18)' }}
               >
-                <select
-                  value={petTypeInput}
-                  onChange={e => setPetTypeInput(e.target.value)}
-                  style={{ padding: '8px 10px', borderRadius: 10, background: '#0f172a', color: '#e2e8f0', border: '1px solid rgba(148,163,184,0.28)' }}
-                >
-                  {PET_SPECIES.map(sp => (
-                    <option key={sp.id} value={sp.id}>{sp.emoji} {sp.label}</option>
-                  ))}
-                </select>
                 <input
                   type="text"
                   maxLength={24}
                   value={petNameInput}
                   onChange={e => setPetNameInput(e.target.value)}
-                  placeholder="ตั้งชื่อน้องคู่ใจ (2-24 ตัวอักษร)"
+                  aria-label="ชื่อคู่หู" placeholder="ชื่อคู่หู (2–24 ตัวอักษร)"
                   style={{ flex: '1 1 180px', padding: '8px 12px', borderRadius: 10, background: '#0f172a', color: '#fff', border: '1px solid rgba(148,163,184,0.28)' }}
                 />
                 <button type="submit" className={styles.btnGhost} disabled={busyId === 'pet:rename'}>
-                  {busyId === 'pet:rename' ? 'กำลังบันทึก…' : '✏️ บันทึกชื่อ & สายพันธุ์'}
+                  {busyId === 'pet:rename' ? 'กำลังบันทึก…' : 'บันทึกชื่อคู่หู'}
                 </button>
               </form>
             )}
@@ -625,27 +587,11 @@ export default function EventGuideModal({
               <strong style={{ color: '#fde68a', display: 'block', marginBottom: 4 }}>🎮 วิธีเล่นลานนักเทรดแบบเข้าใจใน 30 วินาที</strong>
               1. <b>คลิกพื้นหรือกดปุ่มลูกศร ↑ ↓ ← →</b> เพื่อเดินเล่นบนลาน · คลิกบน Mini-Map เพื่อวาร์ปไปจุดนั้นทันที<br />
               2. <b>กด &ldquo;💬 ตั้งห้องถามบนหัว&rdquo;</b> เพื่อตั้งหัวข้อถาม ป้ายจะลอยติดหัวคุณและเดินตามไปได้ทุกที่ — ห้องจะเปลี่ยนสีจาก 🟠 รอตอบ → 🔵 GM เคาะคุย → 🟢 มีคนตอบแล้ว<br />
-              3. <b>ระบบเปลี่ยนคลาส:</b> ทุกคนเริ่มต้นเป็น <b>🌱 โนวิส (Lv.1)</b> เมื่อเช็กอิน/สแกนครบ 3 วัน (Lv.2) จะเลือกเปลี่ยนคลาสขั้น 1 ได้ 4 สาย และอัปต่อเป็นคลาสขั้นสูง (Lv.4) / คลาสตำนาน (Lv.6)!<br />
+              3. <b>เลือกคลาส</b> ในตู้เสื้อผ้า ทุก 3 วันที่เช็กอินหรือสแกนจะเพิ่ม 1 เลเวลเมือง<br />
               4. <b>เก็บเหรียญ 🪙 ฟรีทุกวัน</b> จากเช็กอิน (+10), โหวตตลาด (+10), คุยซุ้ม/ตั้งห้อง (+15), ดูแลสัตว์เลี้ยง (+10), ครบ 7 วันโบนัส (+50) เอาไปแลกเครดิตถามน้องออม AI, ขนมเลี้ยงน้อง หรือชุด/สัตว์เลี้ยงถาวร!
             </div>
 
-            <div>
-              <h4 style={{ margin: '0 0 8px', fontSize: 14, color: '#a78bfa' }}>⚔️ สายเปลี่ยนคลาสอาชีพ (เริ่มต้นโนวิส → อัปเลเวลปลดล็อก)</h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8 }}>
-                {jobs.map(j => {
-                  const ok = isJobUnlocked(j.id, { level: viewer.level, tpHits: metrics.tpHits || 0, isVip: viewer.isVip, isGm: viewer.isGm });
-                  return (
-                    <div key={j.id} style={{ padding: '8px 11px', borderRadius: 10, background: 'rgba(15,23,42,0.68)', border: `1px solid ${ok ? 'rgba(167,139,250,0.45)' : 'rgba(148,163,184,0.16)'}` }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 700, color: ok ? '#e9d5ff' : '#94a3b8' }}>
-                        <span>{ok ? '✅ ' : '🔒 '}{j.icon} {j.name}</span>
-                        <small style={{ fontSize: 10, color: '#fbbf24' }}>{j.tierLabel}</small>
-                      </div>
-                      <small style={{ fontSize: 11, color: '#94a3b8' }}>{j.requirement}</small>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <ClassPathPanel selected={viewer.appearance?.job} viewer={viewer} />
 
             <div>
               <h4 style={{ margin: '0 0 8px', fontSize: 14, color: '#fde68a' }}>🏅 เส้นทางตราระดับหน้าชื่อ (ตอนนี้คุณ: {viewer.rank?.emblem} {viewer.rank?.label})</h4>

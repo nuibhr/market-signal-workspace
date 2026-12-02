@@ -313,6 +313,9 @@ test('Coin economy, Weekly 2R Battle, real AI credit redemption, and Priority GM
     assert.equal(p1.ok, true);
     assert.equal(p1.earnedCoins, 2);
     assert.equal(p1.pet.exp, 15);
+    await assert.rejects(interactWithPet({ id: mId }, { action: 'rename', petName: 'เหมียวเฝ้าSET', petType: 'bull' }), /PET_LOCKED/);
+    await creditCoinsOnce(mId, { amount: 360, kind: 'test_grant', refId: 'pet-unlock' });
+    await purchasePlazaItem({ id: mId }, { itemType: 'pet', itemId: 'bull' });
     const p2 = await interactWithPet({ id: mId }, { action: 'rename', petName: 'เหมียวเฝ้าSET', petType: 'bull' });
     assert.equal(p2.pet.petName, 'เหมียวเฝ้าSET');
     assert.equal(p2.pet.petType, 'bull');

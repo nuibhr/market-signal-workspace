@@ -7,7 +7,7 @@ import { storage } from '../../../../storage/database.mjs';
 import { listWalkers, pushPlazaShout, upsertWalker } from '../../../../community/presence.mjs';
 import { resolveGmIdentity } from '../../../../community/gm.mjs';
 import { levelFromDays } from '../../../../community/scan-level.mjs';
-import { readAppearance } from '../../../../community/appearance.mjs';
+import { guestPresenceLook, readAppearance } from '../../../../community/appearance.mjs';
 import { rateLimit, readJsonBody, requestErrorResponse } from '../../../../security/request-guard.mjs';
 
 export const runtime = 'nodejs';
@@ -91,7 +91,7 @@ export async function POST(request) {
         level: 1,
         isVip: false,
         isGuest: true,
-        appearance: { ...readAppearance(body?.appearance), hat: 'none', hand: 'none' },
+        appearance: guestPresenceLook(body?.appearance),
       };
     }
 

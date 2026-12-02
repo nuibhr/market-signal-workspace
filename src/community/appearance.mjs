@@ -1,3 +1,5 @@
+import { isJobUnlocked, isPetUnlocked, jobs, pets } from './progression.mjs';
+export { isJobUnlocked, isPetUnlocked, jobs, jobMeta, jobName, pets } from './progression.mjs';
 import { gearById, gearSlots } from './gear.mjs';
 
 export const characters = [
@@ -7,19 +9,6 @@ export const characters = [
   { id: 'veteran', name: 'เซียนกราฟ 40+', role: 'นักลงทุนรุ่นเก๋า', hasSeated: true },
   { id: 'lady', name: 'สาวเทรดเดอร์สายมั่น', role: 'นักกลยุทธ์พอร์ต', hasSeated: true },
   { id: 'alchemist', name: 'นักเล่นแร่ควอนต์ AI', role: 'สายโมเดล & สัญญาณ', hasSeated: true },
-];
-
-// RPG Class Advancement Tree: Everyone starts as Novice (Lv.1), then advances to Class 1 (Lv.2), Class 2 (Lv.4), and Master (Lv.6 / VIP)!
-export const jobs = [
-  { id: 'novice', tier: 0, tierLabel: 'เริ่มต้น · Lv.1', minLevel: 1, icon: '🌱', name: 'โนวิส (นักฝึกหัดลาน)', detail: 'คลาสเริ่มต้นของทุกคน — สะสมครบ 3 วัน (Lv.2) เพื่อเลือกเปลี่ยนคลาสสายเทรดที่ชอบ!', requirement: 'คลาสเริ่มต้น (Lv.1)' },
-  { id: 'explorer', tier: 1, tierLabel: 'คลาสขั้น 1 · Lv.2', minLevel: 2, icon: '⚔️', name: 'นักสำรวจหุ้นไทย', detail: 'สแกนหุ้น SET / mai หาจังหวะต้นเทรนด์', requirement: 'Lv.2 (สะสม 3 วัน) หรือ VIP' },
-  { id: 'trend_hunter', tier: 1, tierLabel: 'คลาสขั้น 1 · Lv.2', minLevel: 2, icon: '🏹', name: 'นักล่าเทรนด์ Stage 2', detail: 'เกาะหุ้นผู้นำขาขึ้น คุมจุดตัดขาดทุนชัดเจน', requirement: 'Lv.2 (สะสม 3 วัน) หรือ VIP' },
-  { id: 'dr_ranger', tier: 1, tierLabel: 'คลาสขั้น 1 · Lv.2', minLevel: 2, icon: '🌐', name: 'นักสแกน DR ข้ามโลก', detail: 'เทรดหุ้นเทคฯ โลกผ่านกระดานไทยด้วย Fair Value', requirement: 'Lv.2 (สะสม 3 วัน) หรือ VIP' },
-  { id: 'dividend_sage', tier: 1, tierLabel: 'คลาสขั้น 1 · Lv.2', minLevel: 2, icon: '📜', name: 'นักปราชญ์ปันผล', detail: 'สะสมหุ้นพื้นฐานแกร่ง ปันผลสม่ำเสมอ', requirement: 'Lv.2 (สะสม 3 วัน) หรือ VIP' },
-  { id: 'tfex_strategist', tier: 2, tierLabel: 'คลาสขั้นสูง · Lv.4', minLevel: 4, icon: '🔥', name: 'จอมยุทธ์ TFEX', detail: 'วางแผน S50 / Gold Online ด้วย Risk-Reward', requirement: 'Lv.4 หรือแผนถึง TP ≥ 1 / VIP' },
-  { id: 'quant_alchemist', tier: 2, tierLabel: 'คลาสขั้นสูง · Lv.4', minLevel: 4, icon: '🧪', name: 'นักแปรธาตุควอนต์ AI', detail: 'ผสาน AI Chart Scan + Backtest 2R', requirement: 'Lv.4 หรือแผนถึง TP ≥ 1 / VIP' },
-  { id: 'risk_knight', tier: 2, tierLabel: 'คลาสขั้นสูง · Lv.4', minLevel: 4, icon: '🛡️', name: 'อัศวินคุมความเสี่ยง 2R', detail: 'วินัย Position Sizing แกร่งไม่แพ้ตลาด', requirement: 'Lv.4 หรือแผนถึง TP ≥ 1 / VIP' },
-  { id: 'portfolio_commander', tier: 3, tierLabel: 'คลาสตำนาน · Lv.6', minLevel: 6, icon: '👑', name: 'แม่ทัพพอร์ตลงทุน', detail: 'จัดสรรพอร์ตหลายตลาดแบบมืออาชีพ', requirement: 'Lv.6 หรือแผนถึง TP ≥ 3 / VIP' },
 ];
 
 export const costumes = [
@@ -63,13 +52,10 @@ export const costumes = [
     coinPrice: 480,
     badge: 'VIP / 480 เหรียญ',
   },
-];
-
-export const pets = [
-  { id: 'none', name: 'ไม่พาสัตว์เลี้ยง', detail: 'เดินลานแบบเรียบง่าย', minLevel: 1, vipOnly: false, coinPrice: 0, badge: 'เริ่มต้น' },
-  { id: 'cat', name: 'แมวกวักปันผล', detail: 'เรียกโชคปันผล ฟรีสำหรับสมาชิก LINE', minLevel: 1, vipOnly: false, coinPrice: 0, badge: 'ฟรีสมาชิก LINE' },
-  { id: 'owl', name: 'นกฮูก AI สแกนเนอร์', detail: 'ตาไวจับจังหวะ Stage 2', minLevel: 3, vipOnly: false, coinPrice: 180, badge: 'Lv.3 · 180 เหรียญ' },
-  { id: 'bull', name: 'กระทิงทอง Stage 2', detail: 'สัตว์เลี้ยงในตำนาน เฉพาะ PRO VIP / พอร์ต 3 โบรก', minLevel: 1, vipOnly: true, coinPrice: 360, badge: 'VIP / 360 เหรียญ' },
+  {
+    id: 'canal', name: 'ผ้าคลุมนักสำรวจคลอง', detail: 'ผ้าสีเขียวคลองติดเข็มกลัดใบจำปา',
+    unlock: 'free', minLevel: 1, vipOnly: false, coinPrice: 0, badge: 'ประจำลานน้ำพุ',
+  },
 ];
 
 // Rare hard-to-earn titles tied directly to real achievements & events
@@ -259,41 +245,24 @@ export function isCostumeUnlocked(costumeId, { level = 1, isVip = false, gmKind,
   return level >= item.minLevel;
 }
 
-export function isPetUnlocked(petId, { level = 1, isVip = false, gmKind, authenticated = false, ownedItems = [] } = {}) {
-  const item = pets.find(p => p.id === petId);
-  if (!item) return false;
-  if (gmKind) return gmKind === 'super_admin' || item.coinPrice === 0;
-  if (item.id === 'none') return true;
-  if (ownedItems.includes(`pet:${item.id}`)) return true;
-  if (isVip) return true;
-  if (item.vipOnly) return false;
-  if (item.id === 'cat') return authenticated || level >= 1;
-  return level >= item.minLevel;
-}
-
-export function jobMeta(jobId) {
-  return jobs.find(j => j.id === jobId) || jobs[0];
-}
-
-export function jobName(jobId) {
-  return jobMeta(jobId).name;
-}
-
-export function isJobUnlocked(jobId, { level = 1, tpHits = 0, isVip = false, isGm = false } = {}) {
-  const item = jobs.find(j => j.id === jobId);
-  if (!item) return false;
-  if (item.tier === 0) return true;
-  if (isGm || isVip) return true;
-  if (item.tier === 1) return level >= 2;
-  if (item.tier === 2) return level >= 4 || tpHits >= 1;
-  if (item.tier === 3) return level >= 6 || tpHits >= 3;
-  return level >= item.minLevel;
+// The wardrobe may preview locked pieces locally. Guests publish the free look.
+export function guestPresenceLook(input) {
+  const look = readAppearance(input);
+  return { ...look, hat: 'none', hand: 'none',
+    costume: isCostumeUnlocked(look.costume) ? look.costume : defaultAppearance.costume,
+    pet: isPetUnlocked(look.pet) ? look.pet : 'none',
+    job: isJobUnlocked(look.job) ? look.job : defaultAppearance.job,
+    title: isTitleUnlocked(look.title) ? look.title : defaultAppearance.title };
 }
 
 export function spritePath({ character = 'short', costume = 'traveler', pose = 'standing' } = {}) {
   const charInfo = characters.find(c => c.id === character) || characters[0];
   const canSeat = Boolean(charInfo.hasSeated);
   const finalPose = pose === 'seated' && canSeat ? 'seated' : 'standing';
+  if (costume === 'canal') {
+    const frame = pose === 'sleeping' && charInfo.id === 'short' ? 'sleeping' : finalPose;
+    return `/community/world-2/looks/${charInfo.id}-${frame}.webp`;
+  }
   return `/community/costumes/${charInfo.id}-${costume}-${finalPose}.webp`;
 }
 

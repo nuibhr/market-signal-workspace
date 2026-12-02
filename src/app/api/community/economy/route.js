@@ -1,4 +1,5 @@
 import { publishBroadcast } from '../../../../community/broadcasts.mjs';
+import { discoverCityStamp } from '../../../../community/world-city-store.mjs';
 import { redeemGear } from '../../../../community/gear-store.mjs';
 import { currentMember, privateHeaders, sameOrigin } from '../../../../membership/server.mjs';
 import { claimPlazaReward, claimPlazaSupplyDrop, getMemberEconomyState, purchasePlazaItem, submitWeekly2RPlan } from '../../../../community/economy.mjs';
@@ -21,6 +22,9 @@ export async function POST(request) {
     if (limited) return limited;
     const body = await readJsonBody(request, 4096);
     const action = body?.action;
+    if (action === 'city_discover') {
+      return Response.json(await discoverCityStamp(member, body.stamp), { headers: privateHeaders });
+    }
     if (action === 'broadcast') {
       return Response.json(await publishBroadcast(member, body), { headers: privateHeaders });
     }

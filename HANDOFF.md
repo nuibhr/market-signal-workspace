@@ -5,6 +5,10 @@
 > **Live Production Release:** `nugaom-workspace-web:20261201-mobile-scan-6fa824e`
 > **Live Domain:** `https://nugaom.io`
 
+## Branch preview · NUGAOM WORLD 2.0
+
+Branch `feature/nugaom-world-2` starts at GitHub commit `2e28c97`. The first slice extends the existing Trader Plaza at `/community`. Development and verification use an isolated worktree and local database. Art direction lives in [the World Art Bible](docs/world-2/art-bible.md).
+
 ---
 
 ## 1. Hostinger VPS & Deployment Info

@@ -2,6 +2,7 @@ import { defaultAppearance, petSpritePath, readAppearance, spritePath } from './
 
 const MAX_PLAYERS = 100;
 const TTL_MS = 120_000;
+const WALK_MS = 850;
 const EMOTE_TTL_MS = 7_000;
 const SHOUT_TTL_MS = 15 * 60_000;
 const MAX_SHOUTS = 25;
@@ -79,15 +80,10 @@ export function upsertWalker(id, payload = {}, now = Date.now()) {
   const map = store();
   const prev = map.get(id);
 
-  // Soft throttle: ignore bursts faster than 250ms unless emote/bubble changed
   const emote = VALID_EMOTES.has(payload.emote) ? payload.emote : '';
   const hasEmote = Boolean(emote);
-  if (prev && !hasEmote && now - prev.updatedAt < 250) {
-    return prev;
-  }
-
   const appearance = payload.appearance ? readAppearance(payload.appearance) : prev?.appearance || defaultAppearance;
-  const pose = payload.pose === 'seated' ? 'seated' : payload.pose === 'standing' ? 'standing' : appearance.pose;
+  const pose = ['standing', 'seated', 'sleeping'].includes(payload.pose) ? payload.pose : appearance.pose;
   const effectiveAppearance = { ...appearance, pose };
   const x = clamp(payload.x, 4, 96, prev?.x ?? 50);
   const y = clamp(payload.y, 18, 94, prev?.y ?? 72);
@@ -97,6 +93,7 @@ export function upsertWalker(id, payload = {}, now = Date.now()) {
     ? payload.bubble.trim().slice(0, 60)
     : (appearance.bubble || prev?.bubble || '');
 
+  const moved = prev && (prev.x !== x || prev.y !== y);
   const entry = {
     id,
     alias: (payload.alias || appearance.alias || prev?.alias || 'นักเดินทาง').trim().slice(0, 24),
@@ -115,10 +112,18 @@ export function upsertWalker(id, payload = {}, now = Date.now()) {
     bubble,
     emote: hasEmote ? emote : (prev && now < prev.emoteUntil ? prev.emote : ''),
     emoteUntil: hasEmote ? now + EMOTE_TTL_MS : (prev?.emoteUntil || 0),
+    walkUntil: moved ? now + WALK_MS : (prev?.walkUntil ?? 0),
     updatedAt: now,
   };
   map.set(id, entry);
+  if (map.size > MAX_PLAYERS) prunePresence(now);
   return entry;
+}
+
+export function walkerNear(id, site, now = Date.now()) {
+  const walker = store().get(id);
+  return Boolean(walker && now - walker.updatedAt <= TTL_MS
+    && Math.hypot(walker.x - site.x, walker.y - site.y) <= 4);
 }
 
 export function listWalkers({ excludeId = null, limit = MAX_PLAYERS, now = Date.now() } = {}) {
@@ -137,12 +142,13 @@ export function listWalkers({ excludeId = null, limit = MAX_PLAYERS, now = Date.
       sprite: entry.sprite,
       petSprite: entry.petSprite,
       appearance: { character: entry.appearance.character, costume: entry.appearance.costume, job: entry.appearance.job,
-        pose: entry.pose, title: entry.appearance.title, hat: entry.appearance.hat, hand: entry.appearance.hand },
+        pose: entry.pose, pet: entry.appearance.pet, title: entry.appearance.title, hat: entry.appearance.hat, hand: entry.appearance.hand },
       costume: entry.appearance?.costume || 'traveler',
       title: entry.appearance?.title || 'นักเดินทางตลาดหุ้น',
       x: entry.x,
       y: entry.y,
       facing: entry.facing,
+      walking: now < entry.walkUntil,
       zone: entry.zone,
       bubble: entry.bubble,
       emote: now < entry.emoteUntil ? entry.emote : '',

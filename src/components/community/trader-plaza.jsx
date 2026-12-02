@@ -5,7 +5,10 @@ import Link from 'next/link';
 import Image from 'next/image';
 import MarketNavigation from '../layout/market-navigation.jsx';
 import SmartBackLink from '../layout/smart-back-link.jsx';
-import EquippedSprite from './equipped-sprite.jsx';
+import { CityWelcome, CityScenery, CityJournal, useCityJournal } from './city-journal.jsx';
+import { CityPet } from './city-sprite.jsx';
+import { citySites } from '../../community/world-city.mjs';
+import EquippedSprite, { PeerSprite } from './equipped-sprite.jsx';
 import { gear } from '../../community/gear.mjs';
 import { characters, costumes, isJobUnlocked, jobMeta, jobName, normalizeAppearance, restrictGmLook, validAppearance, petSpritePath, pets, spritePath } from '../../community/appearance.mjs';
 import WardrobeModal, { PLAZA_DRAFT_KEY } from './wardrobe-modal.jsx';
@@ -185,6 +188,8 @@ export default function TraderPlaza({ initialSnapshot }) {
   const [walking, setWalking] = useState(false);
   const [walkTarget, setWalkTarget] = useState(null);
   const [activeEmote, setActiveEmote] = useState('');
+  const [cityPanel, setCityPanel] = useState(null);
+  const [onlineCount, setOnlineCount] = useState(initialSnapshot.onlineCount ?? 0);
   const [liveWalkers, setLiveWalkers] = useState(initialSnapshot.liveWalkers || []);
   const broadcastSeq = useRef(0);
   const [broadcasts, setBroadcasts] = useState([]);
@@ -241,6 +246,7 @@ export default function TraderPlaza({ initialSnapshot }) {
   const emoteTimerRef = useRef(null);
   const visitorIdRef = useRef(null);
   const dragRef = useRef(null);
+  const keyMoveAt = useRef(0);
   const suppressClickRef = useRef(false);
   const camRef = useRef(cam);
   camRef.current = cam;
@@ -248,6 +254,7 @@ export default function TraderPlaza({ initialSnapshot }) {
   posRef.current = pos;
 
   const viewer = snapshot.viewer;
+  const journal = useCityJournal(viewer);
   const simCrowd = useMemo(() => (crowdTest ? generateCrowdSimulation(94) : []), [crowdTest]);
 
   // Attach YOUR own open chatroom directly above YOUR OWN walking character's head!
@@ -325,6 +332,7 @@ export default function TraderPlaza({ initialSnapshot }) {
   useEffect(() => {
     const mobile = window.matchMedia('(max-width: 820px)');
     const adapt = () => setScrollLocked(!mobile.matches);
+    if (mobile.matches) setZoom(.46);
     adapt();
     mobile.addEventListener('change', adapt);
     return () => mobile.removeEventListener('change', adapt);
@@ -443,41 +451,67 @@ export default function TraderPlaza({ initialSnapshot }) {
     }
   }, [activeBroadcast?.seq, speakBroadcast]);
 
-  const syncPresence = useCallback(async (nextPos, nextFacing, nextEmote = '', customBubble = null, extra = {}) => {
-    if (typeof window === 'undefined') return;
+  const presenceQueue = useRef(Promise.resolve());
+  const moveRevision = useRef(0);
+  const readRevision = useRef(0);
+  const lastApplied = useRef(0);
+  const applyPresence = useCallback((revision, data) => {
+    if (revision < lastApplied.current) return;
+    lastApplied.current = revision;
+    setLiveWalkers(data.walkers || []);
+    setOnlineCount(data.onlineCount);
+    if (Array.isArray(data.shouts)) setShouts(data.shouts);
+  }, []);
+
+  const syncPresence = useCallback((nextPos, nextFacing, nextEmote = '', customBubble = null, extra = {}) => {
     const vid = visitorIdRef.current;
-    if (!viewer.authenticated && !vid) return;
-    const poseToSend = extra.pose ?? livePose;
-    try {
-      const res = await fetch('/api/community/presence', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          visitorId: vid,
-          x: nextPos.x,
-          y: nextPos.y,
-          facing: nextFacing,
-          pose: poseToSend,
-          emote: nextEmote,
-          bubble: customBubble ?? appearance.bubble,
-          alias: appearance.alias || viewer.displayName || 'ผู้เยี่ยมชม',
-          appearance: { ...appearance, pose: poseToSend },
-          ...(extra.say ? { say: extra.say, sayKind: extra.sayKind || 'say' } : {}),
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setLiveWalkers(data.walkers || []);
-        if (Array.isArray(data.shouts)) setShouts(data.shouts);
-      }
-    } catch {}
-  }, [viewer.authenticated, viewer.displayName, appearance, livePose]);
+    if (!viewer.authenticated && !vid) return Promise.resolve(false);
+    const version = ++moveRevision.current;
+    const payload = {
+      visitorId: vid, x: nextPos.x, y: nextPos.y, facing: nextFacing,
+      pose: extra.pose ?? livePose, emote: nextEmote, bubble: customBubble ?? appearance.bubble,
+      alias: (extra.look ?? appearance).alias || viewer.displayName || 'ผู้เยี่ยมชม',
+      appearance: extra.look ?? appearance,
+      ...(extra.say ? { say: extra.say, sayKind: extra.sayKind || 'say' } : {}),
+    };
+    async function send() {
+      // Collapse unsent footsteps on a slow connection, but retain each chat,
+      // emote, wardrobe change and the presence acknowledgement for a discovery.
+      if (version !== moveRevision.current && !nextEmote && !extra.say && !extra.ensure && !extra.look) return false;
+      const revision = ++readRevision.current;
+      try {
+        const res = await fetch('/api/community/presence', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload), signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return false;
+        applyPresence(revision, await res.json());
+        return true;
+      } catch { return false; }
+    }
+    presenceQueue.current = presenceQueue.current.then(send);
+    return presenceQueue.current;
+  }, [viewer.authenticated, viewer.displayName, appearance, livePose, applyPresence]);
+
+  const heartbeat = useRef(null);
+  heartbeat.current = () => syncPresence(posRef.current, facing);
+  useEffect(() => {
+    const beat = () => { if (!document.hidden) heartbeat.current(); };
+    beat();
+    const timer = setInterval(beat, 45000);
+    document.addEventListener('visibilitychange', beat);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', beat);
+    };
+  }, [viewer.memberId]);
 
   useEffect(() => {
     const selfId = viewer.authenticated ? `m:${viewer.memberId}` : (visitorIdRef.current ? `g:${visitorIdRef.current}` : '');
     let stopped = false;
     const tick = async () => {
       if (document.hidden) return;
+      const revision = ++readRevision.current;
       try {
         const [presRes, roRes] = await Promise.all([
           fetch(`/api/community/presence?self=${encodeURIComponent(selfId)}&afterBroadcast=${broadcastSeq.current}`, { cache: 'no-store' }),
@@ -491,8 +525,7 @@ export default function TraderPlaza({ initialSnapshot }) {
             broadcastSeq.current = incoming.at(-1).seq;
             setBroadcasts(items => [...items, ...incoming]);
           }
-          setLiveWalkers(data.walkers || []);
-          if (Array.isArray(data.shouts)) setShouts(data.shouts);
+          applyPresence(revision, data);
         }
         if (roRes.ok) {
           const roData = await roRes.json();
@@ -510,7 +543,7 @@ export default function TraderPlaza({ initialSnapshot }) {
       clearTimeout(walkTimerRef.current);
       clearTimeout(emoteTimerRef.current);
     };
-  }, [viewer.authenticated, viewer.memberId]);
+  }, [viewer.authenticated, viewer.memberId, applyPresence]);
 
   // Chime & live notification banner whenever a GM knocks on or replies to your open head room!
   useEffect(() => {
@@ -533,7 +566,7 @@ export default function TraderPlaza({ initialSnapshot }) {
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.title = gmAlert ? `(1) ลานนักเทรด | Nugaom AI Pick` : `ลานนักเทรด | Nugaom AI Pick`;
+    document.title = (gmAlert ? '(1) ' : '') + 'NUGAOM WORLD 2.0 · ย่านลานน้ำพุ';
   }, [gmAlert]);
 
   const walkTo = useCallback((nx, ny, { pan = 'edge', targetPose = 'standing', customBubble = null, extra = {} } = {}) => {
@@ -560,6 +593,20 @@ export default function TraderPlaza({ initialSnapshot }) {
       }).catch(() => {});
     }
   }, [facing, centerCameraOn, keepInView, syncPresence]);
+
+  function visitCitySite(id) {
+    const site = citySites[id];
+    journal.clearError();
+    walkTo(site.x + 1.5, site.y + 1.4, { pan: 'center' });
+    setCityPanel(id);
+  }
+
+  function restAtBench(pose) {
+    setCityPanel(null);
+    walkTo(citySites.bench.x, citySites.bench.y - 0.3, { pan: 'center', targetPose: pose });
+    viewportRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    viewportRef.current?.focus({ preventScroll: true });
+  }
 
   const handleInteractProp = prop => {
     if (prop.kind === 'sit' || prop.kind === 'cafe') {
@@ -631,7 +678,7 @@ export default function TraderPlaza({ initialSnapshot }) {
   useEffect(() => {
     const onKey = e => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-      if (wardrobeOpen || shareOpen || gmModalOpen || inspectResident || roModal || eventModalTab) return;
+      if (cityPanel || wardrobeOpen || shareOpen || gmModalOpen || inspectResident || roModal || eventModalTab) return;
       const step = 4.2;
       let dx = 0;
       let dy = 0;
@@ -641,11 +688,13 @@ export default function TraderPlaza({ initialSnapshot }) {
       else if (e.key === 'ArrowRight') dx = step;
       else return;
       e.preventDefault();
+      if (e.repeat && performance.now() - keyMoveAt.current < 450) return;
+      keyMoveAt.current = performance.now();
       walkTo(posRef.current.x + dx, posRef.current.y + dy, { pan: 'edge' });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [walkTo, wardrobeOpen, shareOpen, gmModalOpen, inspectResident, roModal, eventModalTab]);
+  }, [walkTo, cityPanel, wardrobeOpen, shareOpen, gmModalOpen, inspectResident, roModal, eventModalTab]);
 
   const triggerEmote = emoteId => {
     setActiveEmote(emoteId);
@@ -908,11 +957,11 @@ export default function TraderPlaza({ initialSnapshot }) {
     return [...byId.values()].slice(0, Math.max(0, 98 - otherRoRooms.length));
   }, [snapshot.residents, liveWalkers, simCrowd, otherRoRooms]);
 
+  const liveById = useMemo(() => new Map(liveWalkers.map(w => [w.id, w])), [liveWalkers]);
   const compactCrowd = displayedResidents.length > 24;
-  const totalVisibleInPlaza = displayedResidents.length + otherRoRooms.length + 2;
   const nearbyCount = useMemo(
-    () => displayedResidents.filter(r => Math.hypot((r.x ?? 50) - pos.x, (r.y ?? 70) - pos.y) <= 22).length,
-    [displayedResidents, pos.x, pos.y]
+    () => liveWalkers.filter(r => Math.hypot(r.x - pos.x, r.y - pos.y) <= 22).length,
+    [liveWalkers, pos.x, pos.y]
   );
   const totalUnread = (snapshot.stalls || []).reduce((sum, s) => sum + (s.unread || 0), 0);
   const mySprite = spritePath({ ...appearance, pose: livePose });
@@ -936,7 +985,7 @@ export default function TraderPlaza({ initialSnapshot }) {
           <Image src="/nugaom-mascot.png" width={38} height={38} alt="Nugaom AI Pick" />
           <span>
             <strong>Nugaom AI Pick</strong>
-            <small>TRADER PLAZA · ลานนักเทรดหนุ่มนักออม</small>
+            <small>NUGAOM WORLD · ลานนักเทรด</small>
           </span>
         </Link>
         <div className={styles.topActions}>
@@ -968,24 +1017,8 @@ export default function TraderPlaza({ initialSnapshot }) {
       <main className={styles.container}>
         <MarketNavigation current="community" />
 
-        {!viewer.authenticated && (
-          <section className={styles.guestHero}>
-            <div>
-              <h1>🏮 ลานนักเทรด Nugaom — เดินเล่น ตั้งห้องถาม GM &amp; ฟังข่าวสดมีเสียงได้ฟรี!</h1>
-              <p>
-                คลิกเดินไปมาบนลานได้อิสระ แต่งตัวละคร 6 สไตล์ + 8 อาชีพนักเทรด + สัตว์เลี้ยง ฟังข่าวตลาดหุ้นพร้อมเสียง AI และเข้า LINE เพื่อรับสิทธิ์ทดลองเต็มรูปแบบ 7 วัน
-              </p>
-            </div>
-            <div className={styles.guestHeroActions}>
-              <button type="button" className={styles.btnPrimary} onClick={() => setWardrobeOpen(true)}>
-                ✨ ลองแต่งตัวละครฟรี
-              </button>
-              <a href="/api/auth/line/start?returnTo=%2Fcommunity" className={styles.btnLine}>
-                💚 เข้า LINE รับฟรี 7 วัน →
-              </a>
-            </div>
-          </section>
-        )}
+        <CityWelcome step={journal.step} guest={!viewer.authenticated} onCareer={() => setWardrobeOpen('class')}
+          onJournal={() => { journal.clearError(); setCityPanel('journal'); }} onWardrobe={() => setWardrobeOpen(true)} />
 
         {gmAlert && myOpenRoom && (
           <div
@@ -1024,12 +1057,14 @@ export default function TraderPlaza({ initialSnapshot }) {
               <h2>{timeOfDay === 'day' ? '☀️ ลานนักเทรดยามเช้า' : '🌙 ลานนักเทรดใต้แสงจันทร์'}</h2>
               <span className={styles.livePill}>
                 <span className={styles.liveDot} />
-                ในลานตอนนี้ {totalVisibleInPlaza} / 100 คน
+                ออนไลน์ {onlineCount} / 100 คน{crowdTest && ' · เปิดฝูงชนจำลอง'}
               </span>
               {totalUnread > 0 && <span className={styles.optionBadge}>ข้อความใหม่ {totalUnread}</span>}
             </div>
 
             <div className={styles.hudControls} data-expanded={mobileTools}>
+              <button type="button" data-journal className={styles.btnGhost}
+                onClick={() => { journal.clearError(); setCityPanel('journal'); }}>สมุดสำรวจ</button>
               <button type="button" className={styles.mobileToolbarToggle} aria-expanded={mobileTools}
                 onClick={() => setMobileTools(open => !open)}>เครื่องมือลาน {mobileTools ? '▴' : '▾'}</button>
               <button type="button" className={styles.btnGhost} onClick={() => setWardrobeOpen('gear')}>🎒 หมวกและของถือ</button>
@@ -1113,7 +1148,7 @@ export default function TraderPlaza({ initialSnapshot }) {
               <button
                 type="button"
                 className={canAdvanceFromNovice ? styles.btnPrimary : styles.btnGhost}
-                onClick={() => setWardrobeOpen(true)}
+                onClick={() => setWardrobeOpen('class')}
               >
                 {canAdvanceFromNovice ? '⚔️ เปลี่ยนคลาสได้แล้ว!' : '🎨 แต่งตัว & คลาส'}
               </button>
@@ -1130,6 +1165,10 @@ export default function TraderPlaza({ initialSnapshot }) {
               <button type="button" aria-pressed={mobileLabels}
                 onClick={() => setMobileLabels(show => !show)}>ป้ายชื่อ</button>
             </div>
+            <CityJournal panel={cityPanel} journal={journal} night={timeOfDay === 'night'} walking={walking}
+              onClose={() => setCityPanel(null)} onVisit={visitCitySite} onRest={restAtBench}
+              onConfirmVisit={() => syncPresence(posRef.current, facing, '', null, { ensure: true })}
+              onWave={() => { setCityPanel(null); triggerEmote('wave'); }} />
             {fullscreen && <button type="button" autoFocus className={styles.leaveFullscreen} onClick={leaveFullscreen}>✕ ออกจากเต็มจอ</button>}
             {activeBroadcast && <BroadcastRibbon key={activeBroadcast.seq} announcement={activeBroadcast} onFinished={finishBroadcast} onSpeak={(item) => speakBroadcast(item, true)} />}
 
@@ -1161,7 +1200,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                 <span key={`m-${r.id}`} className={styles.miniDot} style={{ left: `${r.x}%`, top: `${r.y}%` }} />
               ))}
               <span className={`${styles.miniDot} ${styles.miniDotSelf}`} style={{ left: `${pos.x}%`, top: `${pos.y}%` }} />
-              <span className={styles.miniMapLabel}>MINI-MAP · {totalVisibleInPlaza} คน</span>
+              <span className={styles.miniMapLabel}>MINI-MAP · ออนไลน์ {onlineCount} คน</span>
             </div>
 
             {/* Semi-transparent Live Plaza Chat Log Overlay */}
@@ -1275,6 +1314,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   className={styles.stageBg}
                 />
                 <div className={styles.stageVignette} />
+                <CityScenery onVisit={visitCitySite} ambient={ambientFx} night={timeOfDay === 'night'} zoom={zoom} />
                 {bellRipple && (
                   <span
                     key={bellRipple.key}
@@ -1489,6 +1529,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                   <button
                     key={person.id}
                     type="button"
+                    data-walker={person.id}
                     className={`${styles.actorPin} ${styles.walkingActor} ${compactCrowd ? styles.actorCompact : ''}`}
                     style={{ left: `${person.x}%`, top: `${person.y}%`, zIndex: Math.round(person.y) }}
                     onClick={() => setInspectResident(person)}
@@ -1500,12 +1541,8 @@ export default function TraderPlaza({ initialSnapshot }) {
                     <span className={styles.spriteGroup}>
                       <span className={styles.groundShadow} />
                       {(person.isVip || person.appearance?.costume === 'commander') && <span className={styles.vipAura} />}
-                      <EquippedSprite appearance={person.appearance} facing={person.facing}
-                        src={person.sprite}
-                        alt={person.alias}
-                        className={styles.spriteImg}
-                      />
-                      {person.petSprite && <img src={person.petSprite} alt="" className={styles.petImg} />}
+                      <PeerSprite appearance={person.appearance} src={person.sprite} alt={person.alias}
+                        x={person.x} y={person.y} facing={person.facing} emote={person.emote} pet={person.petSprite} />
                     </span>
                     <PlazaNameplate name={person.alias} isGm={person.isGm} title={person.appearance?.title}
                       tone={person.isVip ? styles.nameplateVip : ''}>
@@ -1518,12 +1555,17 @@ export default function TraderPlaza({ initialSnapshot }) {
                 {/* OTHER Players' Open RO Chatrooms (changes color automatically when answered!) */}
                 {otherRoRooms.map(room => {
                   const vis = roRoomVisual(room);
+                  const walker = liveById.get('m:' + room.ownerId);
+                  const look = walker?.appearance || room.ownerAppearance;
+                  const x = walker?.x ?? room.x;
+                  const y = walker?.y ?? room.y;
                   return (
                     <button
                       key={`ro-${room.id}`}
+                      data-walker={walker?.id}
                       type="button"
                       className={styles.roSignPin}
-                      style={{ left: `${room.x}%`, top: `${room.y}%`, zIndex: Math.round(room.y) + 8 }}
+                      style={{ left: `${x}%`, top: `${y}%`, zIndex: Math.round(y) + 8 }}
                       onClick={() => handleGmQuickKnock(room)}
                     >
                       <span className={`${styles.roSignBoard} ${vis.cls}`} style={room.priority ? { borderColor: '#fbbf24', boxShadow: '0 0 18px rgba(251,191,36,0.55)' } : undefined}>
@@ -1540,8 +1582,8 @@ export default function TraderPlaza({ initialSnapshot }) {
                       </span>
                       <span className={styles.spriteGroup}>
                         <span className={styles.groundShadow} />
-                        <EquippedSprite appearance={room.ownerAppearance} src={room.ownerSprite} alt={room.ownerName} className={styles.spriteImg} />
-                        {room.ownerPetSprite && <img src={room.ownerPetSprite} alt="" className={styles.petImg} />}
+                        <PeerSprite appearance={look} src={walker?.sprite || room.ownerSprite} pet={walker ? walker.petSprite : room.ownerPetSprite}
+                          x={x} y={y} facing={walker?.facing} emote={walker?.emote} alt={room.ownerName} />
                       </span>
                       <PlazaNameplate name={room.ownerName} isGm={room.ownerIsGm} title={room.ownerAppearance.title}>
                         <span className={styles.lvTag}>Lv.{room.ownerLevel}</span>
@@ -1552,7 +1594,7 @@ export default function TraderPlaza({ initialSnapshot }) {
 
                 {/* YOUR WALKABLE CHARACTER — WITH AUTOMATIC FLOATING RO ROOM ON YOUR HEAD! */}
                 <div
-                  data-interactive="1"
+                  data-interactive="1" data-city-self="" data-pose={livePose}
                   className={`${styles.actorPin} ${styles.actorPinSelf} ${styles.walkingActor}`}
                   style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
                 >
@@ -1602,12 +1644,12 @@ export default function TraderPlaza({ initialSnapshot }) {
                     <span className={`${styles.spriteGroup} ${walking ? styles.walkingSprite : ''}`}>
                       <span className={styles.groundShadow} />
                       {(viewer.isVip || viewer.isGm || appearance.costume === 'commander') && <span className={styles.vipAura} />}
-                      <EquippedSprite appearance={{ ...appearance, pose: livePose }} facing={facing}
+                      <EquippedSprite appearance={{ ...appearance, pose: livePose }} facing={facing} walking={walking} emote={activeEmote}
                         src={mySprite}
                         alt={myAlias}
                         className={`${styles.spriteImg} ${styles.spriteImgSelf}`}
                       />
-                      {myPetSprite && <img src={myPetSprite} alt="" className={styles.petImg} />}
+                      <CityPet appearance={appearance} fallback={myPetSprite} facing={facing} walking={walking} className={styles.petImg} />
                     </span>
                     <PlazaNameplate name={myAlias} isGm={viewer.isGm} title={appearance.title}
                       tone={viewer.isVip || appearance.costume === 'commander' ? styles.nameplateVip : styles.nameplateSelf}>
@@ -1987,6 +2029,7 @@ export default function TraderPlaza({ initialSnapshot }) {
             topPets={snapshot.topPets || []}
             shopPerks={snapshot.shopPerks || []}
             onOpenGear={() => { setEventModalTab(null); setWardrobeOpen('gear'); }}
+            onOpenPets={() => { setEventModalTab(null); setWardrobeOpen('pets'); }}
             coinTopupReturn={coinTopupReturn}
             onClose={() => { setCoinTopupReturn(null); setFocusReward(null); setEventModalTab(null); }}
             onNotice={setNotice}
@@ -2010,7 +2053,8 @@ export default function TraderPlaza({ initialSnapshot }) {
         {/* Wardrobe Modal */}
         {wardrobeOpen && (
           <WardrobeModal
-            startWithGear={wardrobeOpen === 'gear'}
+            initialSection={typeof wardrobeOpen === 'string' ? wardrobeOpen : 'look'}
+            petCompanion={snapshot.petCompanion}
             initialAppearance={appearance}
             viewer={{ ...viewer, coins: snapshot.economy?.balance ?? viewer.coins }}
             onClose={() => setWardrobeOpen(false)}
@@ -2030,14 +2074,14 @@ export default function TraderPlaza({ initialSnapshot }) {
             onGuestDraftApply={draft => {
               setAppearance(draft);
               setLivePose(draft.pose || 'standing');
-              syncPresence(posRef.current, facing, 'wave', draft.bubble, { pose: draft.pose || 'standing' });
+              syncPresence(posRef.current, facing, 'wave', draft.bubble, { pose: draft.pose || 'standing', look: draft });
               setNotice('เปลี่ยนลุคพรีวิวบนลานแล้ว! กดเข้า LINE เพื่อบันทึกตัวละครจริง + รับฟรี 7 วัน');
             }}
             onSaved={saved => {
               setAppearance(saved);
               setLivePose(saved.pose || 'standing');
               setWardrobeOpen(false);
-              syncPresence(posRef.current, facing, 'wave', saved.bubble, { pose: saved.pose || 'standing' });
+              syncPresence(posRef.current, facing, 'wave', saved.bubble, { pose: saved.pose || 'standing', look: saved });
               setNotice('บันทึกชุด อาชีพ และฉายาของคุณลงลานแล้ว ✨');
               refreshPlaza();
             }}
