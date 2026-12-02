@@ -1,4 +1,4 @@
-import { loadLiveTfexQuotes, loadLiveTfexSnapshot } from '../../../../tfex-intelligence/live-feed.mjs';
+import { loadAllTfexScanCards, loadLiveTfexQuotes, loadLiveTfexSnapshot, normalizeTfexRoot } from '../../../../tfex-intelligence/live-feed.mjs';
 import { demoFor } from '../../../../tfex-intelligence/demo.mjs';
 
 export const runtime = 'nodejs';
@@ -12,13 +12,18 @@ const HEADERS = {
 export async function GET(request) {
   try {
     const url = new URL(request.url);
-    const product = url.searchParams.get('product') === 'GO' ? 'GO' : 'S50';
+    const product = normalizeTfexRoot(url.searchParams.get('product') || 'S50');
     const includeSnapshot = url.searchParams.get('snapshot') !== '0';
+    const includeCards = url.searchParams.get('cards') !== '0';
 
     const quotesPayload = await loadLiveTfexQuotes();
     let snapshot = null;
     if (includeSnapshot) {
       snapshot = await loadLiveTfexSnapshot(product);
+    }
+    let cards = [];
+    if (includeCards) {
+      cards = await loadAllTfexScanCards();
     }
 
     if (snapshot) {
@@ -27,6 +32,7 @@ export async function GET(request) {
           live: true,
           source: snapshot.source,
           quotes: quotesPayload.quotes || [],
+          cards,
           snapshot,
           fetchedAt: quotesPayload.fetchedAt,
         },
@@ -39,7 +45,8 @@ export async function GET(request) {
         live: false,
         reason: quotesPayload.reason || 'LIVE_FEED_UNAVAILABLE',
         quotes: quotesPayload.quotes || [],
-        snapshot: includeSnapshot ? demoFor(product) : null,
+        cards,
+        snapshot: includeSnapshot ? demoFor(product === 'GO' ? 'GO' : 'S50') : null,
         fetchedAt: quotesPayload.fetchedAt,
       },
       { status: 200, headers: HEADERS },
@@ -50,6 +57,7 @@ export async function GET(request) {
         live: false,
         reason: 'LIVE_FEED_ERROR',
         quotes: [],
+        cards: [],
         snapshot: null,
       },
       { status: 200, headers: HEADERS },

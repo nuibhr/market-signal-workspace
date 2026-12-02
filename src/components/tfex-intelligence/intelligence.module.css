@@ -346,6 +346,185 @@
   font: 750 9px 'Inter',sans-serif;
 }
 
+/* ─── 4-CONTRACT LIVE TFEX COMMAND CARDS (S50 · GOLD · SILVER · USD) ─── */
+.fourCardGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.scanCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  padding: 12px 13px;
+  border-radius: 13px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: linear-gradient(160deg, rgba(13, 21, 38, 0.94) 0%, rgba(9, 14, 26, 0.98) 100%);
+  color: #f1f5f9;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  min-width: 0;
+}
+
+.scanCard:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow: 0 12px 26px -12px rgba(2, 6, 23, 0.72);
+}
+
+.scanCardActive {
+  border-color: rgba(16, 185, 129, 0.72);
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.14) 0%, rgba(14, 23, 38, 0.98) 65%);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25), 0 14px 32px -14px rgba(16, 185, 129, 0.35);
+}
+
+.scanCardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.scanCardSym {
+  display: block;
+  font: 800 14.5px/1.2 'Inter', sans-serif;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.scanCardSub {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 1px;
+}
+
+.scanCardBadges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.livePill {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  padding: 1px 6px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+.closedPill {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: rgba(148, 163, 184, 0.12);
+  padding: 1px 6px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+.biasPill {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+.biasPill[data-bias='LONG'] {
+  background: rgba(16, 185, 129, 0.18);
+  color: #34d399;
+}
+
+.biasPill[data-bias='SHORT'] {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fb7185;
+}
+
+.scanCardPriceRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scanCardPrice {
+  font: 800 20px/1.15 'Inter', sans-serif;
+  color: #f8fafc;
+}
+
+.scanCardUp {
+  color: #34d399 !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.scanCardDown {
+  color: #fb7185 !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.scanCardPlanGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: rgba(7, 11, 20, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.1);
+  font-variant-numeric: tabular-nums;
+}
+
+.scanCardPlanGrid small {
+  display: block;
+  font-size: 9.5px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.scanCardPlanGrid b {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #e2e8f0;
+  margin-top: 1px;
+}
+
+.scanCardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #7dd3fc;
+  font-weight: 600;
+}
+
+.scanCardActive .scanCardFoot {
+  color: #34d399;
+}
+
+@media (max-width: 1180px) {
+  .fourCardGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .fourCardGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .topGrid {
   display: grid;
   grid-template-columns: minmax(0, 1.92fr) minmax(305px, 348px);

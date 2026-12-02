@@ -151,7 +151,13 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
     setInternalTab(nextTab);
     onTabChange?.(nextTab);
   };
-  const intelProduct = selectedSymbol?.startsWith('GO') ? 'GO' : 'S50';
+  const intelProduct = selectedSymbol?.startsWith('GO')
+    ? 'GO'
+    : selectedSymbol?.startsWith('SVF')
+      ? 'SVF'
+      : selectedSymbol?.startsWith('USD')
+        ? 'USD'
+        : 'S50';
   const intelInitialSnapshot = useMemo(() => demoFor(intelProduct), [intelProduct]);
   const [optionsFilter, setOptionsFilter] = useState('atm'); // 'atm' | 'all' | 'highOi'
   const [selectedStrategy, setSelectedStrategy] = useState(null);
@@ -497,9 +503,6 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                 className={`${styles.contractChip} ${isActive ? styles.contractChipActive : ''}`}
                 onClick={() => {
                   onSelect?.({ symbol: item.symbol, name: item.name, id: 'tfex' });
-                  if (['SVF', 'USD'].includes(item.root) && activeTab === 'intelligence') {
-                    setActiveTab('futures');
-                  }
                 }}
                 title={`เปิดดูกราฟและราคาจริงสัญญา ${item.symbol}`}
               >

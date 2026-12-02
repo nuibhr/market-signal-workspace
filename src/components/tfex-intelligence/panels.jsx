@@ -117,7 +117,20 @@ export function SetupPanel({ snapshot, setup, decision, canCopy, quoteHint }) {
       <p className={styles.copyStatus} role="status">{state.text}</p>
       {state.manual && <textarea readOnly value={text} onFocus={event => event.target.select()} aria-label="ข้อความแผนเทรด"/>}
     </> : <>
-      <div className={styles.emptyState}>{reasons[scan?.reason] ?? 'กำลังรอสัญญาณที่ผ่านเกณฑ์ความแม่นยำ 80+ คะแนน'}</div>
+      <div className={styles.emptyState}>{reasons[scan?.reason] ?? 'กำลังเฝ้ารอสัญญาณยืนยัน 80+ คะแนน — แสดงกรอบแนวสำคัญและแผนอ้างอิงสด'}</div>
+      {scan?.referencePlan && (
+        <>
+          <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#38bdf8', marginTop: '10px' }}>
+            แผนอ้างอิงตามโครงสร้าง ({scan.referencePlan.side} · 1.8R / 2.8R)
+          </div>
+          <dl className={styles.prices} style={{ marginTop: '6px' }}>
+            <div><dt>แนวเข้าอ้างอิง</dt><dd>{fmt(scan.referencePlan.entry)}</dd></div>
+            <div><dt>ตัดขาดทุน (SL)</dt><dd>{fmt(scan.referencePlan.stop)}</dd></div>
+            <div><dt>เป้าแรก (TP1)</dt><dd>{fmt(scan.referencePlan.tp1)}</dd></div>
+            <div><dt>เป้าที่สอง (TP2)</dt><dd>{fmt(scan.referencePlan.tp2)}</dd></div>
+          </dl>
+        </>
+      )}
       {scan?.overlays && (
         <dl className={styles.prices} style={{ marginTop: '10px' }}>
           <div><dt>แนวต้าน (R1 / H4)</dt><dd>{fmt(scan.overlays.R1 ?? scan.overlays.H4)}</dd></div>

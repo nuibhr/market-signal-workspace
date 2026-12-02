@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import styles from './plaza.module.css';
 
-export function BroadcastRibbon({ announcement, onFinished }) {
+export function BroadcastRibbon({ announcement, onFinished, onSpeak }) {
   const ribbon = useRef(null);
   useEffect(() => {
     const box = ribbon.current;
@@ -36,6 +36,30 @@ export function BroadcastRibbon({ announcement, onFinished }) {
 
   return <div ref={ribbon} className={styles.broadcastRibbon} role="status">
     <span>📣 {announcement.cost === 0 ? 'GM' : 'สมาชิก'} {announcement.alias} · {announcement.body}</span>
+    {onSpeak && (
+      <button
+        type="button"
+        onClick={() => onSpeak(announcement)}
+        style={{
+          position: 'absolute',
+          right: '8px',
+          top: '50%',
+          transform: 'translateY(-50%)',
+          zIndex: 5,
+          padding: '3px 9px',
+          borderRadius: '999px',
+          border: '1px solid rgba(251, 191, 36, 0.55)',
+          background: 'rgba(15, 23, 42, 0.92)',
+          color: '#fde68a',
+          fontSize: '11px',
+          fontWeight: 700,
+          cursor: 'pointer',
+        }}
+        title="กดฟังเสียงประกาศจาก GM"
+      >
+        🔊 ฟังเสียง
+      </button>
+    )}
   </div>;
 }
 
@@ -71,7 +95,10 @@ export default function BroadcastComposer({ viewer, onBalance }) {
       onBalance(result.balance);
       setText('');
       intent.current = null;
-      setMessage(cost ? 'ส่งประกาศแล้ว ใช้ 2 เหรียญ' : 'ส่งประกาศ GM แล้ว');
+      setMessage(cost ? 'ส่งประกาศแล้ว ใช้ 2 เหรียญ' : 'ส่งประกาศเสียง GM แล้ว');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('nugaom:gm-broadcast-sent', { detail: { body, isGm: cost === 0 } }));
+      }
     } catch {
       setMessage('ยังยืนยันผลไม่ได้ กดส่งข้อความเดิมซ้ำเพื่อตรวจสอบ');
     } finally {

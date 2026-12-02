@@ -8,8 +8,13 @@ import { NotificationBell, SoundControl } from '../monitor/monitor-provider.jsx'
 import { AlertsPanel, BacktestPanel, DataBadge, fmt, RiskPanel, SetupPanel, stamp } from './panels.jsx';
 import styles from './intelligence.module.css';
 
-const Chart = dynamic(() => import('./chart.jsx'), { ssr: false, loading: () => <div className={styles.chartSkeleton} role="status">กำลังเปิดกราฟ…</div> });
-const products = [{ key:'S50', short:'SET50', name:'SET50 Index Futures' }, { key:'GO', short:'ทองคำ', name:'Gold Online Futures' }];
+const Chart = dynamic(() => import('./chart.jsx'), { ssr: false, loading: () => <div className={styles.chartSkeleton} role="status">กำลังเปิดกราฟ KLineChart Pro…</div> });
+const products = [
+  { key:'S50', short:'SET50', name:'SET50 Index Futures', decimals: 1 },
+  { key:'GO', short:'ทองคำ', name:'Gold Online Futures', decimals: 1 },
+  { key:'SVF', short:'เงิน (Silver)', name:'Silver Online Futures', decimals: 2 },
+  { key:'USD', short:'ดอลลาร์ (USD)', name:'USD Futures', decimals: 2 },
+];
 const tabs = [
   { key:'setup', label:'แผนเทรด', Icon:Target }, { key:'chart', label:'กราฟ', Icon:ChartCandlestick },
   { key:'risk', label:'ขนาดสัญญา', Icon:CircleGauge }, { key:'alerts', label:'แจ้งเตือน', Icon:Bell },
@@ -27,7 +32,7 @@ const empty = { contract: null, scan: null, quality: null, signal: null };
 
 function useFeed({ mode, product, initialSnapshot, initialProduct, enabled }) {
   const isLiveApi = mode === 'live';
-  const [state, setState] = useState({ product: initialProduct, snapshot: isLiveApi ? null : initialSnapshot, mode });
+  const [state, setState] = useState({ product: initialProduct, snapshot: isLiveApi ? null : initialSnapshot, cards: [], mode });
   const [offline, setOffline] = useState(false);
   const [epoch, refresh] = useState(0);
   const [now, setNow] = useState(null);
@@ -48,23 +53,36 @@ function useFeed({ mode, product, initialSnapshot, initialProduct, enabled }) {
       try {
         const endpoint = isLiveApi
           ? '/api/tfex/live-snapshot?' + new URLSearchParams({ product })
-          : api(mode, product, 'scan');
+          : api(mode, product === 'GO' ? 'GO' : 'S50', 'scan');
         const payload = await fetchJSON(endpoint, { signal: controller.signal });
         if (controller.signal.aborted) return;
-        setState({ product, mode, snapshot: payload.snapshot, reason: payload.reason, live: Boolean(payload.live) });
+        setState(current => ({
+          product,
+          mode,
+          snapshot: payload.snapshot,
+          cards: Array.isArray(payload.cards) && payload.cards.length ? payload.cards : current.cards,
+          reason: payload.reason,
+          live: Boolean(payload.live),
+        }));
         setNow(Date.now() / 1000);
         failures = 0;
       } catch (error) {
         if (controller.signal.aborted) return;
         failures++;
-        setState(current => ({ product, mode, snapshot: current.product === product && current.mode === mode ? current.snapshot : null, error: error.status ?? true }));
+        setState(current => ({
+          product,
+          mode,
+          snapshot: current.product === product && current.mode === mode ? current.snapshot : null,
+          cards: current.cards,
+          error: error.status ?? true,
+        }));
       }
       if (isLiveApi || mode === 'market' || failures) {
         timer = setTimeout(poll, Math.min(120_000, (isLiveApi ? 45_000 : 25_000) * 2 ** failures));
       }
     }
     if (isLiveApi || mode === 'market' || product !== initialProduct || epoch) poll();
-    else setState({ product, mode, snapshot: initialSnapshot });
+    else setState(current => ({ ...current, product, mode, snapshot: initialSnapshot }));
     const visible = () => {
       if (document.visibilityState === 'visible' && (isLiveApi || mode === 'market')) refresh(value => value + 1);
     };
@@ -75,7 +93,7 @@ function useFeed({ mode, product, initialSnapshot, initialProduct, enabled }) {
   const stale = snapshot && mode === 'market' && (offline || state.error || now >= snapshot.expiresAt);
   if (stale) snapshot = { ...snapshot, quality:'STALE', quote:null, signal:null,
     scan:{ side:'WAIT', status:'NO_TRADE', reason:'STALE_DATA', overlays:snapshot.scan?.overlays } };
-  return { snapshot, live: Boolean(state.live), loading: enabled && (state.product !== product || state.mode !== mode || !snapshot && !state.reason && !state.error),
+  return { snapshot, cards: state.cards || [], live: Boolean(state.live), loading: enabled && (state.product !== product || state.mode !== mode || !snapshot && !state.reason && !state.error),
     reason: state.reason, error: state.error, offline, now, retry: () => refresh(value => value + 1) };
 }
 
@@ -198,14 +216,18 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
       <section className={styles.compassBar} aria-label="เข็มทิศตลาดและรอบเวลา TFEX">
         <div className={styles.compassCopy}>
           <strong>
-            เข็มทิศตลาด ({product === 'S50' ? 'SET50 Futures' : 'Gold Online'}):{' '}
-            {decision === 'LONG' ? '● โมเมนตัมฝั่งซื้อ — เอื้อหุ้นใหญ่ / ฝั่ง Long' : decision === 'SHORT' ? '● แรงขายกดดัน — ระวังแรงเทขาย / ฝั่ง Short' : '● พักตัวรอสัญญาณชัด — เน้นเฝ้าโซนสำคัญ'}
+            เข็มทิศตลาด ({products.find(p => p.key === product)?.name ?? 'SET50 Index Futures'}):{' '}
+            {decision === 'LONG' ? '● โมเมนตัมฝั่งซื้อ — เอื้อฝั่ง Long' : decision === 'SHORT' ? '● แรงขายกดดัน — เอื้อฝั่ง Short' : '● พักตัวรอสัญญาณชัด — เน้นเฝ้าโซนสำคัญ'}
           </strong>
           <small>
             {demo ? 'โหมด DEMO พรีวิว · ' : ''}
             {product === 'S50'
-              ? 'สายหุ้นไทยใช้ดูทิศตลาด SET50 ก่อนเข้าซื้อหุ้นใหญ่ · PRO VIP ปลดล็อกฟีดสดและแจ้งเตือน'
-              : 'สายทองคำเทรดได้ยาวถึง 03:00 น. เหมาะกับคนทำงานประจำที่เฝ้าจอรอบค่ำ'}
+              ? 'สายหุ้นไทยใช้ดูทิศตลาด SET50 ก่อนเข้าซื้อหุ้นใหญ่ · PRO VIP ปลดล็อกแจ้งเตือนสด'
+              : product === 'GO'
+                ? 'ทองคำ Gold Online เทรดได้ยาวถึง 03:00 น. เหมาะกับสายเฝ้าจอรอบค่ำ'
+                : product === 'SVF'
+                  ? 'โลหะเงิน Silver Online ผันผวนสูง วิ่งคู่ทองคำ เทรดได้ถึง 03:00 น.'
+                  : 'ค่าเงินบาท USD Futures ใช้ป้องกันความเสี่ยงค่าเงินและเก็งกำไรทิศทางดอลลาร์'}
           </small>
         </div>
         <div className={styles.sessionPills}>
@@ -229,23 +251,85 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
       {mode === 'market' && !rights.market && <div className={styles.notice}>ข้อมูล TFEX ใช้สิทธิ์ทดลองหรือ PRO/พันธมิตร <a href={login}>{rights.signedIn ? 'ดูสิทธิ์สมาชิก' : 'เข้าสู่ระบบ LINE'}</a></div>}
       {mode === 'market' && rights.market && feed.reason && !feed.snapshot && <div className={styles.notice} role="status">
         {feed.reason === 'SOURCE_NOT_AUTHORIZED' ? 'ยังไม่มีฟีดที่ได้รับอนุญาตสำหรับโมดูลนี้' : 'รอข้อมูลและเงื่อนไขสัญญาที่ตรวจสอบแล้ว'}</div>}
-      {!embedded && (
-        <div className={styles.markets} role="group" aria-label="เลือกสินค้า TFEX">{products.map(item => <button className={styles.market} type="button" key={item.key}
-          aria-pressed={item.key === product} onClick={() => { setProduct(item.key); onProductChange?.(item.key); }}>
-          <span className={styles.marketIcon}>{item.key === 'S50' ? <Activity size={20}/> : <Coins size={20}/>}</span>
-          <span><b>{item.short}</b><small>{item.name}</small></span>
-        </button>)}</div>
-      )}
+      {/* ─── 4-Contract Live TFEX Command Cards (S50 · GOLD · SILVER · USD) ─── */}
+      <section className={styles.fourCardGrid} aria-label="สแกน 4 สินค้าหลัก TFEX พร้อมแผนและกราฟ">
+        {products.map((item) => {
+          const card = feed.cards.find((c) => c.root === item.key);
+          const selected = product === item.key;
+          const cardPrice = card?.price ?? (selected ? quote?.price : null);
+          const pct = card?.changePercent ?? (selected ? quote?.changePercent : null);
+          const isUp = Number.isFinite(pct) ? pct >= 0 : true;
+          const bias = card?.bias ?? (selected ? (scan?.bias ?? decision) : 'WAIT');
+          const planSummary = card?.plan;
+          const lv = card?.levels;
+          const dec = card?.decimals ?? item.decimals ?? 1;
+          const fmtCard = (v) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : '—');
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className={`${styles.scanCard} ${selected ? styles.scanCardActive : ''}`}
+              aria-pressed={selected}
+              onClick={() => {
+                setProduct(item.key);
+                onProductChange?.(item.key);
+              }}
+            >
+              <div className={styles.scanCardTop}>
+                <div>
+                  <span className={styles.scanCardSym}>{card?.symbol || `${item.key}Z26`}</span>
+                  <small className={styles.scanCardSub}>{item.short}</small>
+                </div>
+                <div className={styles.scanCardBadges}>
+                  <span className={card?.isLive ? styles.livePill : styles.closedPill}>
+                    {card?.isLive ? '● LIVE' : 'ปิดรอบ'}
+                  </span>
+                  <span className={styles.biasPill} data-bias={bias}>
+                    {bias === 'LONG' ? '↗ LONG' : bias === 'SHORT' ? '↘ SHORT' : '◷ WAIT'}
+                  </span>
+                </div>
+              </div>
+
+              <div className={styles.scanCardPriceRow}>
+                <strong className={styles.scanCardPrice}>{fmtCard(cardPrice)}</strong>
+                <span className={isUp ? styles.scanCardUp : styles.scanCardDown}>
+                  {Number.isFinite(pct) ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : '—'}
+                </span>
+              </div>
+
+              {planSummary ? (
+                <div className={styles.scanCardPlanGrid}>
+                  <div><small>{planSummary.isOfficial ? 'โซนเข้า' : 'แนวเข้า'}</small><b>{fmtCard(planSummary.entry)}</b></div>
+                  <div><small>SL</small><b className={styles.scanCardDown}>{fmtCard(planSummary.stop)}</b></div>
+                  <div><small>TP1</small><b className={styles.scanCardUp}>{fmtCard(planSummary.tp1)}</b></div>
+                </div>
+              ) : (
+                <div className={styles.scanCardPlanGrid}>
+                  <div><small>ต้าน R1</small><b>{fmtCard(lv?.r1)}</b></div>
+                  <div><small>VWAP</small><b>{fmtCard(lv?.vwap)}</b></div>
+                  <div><small>รับ S1</small><b>{fmtCard(lv?.s1)}</b></div>
+                </div>
+              )}
+
+              <div className={styles.scanCardFoot}>
+                <span>{selected ? '● กำลังแสดงกราฟด้านล่าง' : 'คลิกดูกราฟ & แผนด้านล่าง →'}</span>
+                {planSummary?.score && <b>{planSummary.score}/100</b>}
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
       <div className={styles.topGrid} aria-busy={feed.loading}>
         <SetupPanel snapshot={snapshot} setup={setup} decision={decision} canCopy={canCopy} quoteHint={quoteHint}/>
         <section id="tfex-chart" className={`${styles.panel} ${styles.chart}`} aria-labelledby="tfex-chart-label">
           <div className={styles.chartHead}>
             <div>
               <div className={styles.moduleTitle}>
-                <h2 id="tfex-chart-label">{contract?.symbol ?? (product === 'GO' ? 'GOZ26' : 'S50Z26')}</h2>
+                <h2 id="tfex-chart-label">{contract?.symbol ?? `${product}Z26`}</h2>
                 {demo ? <DataBadge quality="DEMO"/> : <DataBadge quality={quality}/>}
               </div>
-              <p className={styles.small}>{contract?.name ?? products.find(item => item.key === product).name} · {snapshot.source ?? 'กำลังเชื่อม Settrade TFEX'}</p>
+              <p className={styles.small}>{contract?.name ?? products.find(item => item.key === product)?.name} · {snapshot.source ?? 'กำลังเชื่อม Settrade TFEX'}</p>
             </div>
             <div className={styles.quote}>
               <b>{fmt(quote?.price)}</b>
@@ -259,28 +343,26 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
           </div>
           <div className={styles.chartToolbar}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              {embedded && (
-                <div role="group" aria-label="สลับ SET50 หรือทองคำ">
-                  {products.map(item => (
-                    <button
-                      type="button"
-                      key={item.key}
-                      aria-pressed={item.key === product}
-                      onClick={() => { setProduct(item.key); onProductChange?.(item.key); }}
-                    >
-                      {item.short}
-                    </button>
-                  ))}
-                </div>
-              )}
               <div role="group" aria-label="กรอบเวลากราฟ">{['5m','15m','60m'].map(value =>
                 <button type="button" key={value} aria-pressed={frame === value} onClick={() => setFrame(value)}>{value}</button>)}</div>
             </div>
             <p className={styles.small}>{snapshot.observedAt ? stamp(snapshot.observedAt) : 'กำลังซิงก์เวลาแท่งล่าสุด'}</p>
           </div>
-          {bars.length ? <Chart symbol={contract?.symbol ?? product} bars={bars} overlays={scan?.overlays} setup={setup} theme={theme} frame={frame}/> :
-            <div className={feed.loading ? styles.chartSkeleton : styles.emptyChart} role="status">{feed.loading ? 'กำลังโหลดแท่งราคา…' : 'ยังไม่มีแท่งราคาสำหรับกรอบนี้'}</div>}
-          <div className={styles.chartFoot}><span>Nugaom SuperChart v5.2 · Auto-Fit · EMA · BB · VWAP · RSI · MACD</span><span>Fibonacci · Long/Short 2R · Magnet OHLC · ดับเบิลคลิกเพื่อ Auto-Fit</span></div>
+          {bars.length ? (
+            <Chart
+              symbol={contract?.symbol ?? `${product}Z26`}
+              bars={bars}
+              overlays={scan?.overlays}
+              setup={setup}
+              referencePlan={scan?.referencePlan}
+              theme={theme}
+              frame={frame}
+              precision={contract?.decimals ?? (['SVF', 'USD'].includes(product) ? 2 : 1)}
+            />
+          ) : (
+            <div className={feed.loading ? styles.chartSkeleton : styles.emptyChart} role="status">{feed.loading ? 'กำลังโหลดแท่งราคาจาก Settrade…' : 'ยังไม่มีแท่งราคาสำหรับกรอบนี้'}</div>
+          )}
+          <div className={styles.chartFoot}><span>KLineChart Pro Engine · ลากจุด Fibonacci / Trendline / Channel / 2R ได้อิสระ</span><span>คลิกขวาที่เส้นเพื่อลบ · ดับเบิลคลิกกราฟเพื่อ Auto-Fit</span></div>
         </section>
       </div>
       <div className={styles.toolGrid}>

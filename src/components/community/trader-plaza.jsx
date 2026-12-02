@@ -17,7 +17,7 @@ import NewsEventBoard from './news-event-board.jsx';
 import EventGuideModal from './event-guide-modal.jsx';
 import BgmPlayer from './bgm-player.jsx';
 import PlazaScannerBriefs from './plaza-scanner-briefs.jsx';
-import { NotificationBell, SoundControl } from '../monitor/monitor-provider.jsx';
+import { NotificationBell, SoundControl, useMonitor } from '../monitor/monitor-provider.jsx';
 import TickerMessageBody from './ticker-message.jsx';
 import PlazaNameplate, { PlazaName } from './plaza-nameplate.jsx';
 import BroadcastComposer, { BroadcastRibbon } from './plaza-broadcast.jsx';
@@ -157,6 +157,7 @@ const AMBIENT_MOTES = [
 
 export default function TraderPlaza({ initialSnapshot }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const monitor = useMonitor();
   const [timeOfDay, setTimeOfDay] = useState(initialSnapshot.timeOfDay || 'night');
   const [appearance, setAppearance] = useState(initialSnapshot.viewer.appearance);
   const [zoom, setZoom] = useState(0.65);
@@ -397,10 +398,29 @@ export default function TraderPlaza({ initialSnapshot }) {
     } catch {}
   }, [viewer.authenticated, viewer.hasSavedAvatar, viewer.gmKind, initialSnapshot.viewer.appearance]);
 
+  const speakBroadcast = useCallback((item) => {
+    if (!item?.body) return;
+    const prefix = item.cost === 0 ? `ประกาศจาก จีเอ็ม ${item.alias || 'ทีมงาน'}` : `ประกาศจาก ${item.alias || 'สมาชิก'}`;
+    const script = `${prefix} ${String(item.body).trim()}`;
+    playPlazaChime('bell');
+    if (monitor?.speak) {
+      monitor.speak(script, () => {}, () => true, `plaza-gm:${item.seq || Date.now()}`);
+    } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(script);
+        u.lang = 'th-TH';
+        window.speechSynthesis.speak(u);
+      } catch {}
+    }
+  }, [monitor]);
+
   useEffect(() => {
     if (!activeBroadcast) return;
-    if (soundPreference(window.localStorage)) playPlazaChime('ding');
-  }, [activeBroadcast]);
+    if (soundPreference(window.localStorage)) {
+      speakBroadcast(activeBroadcast);
+    }
+  }, [activeBroadcast, speakBroadcast]);
 
   const syncPresence = useCallback(async (nextPos, nextFacing, nextEmote = '', customBubble = null, extra = {}) => {
     if (typeof window === 'undefined') return;
@@ -1088,7 +1108,7 @@ export default function TraderPlaza({ initialSnapshot }) {
                 onClick={() => setMobileLabels(show => !show)}>ป้ายชื่อ</button>
             </div>
             {fullscreen && <button type="button" autoFocus className={styles.leaveFullscreen} onClick={leaveFullscreen}>✕ ออกจากเต็มจอ</button>}
-            {activeBroadcast && <BroadcastRibbon key={activeBroadcast.seq} announcement={activeBroadcast} onFinished={finishBroadcast} />}
+            {activeBroadcast && <BroadcastRibbon key={activeBroadcast.seq} announcement={activeBroadcast} onFinished={finishBroadcast} onSpeak={speakBroadcast} />}
 
             <div className={styles.emoteOverlay} role="toolbar" aria-label="อีโมตด่วน">
               {EMOTES.map(em => (

@@ -1,46 +1,34 @@
 'use client';
 
 import { useMemo } from 'react';
-import NugaomProChart from '../charts/nugaom-pro-chart.jsx';
+import NugaomKLineChart from '../charts/nugaom-kline-chart.jsx';
 
-export default function TfexChart({ bars = [], overlays = null, setup = null, theme = 'dark', frame = '15m', symbol = 'TFEX' }) {
+export default function TfexChart({ bars = [], overlays = null, setup = null, referencePlan = null, theme = 'dark', frame = '15m', symbol = 'TFEX', precision = 1 }) {
   const plan = useMemo(() => {
-    if (!setup || !Number.isFinite(setup.entry)) return null;
+    const src = setup && Number.isFinite(setup.entry) ? setup : (referencePlan && Number.isFinite(referencePlan.entry) ? referencePlan : null);
+    if (!src) return null;
     return {
-      side: setup.side,
-      entry: setup.entry,
-      entryZone: setup.zone,
-      trigger: setup.trigger,
-      stop: setup.stop,
-      tp1: setup.tp1,
-      tp2: setup.tp2,
+      side: src.side,
+      entry: src.entry,
+      entryZone: src.zone,
+      trigger: src.trigger,
+      stop: src.stop,
+      tp1: src.tp1,
+      tp2: src.tp2,
     };
-  }, [setup]);
+  }, [setup, referencePlan]);
 
   return (
-    <NugaomProChart
+    <NugaomKLineChart
       symbol={symbol}
       timeframe={frame}
       bars={bars}
       theme={theme}
       timeZone="Asia/Bangkok"
-      pricePrecision={1}
-      minMove={0.1}
-      height={500}
+      pricePrecision={precision}
+      height={520}
       plan={plan}
-      overlays={overlays}
-      initialToggles={{
-        ema: true,
-        bb: false,
-        vwap: true,
-        plan: true,
-        smc: false,
-        pivots: false,
-        volume: true,
-        rsi: false,
-        macd: false,
-      }}
-      ariaLabel={`กราฟแท่งเทียน ${symbol} ${frame} พร้อมระดับราคาและเส้น EMA`}
+      ariaLabel={`กราฟ KLineChart Pro ${symbol} ${frame} พร้อมเครื่องมือวาดและอินดิเคเตอร์`}
     />
   );
 }
