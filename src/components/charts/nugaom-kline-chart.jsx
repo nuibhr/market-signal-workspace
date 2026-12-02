@@ -388,13 +388,16 @@ function toKLineBars(rawBars) {
     } else {
       continue;
     }
+    const vol = Number.isFinite(Number(bar.volume)) ? Number(bar.volume) : 0;
+    const avgP = (open + Math.max(high, open, close) + Math.min(low, open, close) + close) / 4;
     byTs.set(ts, {
       timestamp: ts,
       open,
       high: Math.max(high, open, close),
       low: Math.min(low, open, close),
       close,
-      volume: Number.isFinite(Number(bar.volume)) ? Number(bar.volume) : 0,
+      volume: vol,
+      turnover: vol * avgP,
     });
   }
   return [...byTs.values()].sort((a, b) => a.timestamp - b.timestamp);
@@ -454,6 +457,7 @@ export default function NugaomKLineChart({
   const [fullscreen, setFullscreen] = useState(false);
   const [fxOpen, setFxOpen] = useState(false);
   const [shotStatus, setShotStatus] = useState('');
+  const [chartReady, setChartReady] = useState(0);
 
   const dataList = useMemo(() => toKLineBars(bars), [bars]);
   const precision = Number.isFinite(pricePrecision) ? pricePrecision : 1;
@@ -587,6 +591,7 @@ export default function NugaomKLineChart({
       chart.setOffsetRightDistance(96);
       chart.setBarSpace(10);
       chart.setPriceVolumePrecision(precision, 0);
+      setChartReady((v) => v + 1);
 
       observer = new ResizeObserver(() => {
         try { chart.resize(); } catch {}
@@ -607,10 +612,10 @@ export default function NugaomKLineChart({
     };
   }, [theme, timeZone]);
 
-  // Apply data & precision smoothly
+  // Apply data & precision smoothly (fires reliably once chartReady > 0 AND on any symbol/frame/data change)
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart) return;
+    if (!chart || !chartReady) return;
     chart.setPriceVolumePrecision(precision, 0);
     if (dataList.length) {
       chart.applyNewData(dataList);
@@ -618,34 +623,34 @@ export default function NugaomKLineChart({
       chart.setOffsetRightDistance(96);
       chart.scrollToRealTime(0);
     }
-  }, [dataList, precision]);
+  }, [chartReady, symbol, timeframe, dataList, precision]);
 
   // Sync chart style & Y-axis scale mode
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart) return;
+    if (!chart || !chartReady) return;
     chart.setStyles({
       candle: { type: chartType },
       yAxis: { type: scaleType },
     });
-  }, [chartType, scaleType]);
+  }, [chartReady, chartType, scaleType]);
 
   // Sync Main-Pane Overlays (EMA, BOLL, AVP/VWAP)
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart) return;
+    if (!chart || !chartReady) return;
     try { chart.removeIndicator('candle_pane', 'EMA'); } catch {}
     try { chart.removeIndicator('candle_pane', 'BOLL'); } catch {}
     try { chart.removeIndicator('candle_pane', 'AVP'); } catch {}
     if (showEma) chart.createIndicator({ name: 'EMA', calcParams: [20, 50, 200] }, true, { id: 'candle_pane' });
     if (showBoll) chart.createIndicator({ name: 'BOLL', calcParams: [20, 2] }, true, { id: 'candle_pane' });
     if (showVwap) chart.createIndicator('AVP', true, { id: 'candle_pane' });
-  }, [showEma, showBoll, showVwap, dataList.length]);
+  }, [chartReady, symbol, timeframe, showEma, showBoll, showVwap, dataList]);
 
   // Sync Sub-Pane Indicators (VOL, RSI, MACD, KDJ)
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart) return;
+    if (!chart || !chartReady) return;
     const syncSub = (key, name, enabled, heightPx) => {
       const existing = paneIdsRef.current[key];
       if (enabled && !existing) {
@@ -660,12 +665,12 @@ export default function NugaomKLineChart({
     syncSub('macd', 'MACD', showMacd, 96);
     syncSub('kdj', 'KDJ', showKdj, 96);
     try { chart.resize(); } catch {}
-  }, [showVol, showRsi, showMacd, showKdj, dataList.length]);
+  }, [chartReady, showVol, showRsi, showMacd, showKdj]);
 
   // Sync Active Trade Plan Overlay (Entry / SL / TP1 / TP2)
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart) return;
+    if (!chart || !chartReady) return;
     if (planOverlayIdRef.current) {
       try { chart.removeOverlay(planOverlayIdRef.current); } catch {}
       planOverlayIdRef.current = null;
@@ -685,7 +690,7 @@ export default function NugaomKLineChart({
       });
       if (typeof id === 'string') planOverlayIdRef.current = id;
     }
-  }, [showPlan, plan, dataList]);
+  }, [chartReady, symbol, timeframe, showPlan, plan, dataList]);
 
   // Trigger interactive KLineChart drawing tool
   const activateDrawingTool = useCallback((toolId) => {

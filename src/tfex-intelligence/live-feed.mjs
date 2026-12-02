@@ -70,7 +70,7 @@ export async function loadLiveTfexQuotes({ env = process.env, force = false } = 
         const contract = front[root];
         if (!contract) continue;
         try {
-          const q = await client.getQuote(contract.symbol);
+          const q = await client.getQuote(contract.symbol).catch(() => null);
           if (q && Number.isFinite(q.price) && q.price > 0) {
             quotes.push({
               root,
@@ -87,6 +87,32 @@ export async function loadLiveTfexQuotes({ env = process.env, force = false } = 
               observedAt: q.observedAt ?? null,
               source: q.source || 'Settrade TFEX Open API',
             });
+          } else {
+            // Pre-Open / auction fallback: derive latest real closed candle price so card never displays blank —
+            await wait(140);
+            const c1d = await client.getCandles(contract.symbol, '1d', 5).catch(() => null);
+            const bars = normalizeBarList(c1d?.bars);
+            const last = bars.at(-1);
+            const prev = bars.length >= 2 ? bars.at(-2) : null;
+            if (last && Number.isFinite(last.close) && last.close > 0) {
+              const chg = prev && prev.close > 0 ? Number((last.close - prev.close).toFixed(2)) : null;
+              const pct = prev && prev.close > 0 ? Number(((chg / prev.close) * 100).toFixed(2)) : null;
+              quotes.push({
+                root,
+                symbol: contract.symbol,
+                name: contract.name,
+                price: last.close,
+                change: chg,
+                changePercent: pct,
+                bid: q?.bid ?? null,
+                ask: q?.ask ?? null,
+                volume: last.volume ?? null,
+                openInterest: q?.openInterest ?? null,
+                marketStatus: q?.marketStatus || 'Pre-Open',
+                observedAt: null,
+                source: 'Settrade TFEX Open API (ปิดล่าสุด)',
+              });
+            }
           }
         } catch {
           // Keep partial success if one symbol is temporarily unavailable
