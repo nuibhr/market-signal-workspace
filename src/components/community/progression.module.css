@@ -34,6 +34,7 @@
 .petRow img {width:45px;height:44px;object-fit:contain;}
 .petRow em {margin-inline-start:auto;}
 .homeButton {justify-self:start;padding-inline:14px;}
+.homeButton:disabled {opacity:.7;cursor:default;}
 .tabs {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 13px;}
 .tabs button:focus-visible,.panel button:focus-visible {outline:3px solid #ecc870;outline-offset:2px;}
 .wardrobeDialog {width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border:none;color:#e6edde;}

@@ -6,6 +6,8 @@ The product's core promise is traceable signal evidence: every generated signal 
 
 ## Project status
 
+**NUGAOM WORLD 2.0** is playable at `/community` on the development branch. Its [world guide](docs/world-2/README.md) covers the fountain district, career paths, companions, and local setup.
+
 This repository has product research, a Next.js trading workspace with Lightweight Charts, and server-side read-only Settrade, FMP, Twelve Data Forex candidate, and Binance Spot adapters. The workspace requests real 15m, 1H, 4H or 1D candles for selected Thai/DR instruments through Settrade when credentials and coverage allow it. US stock charts use FMP EOD candles; intraday US candles remain unavailable. The AutoPick ledger scans the in-app SET100 + mai universe (150 names) and DR universe (141 names) across the applicable session, with per-symbol coverage and retries; an optional Nasdaq-100 daily-close pilot is also gated by source configuration and durable storage. US events are EOD-based and may arrive after the session, not as live intraday alerts. Other displayed prices remain labeled DEMO or unavailable. A local Ollama model can explain selected technical snapshots. The on-demand Market Scanner checks up to six Thai/DR symbols per request; Multi-TF compares candle intervals, and Volume Pulse is derived from OHLCV rather than net Fund Flow. The News window can show MarketDX theme articles locally when configured; public display rights still need confirmation. Browser-speech preview and analyst/marketing chat remain demos, Fund Flow awaits a licensed feed, and the web notification toast works only while a member has the app open.
 
 - `docs/alphasigs-ux-audit.md` — reference product review and adaptation blueprint.

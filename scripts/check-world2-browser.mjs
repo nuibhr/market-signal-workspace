@@ -11,7 +11,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const { chromium, webkit, devices } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const sharp = require('sharp');
 const dir = await mkdtemp(join(tmpdir(), 'world2-browser-'));
 const artifacts = resolve(process.env.WORLD_QA_OUT || dir + '-results');
@@ -53,6 +53,16 @@ function watch(page) {
 }
 const button = (page, name) => page.getByRole('button',{name,exact:true});
 const sheet = page => page.locator('dialog[open]');
+async function checkWardrobeLayout(wardrobe) {
+  const layout = await wardrobe.evaluate(dialog => {
+    const card=dialog.firstElementChild;
+    const buttons=[...dialog.querySelectorAll('nav button')];
+    return {overflow:card.scrollWidth-card.clientWidth, heights:buttons.map(el=>el.getBoundingClientRect().height)};
+  });
+  assert.ok(layout.overflow<=1,'wardrobe fits inside the dialog');
+  assert.equal(layout.heights.length,4);
+  assert.ok(layout.heights.every(height=>height>=44),'wardrobe menu has 44px touch targets');
+}
 async function picture(page,name) {
   const png = await page.screenshot({timeout:18000});
   await sharp(png).webp({quality:83}).toFile(join(artifacts,name+'.webp'));
@@ -78,6 +88,8 @@ async function frameSample(page) {
   }));
 }
 async function measure(page,width) {
+  await page.bringToFront();
+  await page.waitForFunction(()=>performance.getEntriesByName('first-contentful-paint').length>0, null, {timeout:5000});
   const perf = await page.evaluate(() => {
     const map = document.querySelector('[data-city-self]').closest('[tabindex]').getBoundingClientRect();
     const resources = performance.getEntriesByType('resource');
@@ -92,9 +104,11 @@ async function measure(page,width) {
   assert.equal(perf.documentWidth,width,'horizontal overflow');
   assert.ok(perf.firstViewMapHeight >= 165,'Visible map on entry at '+width+'px: '+perf.firstViewMapHeight+'px');
   if (width <= 430) {
-    const linkRows = await page.getByRole('navigation',{name:'เลือกหน้าตลาด'}).locator('a').evaluateAll(links =>
-      new Set(links.map(link=>Math.round(link.getBoundingClientRect().top))).size);
-    assert.equal(linkRows,1,'market links share a single horizontally scrollable row');
+    const rowSpread = await page.getByRole('navigation',{name:'เลือกหน้าตลาด'}).locator('a').evaluateAll(links => {
+      const centers=links.map(link=>{ const r=link.getBoundingClientRect(); return r.top+r.height/2; });
+      return Math.max(...centers)-Math.min(...centers);
+    });
+    assert.ok(rowSpread<=1,'market links share a single horizontally scrollable row');
   }
   await page.locator('[data-city-self]').evaluate(el=>el.closest('[tabindex]').scrollIntoView({block:'center',behavior:'instant'}));
   perf.frames = await frameSample(page);
@@ -126,7 +140,7 @@ try {
   await button(a,'เครื่องมือลาน ▴').click();
   check('Desktop layout and simulated crowd');
   await button(a,'แต่งตัวละคร').click();
-  const wardrobe = a.getByRole('dialog',{name:/ตู้เสื้อผ้า/});
+  const wardrobe = a.getByRole('dialog',{name:'ตัวละครและคู่หูของฉัน'});
   await wardrobe.getByRole('button').filter({hasText:'ผ้าคลุมนักสำรวจคลอง'}).click();
   await wardrobe.getByRole('button',{name:/สวมชุดและบันทึกเข้าลาน/}).click();
   await wardrobe.waitFor({state:'hidden'});
@@ -136,20 +150,32 @@ try {
 
   await button(a,'คลาสและคู่หู').click();
   const classes=wardrobe.getByRole('region',{name:'เส้นทางคลาส'});
+  await checkWardrobeLayout(wardrobe);
   await classes.getByRole('button',{name:/จับจังหวะ/}).click();
   assert.ok(await classes.getByRole('button',{name:/นักวางแผน TFEX/}).isDisabled());
   await classes.getByRole('button',{name:/นักล่าแนวโน้ม/}).click();
   await picture(a,'class-path');
   await button(wardrobe,'คู่หู').click();
   await wardrobe.locator('[data-species=bull]').click();
-  assert.equal(await wardrobe.getByRole('button',{name:/สวมชุดและบันทึกเข้าลาน/}).count(),0);
+  assert.equal(await button(wardrobe,'บันทึกคู่หูที่เลือก').count(),0);
   await wardrobe.locator('[data-species=owl]').click();
-  await wardrobe.getByRole('button',{name:/สวมชุดและบันทึกเข้าลาน/}).click();
+  await button(wardrobe,'บันทึกคู่หูที่เลือก').click();
   await wardrobe.waitFor({state:'hidden'});
   const stored=JSON.parse((await storage.first('SELECT appearance FROM community_avatars WHERE member_id=?',member.id)).appearance);
   assert.equal(stored.job,'trend_hunter'); assert.equal(stored.pet,'owl');
   assert.equal((await storage.first('SELECT pet_type FROM community_pet_companions WHERE member_id=?',member.id)).pet_type,'owl');
   check('Career rank gate, unlocked class, collection price, and one companion in wardrobe and nursery');
+  await button(a,'คลาสและคู่หู').click();
+  await button(wardrobe,'คู่หู').click();
+  await button(wardrobe,'ดูแลคู่หูที่บ้าน').click();
+  const home=a.getByRole('dialog',{name:/บอร์ดกิจกรรมกลางลาน/});
+  const petting=home.getByRole('button',{name:/ลูบหัวน้อง/});
+  await petting.click();
+  await home.getByText(/ลูบหัว.*แล้ว · \+15 EXP/).first().waitFor();
+  assert.equal((await storage.first('SELECT exp FROM community_pet_companions WHERE member_id=?',member.id)).exp,15);
+  assert.ok(await petting.isDisabled(),'petting becomes unavailable during its cooldown');
+  await button(home,'ปิดบอร์ดกิจกรรม').click();
+  check('Three taps from plaza to pet care; petting persists EXP and a cooldown');
 
   const mobile = await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
   const b = await mobile.newPage(); watch(b); await pageReady(b);
@@ -178,8 +204,9 @@ try {
   await b.waitForFunction(old=>document.querySelector('[data-city-self]').getAttribute('style')!==old,oldPos);
   check('Mobile ground tap, guest progress, reload and journal');
   await button(b,'คลาสและคู่หู').tap();
-  const mobileCloset=b.getByRole('dialog',{name:/ตู้เสื้อผ้า/});
+  const mobileCloset=b.getByRole('dialog',{name:'ตัวละครและคู่หูของฉัน'});
   await button(mobileCloset,'คู่หู').tap();
+  await checkWardrobeLayout(mobileCloset);
   await mobileCloset.locator('[data-species=owl]').scrollIntoViewIfNeeded();
   assert.equal(await b.evaluate(()=>document.documentElement.scrollWidth),390);
   await picture(b,'mobile-pets');
@@ -226,6 +253,9 @@ try {
   const small = await browser.newContext({viewport:{width:360,height:800},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
   const phone = await small.newPage(); watch(phone); await pageReady(phone);
   await measure(phone,360);
+  await button(phone,'คลาสและคู่หู').tap();
+  await checkWardrobeLayout(sheet(phone));
+  await button(sheet(phone),'ปิดตู้เสื้อผ้า').tap();
   assert.equal(await phone.locator('[data-site=tree] img').evaluate(el=>getComputedStyle(el).animationName),'none');
   await button(phone,'เปิดสมุดสำรวจ').tap(); await button(phone,'ไปที่ป้าบัว').tap();
   await button(phone,'รับปากช่วยป้าบัว').tap(); await button(phone,'ไปที่ม้านั่งจำปา').tap();
@@ -239,12 +269,35 @@ try {
     await device.close();
   }
   check('Visible map and no document overflow at 360, 390, 430, 1280, 1440 and 1920px');
-  for (const path of ['/thai','/tfex','/dr','/us']) {
+  for (const path of ['/thai','/tfex','/dr','/us','/research']) {
     assert.equal((await desktop.request.get(origin+path)).status(),200,path);
   }
   assert.equal((await mobile.request.post(origin+'/api/community/economy',{headers:{origin},data:{action:'city_discover',stamp:'canal-letter'}})).status(),401);
   assert.equal((await desktop.request.post(origin+'/api/community/economy',{headers:{origin:'https://unrelated.invalid'},data:{action:'city_discover',stamp:'canal-letter'}})).status(),403);
-  check('Four existing market routes and API access controls');
+  check('Four scanner routes, Research Studio and API access controls');
+  if (process.env.WORLD_QA_WEBKIT === '1') {
+    const safari = await webkit.launch();
+    try {
+      const iphone = await safari.newPage({...devices['iPhone 13'],deviceScaleFactor:1,reducedMotion:'reduce'});
+      watch(iphone); await pageReady(iphone);
+      await button(iphone,'คลาสและคู่หู').tap();
+      await button(sheet(iphone),'คู่หู').tap();
+      await checkWardrobeLayout(sheet(iphone));
+      assert.equal(await sheet(iphone).locator('[data-species]').count(),3);
+      await picture(iphone,'webkit-pets');
+      await button(sheet(iphone),'ปิดตู้เสื้อผ้า').tap();
+      await button(iphone,'เปิดสมุดสำรวจ').tap(); await button(iphone,'ไปที่ป้าบัว').tap();
+      await button(iphone,'รับปากช่วยป้าบัว').tap();
+      await sheet(iphone).getByText('ค้นพบ 1 / 3').waitFor();
+      await iphone.reload(); await button(iphone,'สมุดสำรวจของฉัน').tap();
+      await sheet(iphone).getByText('ค้นพบ 1 / 3').waitFor();
+      const width=await iphone.evaluate(()=>({viewport:innerWidth,document:document.documentElement.scrollWidth}));
+      assert.equal(width.document,width.viewport);
+      await writeFile(join(artifacts,'webkit.json'),JSON.stringify({engine:await safari.version(),device:'iPhone 13 (emulated)',width,
+        checks:['touch wardrobe tabs and three species','44px wardrobe menu','guest chapter after reload','no horizontal overflow']},null,2)+'\n');
+      check('WebKit iPhone emulation, touch wardrobe, pets and guest journal restoration');
+    } finally { await safari.close(); }
+  }
   assert.deepEqual(errors,[]);
   await writeFile(join(artifacts,'measurements.json'),JSON.stringify({engine:await browser.version(),results,checks,pageErrors:errors},null,2)+'\n');
   console.log('Artifacts',artifacts);

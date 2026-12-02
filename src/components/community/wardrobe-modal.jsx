@@ -40,8 +40,10 @@ export default function WardrobeModal({
   onOpenEventBoard,
 }) {
   const [draft, setDraft] = useState(() => restrictGmLook({ job: 'novice', ...initialAppearance }, viewer.gmKind));
+  const initialDraft = useRef(draft);
   const [section, setSection] = useState(initialSection);
   const [chooseCompanion, setChooseCompanion] = useState(false);
+  const unsaved = chooseCompanion || Object.keys(draft).some(key => draft[key] !== initialDraft.current[key]);
   const dialog = useRef(null);
   useEffect(() => {
     const node = dialog.current;
@@ -164,13 +166,13 @@ export default function WardrobeModal({
   }
 
   return (
-    <dialog ref={dialog} className={`${styles.modalBackdrop} ${progression.wardrobeDialog}`} onCancel={onClose} aria-label="ตู้เสื้อผ้า อาชีพ และฉายา">
+    <dialog ref={dialog} className={`${styles.modalBackdrop} ${progression.wardrobeDialog}`} onCancel={onClose} aria-labelledby="wardrobe-heading">
       <div className={styles.modalCard}>
         <div className={styles.modalHeader}>
           <div>
-            <h3>ตัวละครและคู่หูของฉัน</h3>
+            <h3 id="wardrobe-heading">ตัวละครและคู่หูของฉัน</h3>
             <p className={styles.sectionSub}>
-              {viewer.rank?.emblem || '🌱'} {viewer.rank?.label || 'นักฝึกหัด'} · Lv.{viewer.level} · 🪙 เหรียญนักออม: <strong style={{ color: '#fde68a' }}>{coins} เหรียญ</strong> (ใช้ปลดล็อกชุดและสัตว์เลี้ยงได้ทันที!)
+              เลเวลเมือง {viewer.level} · <strong style={{ color: '#fde68a' }}>{coins} เหรียญนักออม</strong>
             </p>
           </div>
           <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="ปิดตู้เสื้อผ้า">
@@ -219,7 +221,8 @@ export default function WardrobeModal({
               ? 'GM สูงสุดสวมของได้ทุกชิ้นโดยไม่ใช้เหรียญ'
               : 'GM สวมหมวกและของถือสามัญ ชุดนักเดินทาง และพาแมวกวักได้ฟรี'}</small>}
             {section==='class' ? <ClassPathPanel selected={draft.job} viewer={viewer} onChoose={job=>setDraft(d=>({...d,job}))} /> :
-              section==='pets' ? <PetCollectionPanel selected={draft.pet} viewer={viewer} pet={petCompanion} onChoose={choosePet} /> :
+              section==='pets' ? <PetCollectionPanel selected={draft.pet} viewer={viewer} pet={petCompanion} onChoose={choosePet}
+                unsaved={unsaved} onCare={() => { onClose(); onOpenEventBoard('petcare'); }} /> :
               section==='gear' ? <GearMenu draft={draft} setDraft={setDraft} viewer={viewer} onUnlocked={onCoinUnlocked} /> : <>
             <div className={styles.formRow2}>
               <label className={styles.field}>
@@ -410,7 +413,8 @@ export default function WardrobeModal({
             ) : (
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', paddingTop: 4 }}>
                 <button type="submit" className={styles.btnPrimary} disabled={saving || gearLocked}>
-                  {gearLocked ? 'แลกหรือถอดชิ้นที่ยังไม่มีเพื่อบันทึก' : saving ? 'กำลังบันทึก…' : '✨ สวมชุดและบันทึกเข้าลาน'}
+                  {gearLocked ? 'แลกหรือถอดชิ้นที่ยังไม่มีเพื่อบันทึก' : saving ? 'กำลังบันทึก…'
+                    : section === 'class' ? 'บันทึกคลาสที่เลือก' : section === 'pets' ? 'บันทึกคู่หูที่เลือก' : '✨ สวมชุดและบันทึกเข้าลาน'}
                 </button>
                 <button type="button" className={styles.btnGhost} onClick={onClose}>
                   ยกเลิก

@@ -46,11 +46,14 @@ export function PetBond({ pet }) {
   </div>;
 }
 
-export function PetCollectionPanel({ selected, viewer, pet, onChoose }) {
+export function PetCollectionPanel({ selected, viewer, pet, onChoose, unsaved, onCare }) {
   return <section className={styles.panel} aria-label="คอลเลกชันคู่หู">
     <div className={styles.lead}><span>คู่หูที่เลี้ยงอยู่</span><h4>{pet?.petName || companionSpecies[0].defaultName}</h4>
       <p>{pet?.petLabel || companionSpecies[0].name} · เลเวลเมืองของคุณ {viewer.level || 1}</p></div>
     <PetBond pet={pet} />
+    <button type="button" className={styles.homeButton} disabled={unsaved} onClick={onCare}>
+      {unsaved ? 'บันทึกที่เลือกก่อนเข้าบ้านคู่หู' : 'ดูแลคู่หูที่บ้าน'}
+    </button>
     <h5>เลือกเพื่อนร่วมทาง</h5>
     <div className={styles.species}>{companionSpecies.map(species=>{
       const owned=viewer.ownedItems?.includes('pet:'+species.id);

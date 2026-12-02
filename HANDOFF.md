@@ -7,7 +7,9 @@
 
 ## Branch preview · NUGAOM WORLD 2.0
 
-Branch `feature/nugaom-world-2` starts at GitHub commit `2e28c97`. The first slice extends the existing Trader Plaza at `/community`. Development and verification use an isolated worktree and local database. Art direction lives in [the World Art Bible](docs/world-2/art-bible.md).
+**Development branch, 2 Dec 2026:** `feature/nugaom-world-2` is based on `5791823` of `fix/cloudflare-login-demo-scanner-ai`, including Global Research Studio. The existing `/community` plaza now has three career paths, a shared wardrobe and pet home, a layered traveler, and a three-part gardener story. Preview locally on port 3142 using the [World setup, architecture and file guide](docs/world-2/README.md).
+
+The four source sheets and their import instructions are in the [Game Art Bible](docs/world-2/art-bible.md). [Verification and screenshots](docs/world-2/verification.md) cover the separate local database, two signed-in players, mobile layouts and render timings. The deployment record below belongs to the existing service.
 
 ---
 
