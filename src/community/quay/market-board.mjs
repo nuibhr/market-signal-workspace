@@ -16,11 +16,11 @@ const fail=(code,status=409)=>{throw new RequestError(code,status);};
 function evidence(){
   try{return JSON.parse(process.env.CANONICAL_DISPLAY_RIGHTS_JSON||'{}')||{};}catch{return {};}
 }
-function calendar(market,now){
+export function marketBoardCalendar(market,now){
   const day=expectedThaiDailySession(now);
   return day?{verified:true,closeAt:new Date(candleClosedAt({time:day},'1d',market)).toISOString()}:null;
 }
-async function sharedInputs(rights,now){
+export async function sharedMarketInputs(rights,now){
   const key=round(rights);
   if(!Object.keys(rights).some(provider=>displayRights(rights,'thai',provider,now)==='CONFIRMED'))return [];
   if(!shared.entry||shared.entry.key!==key||shared.entry.until<=now||shared.entry.at>now){
@@ -63,7 +63,7 @@ async function readJournal(identity) {
   const rows=await storage.all('SELECT day,plan_json,points,submitted FROM quay_market_journal WHERE profile=? ORDER BY day DESC LIMIT 7',identity.id);
   return rows.map(row=>({day:row.day,points:row.points,submitted:row.submitted,plan:JSON.parse(row.plan_json)}));
 }
-export async function marketBoard(identity,now=Date.now(),load=sharedInputs) {
+export async function marketBoard(identity,now=Date.now(),load=sharedMarketInputs) {
   const day=cityDay(now),task=marketTaskFor(day),tier=tierFor(identity);
   const [journal,progress]=await Promise.all([readJournal(identity),marketSummary(identity)]);
   const base={day,task,journal,progress};
@@ -71,11 +71,11 @@ export async function marketBoard(identity,now=Date.now(),load=sharedInputs) {
   if(journal.some(entry=>entry.day===day))return {...base,status:'COMPLETE'};
   const rights=evidence();
   const inputs=await load(rights,now);
-  const projected=projectEnvelope(inputs,{market:'thai',tier,now,calendar,evidence:rights});
+  const projected=projectEnvelope(inputs,{market:'thai',tier,now,calendar:marketBoardCalendar,evidence:rights});
   const group=comparables(projected,now);
   if(!group) return {...base,status:'UNAVAILABLE'};
   const [asOf,rows]=group;
-  const mode=asOf===calendar('thai',now)?.closeAt?'latest':'archive';
+  const mode=asOf===marketBoardCalendar('thai',now)?.closeAt?'latest':'archive';
   const id=hash(JSON.stringify([day,tier,rows,mode]));
   await storage.run('INSERT OR IGNORE INTO quay_market_boards(id,day,tier,rows_json,created,mode) VALUES(?,?,?,?,?,?)',id,day,tier,JSON.stringify(rows),now,mode);
   return {...base,status:'READY',board:{id,mode,rows,asOf,day}};

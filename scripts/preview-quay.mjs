@@ -28,7 +28,9 @@ const env={
   SESSION_SECRET:randomBytes(40).toString('hex'),
   QUAY_PLAYTEST_KEY:key,
 };
-const archivePath=process.argv[4],rightsPath=process.argv[5];
+const options=process.argv.slice(4);
+if(options.includes('--rpg-demo'))env.QUAY_RPG_DEMO='true';
+const [archivePath,rightsPath]=options.filter(option=>option!=='--rpg-demo');
 if(Boolean(archivePath)!==Boolean(rightsPath))throw Error('Pass both a read-only scanner archive and its rights configuration.');
 if(archivePath){
   const {displayRights}=await import('../src/market-data/contracts/v1/pipeline.mjs');
@@ -87,7 +89,7 @@ for(let attempt=0;attempt<50&&child.exitCode===null;attempt++){
     const check=await fetch(origin+'/api/health',{signal:AbortSignal.timeout(750)});
     if(check.ok && (await check.json()).status==='ok'){
       console.log('Guest '+origin+'/community');
-      for(const player of ['a','b']) console.log('Player '+player.toUpperCase()+' '+origin+'/api/community/quay/preview?player='+player+'&key='+key);
+      for(const player of ['a','b']) console.log('Player '+player.toUpperCase()+' '+origin+'/api/community/quay/preview?player='+player+'&key='+key+(env.QUAY_RPG_DEMO==='true'?'&panel=rpg':''));
       break;
     }
   }catch{}

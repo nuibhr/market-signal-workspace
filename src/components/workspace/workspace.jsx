@@ -937,6 +937,9 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
 
         <div className="page-content">
           <MarketNavigation current={marketId}/>
+          {marketId==='thai'&&<a className="monitor-account" style={{display:'inline-flex',alignItems:'center',minHeight:44,margin:'4px 0'}}
+            href="/community?panel=rpg&scan=1">สแกนด้วยอุปกรณ์ RPG ↗</a>}
+
           {marketPicker && <nav className="mobile-market-picker" aria-label="เลือกตลาด">
             {MOBILE_MARKET_IDS.map(id => (
               <Link key={id} href={scanDeskHref(id) ?? marketPage(id).href} aria-current={id===marketId?'page':undefined}

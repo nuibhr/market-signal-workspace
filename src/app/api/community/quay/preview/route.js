@@ -27,7 +27,8 @@ export async function GET(request) {
   }
   try {
     const headers=new Headers(privateHeaders);
-    headers.set('Location','/community');
+    const panel=incoming.searchParams.get('panel');
+    headers.set('Location',['rpg','arena'].includes(panel)?'/community?panel='+panel:'/community');
     headers.set('Referrer-Policy','no-referrer');
     const keyPrint=createHash('sha256').update(process.env.QUAY_PLAYTEST_KEY).digest('hex').slice(0,18);
     const lineId='quay-preview-'+keyPrint+'-'+player;

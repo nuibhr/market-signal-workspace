@@ -52,6 +52,7 @@ export default function IdeasBoard({ viewer, guestIdeas = [], onNotice, initialS
     symbol: 'PTT',
     direction: 'LONG',
     timeframe: '1d',
+    rpgReview: false,
     entryPrice: '',
     stopLoss: '',
     targetPrice: '',
@@ -80,6 +81,7 @@ export default function IdeasBoard({ viewer, guestIdeas = [], onNotice, initialS
         symbol: (params.get('symbol') || 'S50Z26').toUpperCase(),
         direction: ['LONG', 'SHORT', 'NEUTRAL'].includes(params.get('direction')) ? params.get('direction') : 'LONG',
         timeframe: params.get('timeframe') || '1d',
+        rpgReview: params.get('rpgReview') === 'fundamental',
         entryPrice: params.get('entry') || '',
         stopLoss: params.get('sl') || '',
         targetPrice: params.get('tp') || '',
@@ -183,6 +185,8 @@ export default function IdeasBoard({ viewer, guestIdeas = [], onNotice, initialS
                 symbol: form.symbol,
                 direction: form.direction,
                 timeframe: form.timeframe,
+                ...(form.rpgReview && form.roomId === 'thai' && ['1d', '1w'].includes(form.timeframe)
+                  ? { rpgReview: 'fundamental' } : {}),
                 entryPrice: form.entryPrice ? Number(form.entryPrice) : null,
                 stopLoss: form.stopLoss ? Number(form.stopLoss) : null,
                 targetPrice: form.targetPrice ? Number(form.targetPrice) : null,
@@ -252,6 +256,11 @@ export default function IdeasBoard({ viewer, guestIdeas = [], onNotice, initialS
             เหตุผล &amp; การคุมความเสี่ยง
             <textarea required minLength={5} maxLength={2000} value={form.thesis} onChange={e => setForm(f => ({ ...f, thesis: e.target.value }))} placeholder="อธิบายโครงสร้างราคา ปริมาณซื้อขาย และจุดตัดขาดทุน..." />
           </label>
+          {form.roomId === 'thai' && ['1d', '1w'].includes(form.timeframe) && (
+            <label><input type="checkbox" checked={form.rpgReview} onChange={e => setForm(f => ({ ...f, rpgReview: e.target.checked }))}/>
+              {' '}บทวิเคราะห์พื้นฐานสำหรับคลาส Value Investor
+            </label>
+          )}
           <button type="submit" className={styles.btnPrimary} disabled={busy} style={{ justifySelf: 'start' }}>
             {busy ? 'กำลังเผยแพร่…' : '🚀 โพสต์ขึ้นกระดานลาน'}
           </button>

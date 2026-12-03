@@ -17,7 +17,9 @@ const tables=['members','ai_credit_accounts','ai_credit_events','ai_conversation
   'telegram_delivery_log','market_playbook_posts','market_playbook_plans','community_pet_companions','tfex_intel_candles','tfex_intel_snapshots','tfex_intel_signals','tfex_intel_events','tfex_intel_preferences','tfex_intel_alerts',
   'community_scan_days','community_avatars','community_coin_wallets','community_coin_ledger','community_owned_items',
   'community_gear_unlocks','quay_profiles','quay_contracts','quay_items','quay_boxes','quay_guesses','quay_market_boards','quay_market_journal',
-  'quay_careers','quay_career_operations','quay_funds','quay_fund_members','quay_fund_votes','quay_fund_deals'];
+  'quay_careers','quay_career_operations','quay_funds','quay_fund_members','quay_fund_votes','quay_fund_deals',
+  'quay_rpg_profiles','quay_rpg_items','quay_rpg_operations','quay_rpg_statements','quay_rpg_arena',
+  'quay_rpg_picks','quay_rpg_votes','quay_rpg_scans'];
 const directory=resolve(process.env.D1_MIGRATION_DIR||'data/d1-migration');
 const quoteName=value=>'"'+value.replaceAll('"','""')+'"';
 function literal(value) {

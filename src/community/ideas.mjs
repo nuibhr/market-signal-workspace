@@ -381,7 +381,12 @@ export async function mutateTradeIdeas(actor, body = {}) {
     if (title.startsWith(WEEKLY_2R_TITLE_PREFIX)) fail('RESERVED_2R_TITLE');
     const thesis = cleanText(body.thesis, 2000, 5);
 
-    const normalized = { action, roomId, market, symbol, direction, timeframe, entryPrice, stopLoss, targetPrice, title, thesis };
+    const fundamental = body.rpgReview === 'fundamental';
+    if (fundamental && (roomId !== 'thai' || market !== 'thai' || !['1d', '1w'].includes(timeframe) || thesis.length < 20)) {
+      fail('INVALID_COMMUNITY_INPUT');
+    }
+    const normalized = { action, roomId, market, symbol, direction, timeframe, entryPrice, stopLoss, targetPrice, title, thesis,
+      ...(fundamental ? { rpgReview: 'fundamental' } : {}) };
     const digest = hash(normalized);
     const prev = await replayOp(actorId, body.operationId, digest);
     if (prev) return prev;
@@ -391,8 +396,8 @@ export async function mutateTradeIdeas(actor, body = {}) {
       op(
         `INSERT INTO community_trade_ideas(
           id, room_id, author_id, market, symbol, direction, timeframe,
-          entry_price, stop_loss, target_price, title, thesis, status, pinned, hidden, created_at, updated_at
-        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'active',0,0,?,?) ON CONFLICT(id) DO NOTHING`,
+          entry_price, stop_loss, target_price, title, thesis, status, pinned, hidden, created_at, updated_at${fundamental ? ', rpg_review' : ''}
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'active',0,0,?,?${fundamental ? ", 'fundamental'" : ''}) ON CONFLICT(id) DO NOTHING`,
         body.operationId, roomId, actorId, market, symbol, direction, timeframe,
         entryPrice, stopLoss, targetPrice, title, thesis, now, now
       ),

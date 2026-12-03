@@ -7,6 +7,8 @@
 
 ## Branch preview · NUGAOM WORLD 2.0
 
+The [Screener RPG and Daily Pick Arena](docs/world-2/screener-rpg.md) are available at `/community?panel=rpg` and `/community?panel=arena`. Migration 38 adds the persistent shop, class unlocks, pet claims, refinement, scan presets, and settlement records. Preview in an isolated SQLite database with `--rpg-demo`. The VPS cron is ready for review and requires a separate production rollout.
+
 The [career academy](docs/world-2/careers.md) is available at `/community?panel=class`. Migration 37 adds six career tracks, a simulated portfolio and rebirth, timed research, and invitation-only simulated funds.
 
 The [market district](docs/world-2/market-district.md) is reachable through the quay gate. The shared city shell handles wardrobe, companions and equipment. Daily investment exercises are permissioned against the existing Thai scanner and add migration 36 for district positions, boards and journals. The same guide contains the isolated archive preview and the capacity plan.

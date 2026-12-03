@@ -1,0 +1,5 @@
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# VPS UTC. Check in Bangkok at 16:30 and retry after EOD ingestion.
+30 9 * * 1-5 root docker exec -i nugaom-workspace-app-1 node - < /opt/nugaom-workspace/deploy/web-vps/run-rpg-arena.mjs >> /var/log/nugaom-rpg-arena.log 2>&1
+5,20,35,50 10-13 * * 1-5 root docker exec -i nugaom-workspace-app-1 node - < /opt/nugaom-workspace/deploy/web-vps/run-rpg-arena.mjs >> /var/log/nugaom-rpg-arena.log 2>&1

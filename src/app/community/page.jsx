@@ -20,5 +20,5 @@ export default async function Page({searchParams}) {
   if(query?.district==='fountain' || query?.coinTopup) {
     return <TraderPlaza initialSnapshot={await getPlazaSnapshot(member)} initialPanel={query.panel} />;
   }
-  return <MarketQuay snapshot={await quayLoadout(member)} initialArea={['gear','class','pets'].includes(query?.panel)?query.panel:undefined} />;
+  return <MarketQuay snapshot={await quayLoadout(member)} initialArea={['gear','class','pets','rpg','arena'].includes(query?.panel)?query.panel:undefined} autoScan={query?.panel==='rpg'&&query?.scan==='1'} />;
 }
