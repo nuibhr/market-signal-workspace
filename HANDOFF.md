@@ -1,11 +1,15 @@
 # Nugaom AI Pick (`market-signal-workspace`) — Agent Handoff
 
-> **Last updated:** 2026-12-01 21:01 ICT (Asia/Bangkok)
-> **Active Branch:** `fix/cloudflare-login-demo-scanner-ai` (deployed GitHub source commit `6fa824e`)
+> **Last updated:** 2026-12-03 ICT (Asia/Bangkok)
+> **Production Branch:** `fix/cloudflare-login-demo-scanner-ai` (deployed GitHub source commit `6fa824e`)
 > **Live Production Release:** `nugaom-workspace-web:20261201-mobile-scan-6fa824e`
 > **Live Domain:** `https://nugaom.io`
 
 ## Branch preview · NUGAOM WORLD 2.0
+
+### 3 Dec 2026 development preview · World social and GM radio
+
+[World social and GM radio](docs/world-2/city-social.md) brings overhead chatrooms, Thai / DR / US research, player shops and the owner GM studio to the waterfront. SQLite and D1 migration 39 adds the listing and research records plus recorded GM announcements. The preview uses an isolated database and authorized historical scanner results. The production release is recorded below.
 
 The [Screener RPG and Daily Pick Arena](docs/world-2/screener-rpg.md) are available at `/community?panel=rpg` and `/community?panel=arena`. Migration 38 adds the persistent shop, class unlocks, pet claims, refinement, scan presets, and settlement records. Preview in an isolated SQLite database with `--rpg-demo`. The VPS cron is ready for review and requires a separate production rollout.
 

@@ -937,6 +937,8 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
 
         <div className="page-content">
           <MarketNavigation current={marketId}/>
+          {['thai','dr','us'].includes(marketId)&&<a className="monitor-account" style={{display:'inline-flex',minHeight:44,alignItems:'center',marginRight:12}}
+            href={'/community?panel='+(selectedAsset?'social':'research')+'&market='+marketId+(selectedAsset?'&symbol='+encodeURIComponent(selectedAsset.symbol):'')}>{selectedAsset?'ตั้งห้องคุย '+selectedAsset.symbol:'ภารกิจเทียบหุ้นในเมือง'} ↗</a>}
           {marketId==='thai'&&<a className="monitor-account" style={{display:'inline-flex',alignItems:'center',minHeight:44,margin:'4px 0'}}
             href="/community?panel=rpg&scan=1">สแกนด้วยอุปกรณ์ RPG ↗</a>}
 

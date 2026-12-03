@@ -11,7 +11,7 @@ const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const coords=point=>({left:point.x,top:point.y,zIndex:Math.round(point.y)});
 const emotes={wave:'👋',heart:'♥',idea:'✦'};
 const keyDirections={ArrowUp:[0,-1],w:[0,-1],ArrowDown:[0,1],s:[0,1],ArrowLeft:[-1,0],a:[-1,0],ArrowRight:[1,0],d:[1,0]};
-function Actor({walker,self,nodes}) {
+function Actor({walker,self,nodes,room,onRoom}) {
   const look=walker.look;
   const rank=walker.progress?.rank||'rookie';
   const hero=look.character==='short';
@@ -30,13 +30,19 @@ function Actor({walker,self,nodes}) {
       {['hat','hand'].map(slot=>gearById.get(look[slot])&&<img key={slot} className={s[slot]} alt="" src={gearById.get(look[slot]).image}/>)}
     </span>
     {look.pet!=='none' && <span className={s.pet} data-form={petForm} style={{'--idle':'url('+atlasRoot+'pet-'+look.pet+(petForm?'-form-'+petForm:'-idle')+'.webp)','--walking':'url('+atlasRoot+'pet-'+look.pet+(petForm?'-form-'+petForm:'-walk')+'.webp)'}}/>}
+    {room&&<button className={s.headSign} aria-label={'เข้าห้อง '+room.title} onClick={()=>onRoom(room.id)}><span>●</span>{room.title}</button>}
     <span className={s.name}>{self?'คุณ':look.alias||'นักเดินทาง'}</span>
     {walker.mood&&<span className={s.mood}>{emotes[walker.mood]}</span>}
   </div>;
 }
-const QuayScene=forwardRef(function QuayScene({world,live,clock,send,onInteract,onNearest,blocked,target,guide,atlasSkill,zoom,muted},ref) {
+const QuayScene=forwardRef(function QuayScene({world,live,clock,send,onInteract,onNearest,blocked,target,guide,atlasSkill,zoom,muted,rooms,onRoom},ref) {
   const zone=world.district||'quay', atMarket=zone==='market';
   const gate=cityZones[zone].gate, destination=otherZone(zone);
+  const roomByActor=new Map();
+  for(const room of rooms){
+    const current=roomByActor.get(room.actorId);
+    if(!current||room.createdAt>current.createdAt)roomByActor.set(room.actorId,room);
+  }
   const stage=useRef(null),terrain=useRef(null),position=useRef(null),camera=useRef(null),intent=useRef(null),hold=useRef(null),keys=useRef(new Set()),pendingPickup=useRef(0);
   const config=useRef({});config.current={live,clock,send,onInteract,onNearest,blocked,zoom,muted};
   const nodes=useRef(new Map());
@@ -176,7 +182,7 @@ const QuayScene=forwardRef(function QuayScene({world,live,clock,send,onInteract,
       {world.ground.map(it=><button type="button" key={it.id} data-ground={it.kind} data-item-id={it.id} data-version={it.version} className={s.loot} data-bound={!!it.bound} style={coords(it)}
         aria-label={'เก็บ '+items[it.kind].name} onClick={()=>walk(it,{kind:'item',item:it})}><span/><img src={itemImage(it.kind)} alt=""/><i>⌄</i></button>)}
       {target&&<span className={s.beacon} style={coords(target)} aria-hidden="true"><MapPin size={21}/></span>}
-      {world.peers.map(p=><Actor key={p.id} walker={p} nodes={nodes}/>)}<Actor self walker={world.self} nodes={nodes}/>
+      {world.peers.map(p=><Actor key={p.id} walker={p} nodes={nodes} room={roomByActor.get(p.id)} onRoom={onRoom}/>)}<Actor self walker={world.self} nodes={nodes} room={roomByActor.get(world.self.id)} onRoom={onRoom}/>
     </div>
   </div>
   <button type="button" className={s.mini} aria-label="เปิดแผนที่และสถานที่" onClick={()=>onInteract({kind:'map'})}>

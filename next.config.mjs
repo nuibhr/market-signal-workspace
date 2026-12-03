@@ -34,5 +34,12 @@ export default {
       { source: '/thai-dividend', destination: '/thai', permanent: true },
     ];
   },
-  async headers() { return [{ source: '/:path*', headers }]; },
+  async headers() {
+    return [
+      { source: '/:path*', headers },
+      { source: '/community', headers: [
+        { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' },
+      ] },
+    ];
+  },
 };

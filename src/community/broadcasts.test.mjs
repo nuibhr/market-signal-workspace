@@ -31,7 +31,8 @@ test('broadcast price, permissions, replay, simultaneous orders and public feed'
     assert.ok(feed.some(row=>row.seq===gm.seq && row.cost===0 && row.body===order.text));
     assert.ok(!feed.some(row=>row.seq===a.seq));
     const gmFeed = await recentGmBroadcasts(a.seq);
-    assert.ok(gmFeed.some(row=>row.seq===gm.seq && row.cost===0 && row.body===order.text));
+    assert.ok(!gmFeed.some(row=>row.seq===gm.seq));
+    await assert.rejects(send({requestId:randomUUID(),expectedCost:0,siteWide:true}),/GM_OWNER_ONLY/);
     assert.ok(!gmFeed.some(row=>row.seq===a.seq));
     assert.equal(eventLabel({ type: 'GM_BROADCAST' }), 'ประกาศจาก GM');
     assert.equal(eventSpeech({ type: 'GM_BROADCAST', alias: 'หนุ่ย', body: order.text }), `จีเอ็มหนุ่ย บอกว่า[[PAUSE:500]]${order.text}`);

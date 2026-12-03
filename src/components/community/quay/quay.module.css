@@ -276,7 +276,8 @@
 @media(max-width:430px){
   .quick button[aria-label="โบกมือ"] {display:none;}
   .marketPortal {padding-inline:12px;}
-  .topControls .online {font-size:0!important;min-width:36px;justify-content:center;padding-inline:7px;}
+  .topControls .online {min-width:44px;justify-content:center;padding-inline:9px;}
+  .topControls .online span {display:none;}
   .topControls .online i {width:9px;height:9px;}
   .rankSteps img {height:65px;}
 }
@@ -366,3 +367,78 @@
  .rpgShop>article>img {justify-self:center;}
  .rpgShop h3 {font-size:14px;}
 }
+
+/* Harbor evening palette. Motion stays behind the editable Thai interface. */
+.game{--ink:#f1f7fb;--muted:#adbfce;--gold:#91e7dc;--edge:#385160;--glass:#132531ed}
+.brandIcon,.top .icon,.online,.zoom button,.mini,.profile,.quick .icon,.interact,.dock,.dpad button{
+  background:#112330ef;border-color:#7093a357;color:#eff9fc;box-shadow:0 5px 19px #08202c45}
+.brandIcon{color:#a5ece1;border-radius:50%}.dock{border-radius:24px}.dock button{color:#dbecf2}.dock button:hover{background:#234351}
+.taskHud{background:linear-gradient(110deg,#112735f5,#172c3be8);border:0;border-left:3px solid #79dccd;border-radius:2px 14px 14px 2px;box-shadow:0 6px 24px #08202c48}
+.taskHud header,.taskHud button,.profile small{color:#9de5db}.taskHud>strong,.brand h1{color:#f6faff}
+.dialog{width:min(600px,100vw);color:#e6f1f8;--ink:#e6f1f8}
+.dialog::backdrop{background:#07141dc9}
+.sheet{background:#12232f;color:#e2edf5;border:1px solid #405765;border-radius:22px;scrollbar-color:#446577 #132632;box-shadow:0 26px 84px #030a12aa}
+.harborHead{height:clamp(130px,18svh,174px);position:relative;isolation:isolate;overflow:hidden;background:#163142 url('/quay-social/harbor.webp') center 18%/cover}
+.harborHead video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 18%;z-index:-2}
+.harborHead::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,#12232f 0%,#12232fba 12%,transparent 64%),linear-gradient(90deg,#0e223699,transparent 75%);z-index:-1}
+.harborControls{position:absolute;right:9px;top:8px;display:flex;gap:3px}
+.harborControls button,.harborControls button:hover{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;background:#0e2239d1;color:#f5fbff}
+.harborTitle{position:absolute;bottom:13px;left:22px;right:14px;display:flex;align-items:center;gap:10px;color:#a9eee6;animation:quayReveal .26s ease-out both}
+.harborTitle h2{font-size:clamp(23px,3vw,30px);line-height:1.24;letter-spacing:-.035em;margin:0;color:#f7fbff;text-shadow:0 1px 5px #061d2c}
+.sheet :is(.sectionIntro>span,.kicker,.detail summary,.missionCards svg,.destinations svg){color:#99e0d7}
+.sheet :is(h3,.detail h3,.sectionIntro strong,.socialList strong){color:#eff8fd}
+.sheet :is(.detail,.paperNote,.petCare,.empty,.savedNote){border:0;border-left:2px solid #519890;border-radius:0 8px 8px 0;background:#1a303e}
+.sheet :is(.missionCards,.destinations,.socialList,.choiceList){gap:0}
+.sheet :is(.missionCards button,.destinations>a,.destinations>button,.socialList>div,.choiceList>div>button:first-child){background:transparent;border:0;border-bottom:1px solid #304451;border-radius:0;color:#e0edf5}
+.sheet :is(.gearGrid button,.bagGrid button,.guilds button,.characterStrip button,.tabs button,.row button,.secondary,.answers button){background:#1b3241;border-color:#385462;color:#e2eff8}
+.sheet :is(button[aria-pressed=true],button[aria-selected=true]){background:#214452;border-color:#70c8bf;color:#c7fff4}
+.sheet .primary{display:inline-flex;align-items:center;min-height:44px;background:#a3e8d9;color:#132d30!important;border:0;border-radius:11px;font-weight:700;padding:9px 15px}
+.sheet .message,.toast{background:#173c46;color:#c8fff3;border-color:#517a83}
+.sheet :is(p,small,.detail small){color:#bdcfd9}
+.sheet :is(.bagGrid,.gearGrid) button[aria-pressed=true] img{animation:quayLift .38s ease-out}
+.headSign{position:absolute;left:50%;bottom:106px;transform:translateX(-50%);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:44px;padding:6px 13px;pointer-events:auto;touch-action:manipulation;border:1px solid #81b9c4;background:#142b39f5;border-radius:16px 16px 16px 4px;font-size:13px!important;color:white!important;z-index:8}
+.headSign span{color:#83e7cf;margin-right:5px}
+.cityTabs,.marketSwitch{display:flex;gap:4px;padding:0 18px;border-bottom:1px solid #324957}
+.cityTabs button,.marketSwitch button{flex:1;display:flex;justify-content:center;align-items:center;gap:6px;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;min-height:47px;padding:5px 2px;color:#adc2ce;font-size:14px}
+.cityTabs button[aria-pressed=true],.marketSwitch button[aria-pressed=true]{background:transparent;color:#9df3df;border-bottom-color:#8ce1cb}
+.citySection{padding:17px 22px 24px}.citySection h3{font-size:19px;margin:0}.citySection p{line-height:1.6;overflow-wrap:anywhere}
+.cityLine{display:flex;align-items:center;justify-content:space-between;gap:9px}.cityLine a,.cityBack{min-height:44px;display:inline-flex;align-items:center;gap:5px;color:#a1e5d8!important}
+.cityBack{background:transparent;border:0;padding:4px 0}.cityEmpty{padding:20px 0 8px;margin:0}.cityEmpty a{display:flex!important;margin-top:12px}
+.cityList>button,.cityList>div{width:100%;display:flex;align-items:center;text-align:left;gap:12px;padding:13px 2px;border:0;border-bottom:1px solid #2d4451;background:transparent}
+.cityList>button>svg,.cityList>div>svg{width:20px;color:#89d2cd}.cityList>button>svg:last-child{width:16px}
+.cityList span{flex:1;min-width:0}.cityList strong,.cityList small{display:block;overflow-wrap:anywhere}.cityList small,.channelHead small{font-size:12px;color:#acc3cd}
+.cityList img{width:43px;height:43px;object-fit:contain}
+.cityForm{display:grid;gap:12px;margin:12px 0}.cityForm label{display:grid;gap:5px;color:#c8dae5;font-size:14px}.cityForm input,.cityForm select,.cityForm textarea{width:100%;min-width:0;min-height:44px;padding:9px 12px;border:1px solid #506675;border-radius:9px;background:#10202c;color:#f3f7fc;font:inherit}
+.cityForm textarea{height:76px;resize:vertical}.cityForm .checkLine{display:flex;align-items:center;min-height:44px}.checkLine input{width:20px;min-height:20px}.cityPair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chatLog{list-style:none;margin:12px 0;padding:0;display:grid;gap:12px;max-height:36svh;overflow:auto}.chatLog li{max-width:90%;justify-self:start;animation:quayReveal .22s ease-out}.chatLog li[data-own=true]{justify-self:end}
+.chatLog p{padding:8px 13px;margin:3px 0 0;border-radius:3px 14px 14px;background:#263c4e;color:#eef7fb}.chatLog li[data-own=true] p{background:#214c50;border-radius:14px 3px 14px 14px}
+.channelHead{padding-top:4px}.marketSwitch{padding:0;margin:0 0 15px}.marketSwitch button{min-height:44px}.coinCount{display:flex;align-items:center;gap:5px}.savedNote{padding:10px 14px;margin:10px 0}
+.cityError{color:#ffc4b7!important}.game :is(a,button,input,textarea,select):focus-visible{outline:3px solid #8ae8db;outline-offset:2px}
+@keyframes quayReveal{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+@keyframes quayLift{40%{transform:translateY(-4px) rotate(-3deg)}}
+@media(max-width:719px){.dialog{padding:0}.sheet{border-radius:18px 18px 0 0}.cityTabs{padding-inline:10px}.cityTabs button{font-size:13px}.citySection{padding:14px 15px 20px}.harborTitle{left:16px}.harborHead{height:130px}}
+@media(max-height:520px){.harborHead{height:85px}}
+@media(prefers-reduced-motion:reduce){.sheet *,.sheet *::before,.sheet *::after{animation:none!important;transition:none!important}}
+.headSign{width:max-content}
+
+.radioFlash{display:flex;align-items:start;gap:10px;padding:9px 16px;background:#204650;border-bottom:1px solid #568b8b;color:#f2fff9}
+.radioFlash>svg{margin-top:4px;flex-shrink:0}.radioFlash>div{flex:1;min-width:0}.radioFlash p{margin:2px 0;overflow-wrap:anywhere}.radioFlash :is(a,button){min-height:44px;display:inline-flex;align-items:center;padding:3px 7px;border:0;background:none;color:#adf5e3}
+.radioFlash>button{min-width:44px;justify-content:center}
+
+.shareRoom{display:block;width:100%;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid #506675;background:#10202c;color:#e7f4fa}
+.researchResults summary{cursor:pointer;min-height:44px;align-content:center;color:#a1e5d8;border-top:1px solid #2d4451}
+
+.harborHead[data-radio=true]{background:#11232e url('/quay-social/town-crier.webp') center 47%/min(72%,420px) auto no-repeat}
+.harborHead[data-radio=true] video{top:0;left:50%;width:min(72%,420px);transform:translateX(-50%);object-position:center 47%}
+.harborHead[data-radio=true]::after{background:linear-gradient(0deg,#12232f 1%,#12232f9c 22%,transparent 52%)}
+.harborHead[data-radio=true] .harborTitle h2{font-size:20px}
+
+.sheet :is(.characterHero,.careerBanner,.rpgProfile){background:radial-gradient(ellipse at 10% 10%,#23505e,#1a303e 72%);border:0;border-radius:13px}
+.sheet :is(.characterHero strong,.careerBalance strong,.rpgProfile dd){color:#eff8fd}
+.sheet :is(.characterHero span,.characterHero small,.rpgTabs button svg,.rpgSlots>section>div:first-child,.rpgArenaHead>svg,.announcementList header){color:#9ce8df}
+.sheet :is(.rpgBox,.rpgArena,.rpgForge,.marketBoard,.careerTrack){background:#1a303e;border:0;border-radius:10px}
+.sheet :is(.rpgSlots>section,.rpgShop>article,.careerGrid button){background:#1a303e;border-color:#385462}
+.sheet :is(.rpgTabs button,.rpgForm select,.rpgForm input){color:#e8f4fa;background:#162b39;border-color:#405866}
+.sheet :is(.rpgForm label,.reward,.rpgArena small){color:#bdcfd9}
+.sheet :is(.rewardOdds span,.rpgLeaderboard li,.rpgResults li,.rpgSent,.rpgClasses article,.careerTrack li){background:#203947}
+.sheet .announcementList article{background:none;border:0;border-bottom:1px solid #385462;border-radius:0;padding:10px 2px 15px}

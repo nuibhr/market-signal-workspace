@@ -1,5 +1,5 @@
 'use client';
-import { useEffect,useState } from 'react';
+import { useState } from 'react';
 import { Bell, ChartCandlestick, ChevronRight, ExternalLink, Gift, Landmark, NotebookPen, Shield } from 'lucide-react';
 import { itemImage,items,missions } from '../../../community/quay/catalog.mjs';
 import { boxPool,fieldRank,fieldRanks,marketLessons } from '../../../community/quay/progress.mjs';
@@ -9,23 +9,8 @@ import { useMonitor } from '../../monitor/monitor-provider.jsx';
 import s from './quay.module.css';
 
 export function useQuayBroadcasts(){
-  const [announcements,setAnnouncements]=useState([]);
-  useEffect(()=>{
-    let active=true, pending=false;
-    async function refresh(){
-      if(document.hidden||pending)return;
-      pending=true;
-      try{
-        const response=await fetch('/api/community/broadcasts',{cache:'no-store'});
-        if(response.ok){const update=await response.json();if(active)setAnnouncements(update.broadcasts||[]);}
-      }catch{}finally{pending=false;}
-    }
-    refresh();
-    const timer=setInterval(refresh,18000);
-    document.addEventListener('visibilitychange',refresh);
-    return ()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
-  },[]);
-  return announcements;
+  const monitor=useMonitor();
+  return (monitor?.gmHistory||[]).filter(item=>Date.parse(item.createdAt)>=Date.now()-900000).sort((a,b)=>a.seq-b.seq);
 }
 
 export function QuayRewards({world,completed,act,busy}){
@@ -90,7 +75,7 @@ export function QuayAnnouncements({announcements}){
   const monitor=useMonitor();
   return <div className={s.panelBody}>
     {announcements.length ? <div className={s.announcementList}>{[...announcements].reverse().map(note=>
-      <article key={note.id}><header><Bell size={16}/><strong>GM {note.alias}</strong><time dateTime={note.createdAt}>{new Date(note.createdAt).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})}</time></header><p>{note.body}</p><button className={s.secondary} onClick={()=>monitor?.speak?.('ประกาศจากจีเอ็ม '+note.alias+' '+note.body,undefined,()=>true,'city-gm-replay:'+note.id)}>ฟังประกาศ</button></article>)}</div>:
+      <article key={note.id}><header><Bell size={16}/><strong>GM {note.alias}</strong><time dateTime={note.createdAt}>{new Date(note.createdAt).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'})}</time></header><p>{note.body}</p><button className={s.secondary} onClick={()=>monitor?.playGm(note)}>ฟังประกาศ</button> <a className={s.secondary} href={note.href||'/community'}>เปิดสภา</a></article>)}</div>:
       <p className={s.empty}>ยังไม่มีประกาศ GM ในช่วง 15 นาทีล่าสุด</p>}
   </div>;
 }

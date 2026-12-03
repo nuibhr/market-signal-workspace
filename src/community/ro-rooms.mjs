@@ -1,3 +1,4 @@
+import { opaqueId } from './quay/session.mjs';
 import { randomUUID } from 'node:crypto';
 import { storage } from '../storage/database.mjs';
 import { withBilling } from '../billing/store.mjs';
@@ -69,17 +70,15 @@ export async function listRoRooms(actor = null, { includeClosed = false } = {}) 
        (SELECT msg.body FROM community_plaza_room_messages msg WHERE msg.room_id = r.id AND msg.sender_role != 'system' ORDER BY msg.created_at DESC LIMIT 1) AS last_message
      FROM community_plaza_rooms r
      JOIN members m ON m.id = r.owner_id
-     WHERE ${statusClause}
+     WHERE ${statusClause} AND (r.is_private=0 OR ?=1 OR r.owner_id=?)
      ORDER BY
        CASE r.status WHEN 'waiting' THEN 0 WHEN 'claimed' THEN 1 WHEN 'answered' THEN 2 ELSE 3 END,
        COALESCE(r.priority, 0) DESC,
        r.updated_at DESC
-     LIMIT 30`
+     LIMIT 30`,isGm?1:0,memberId
   );
 
-  return rows
-    .filter(r => !r.is_private || isGm || (memberId && r.owner_id === memberId))
-    .map(r => {
+  return rows.map(r => {
       const av = readAppearance(r.owner_appearance, plazaGmKind(r.owner_id, r));
       const lvl = levelFromDays(r.owner_days);
       return {
@@ -95,6 +94,7 @@ export async function listRoRooms(actor = null, { includeClosed = false } = {}) 
         x: Number(r.x || 50),
         y: Number(r.y || 66),
         ownerId: r.owner_id,
+        actorId: opaqueId('m:'+r.owner_id),
         own: Boolean(memberId && r.owner_id === memberId),
         ownerIsGm: isPlazaGm(r.owner_id, r),
         ownerName: av.alias || r.owner_name,
@@ -138,7 +138,7 @@ export async function getRoRoomDetail(actor, roomId) {
      FROM community_plaza_room_messages msg
      JOIN members m ON m.id = msg.sender_id
      WHERE msg.room_id = ?
-     ORDER BY msg.created_at ASC
+     ORDER BY msg.created_at DESC, msg.id DESC
      LIMIT 100`,
     roomId
   );
@@ -166,7 +166,7 @@ export async function getRoRoomDetail(actor, roomId) {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     },
-    messages: msgRows.map(m => {
+    messages: msgRows.reverse().map(m => {
       const av = readAppearance(m.sender_appearance, plazaGmKind(m.sender_id, m));
       const lvl = levelFromDays(m.sender_days);
       const isAi = m.sender_badge === '🤖 น้องออม AI';

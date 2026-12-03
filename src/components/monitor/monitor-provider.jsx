@@ -70,6 +70,8 @@ function readLocalWatchlist(){
 export default function MonitorProvider({children}) {
   const pathname=usePathname(),active=/^\/(thai|dr|dr-strategy|tfex|us|forex|daytrade|community|playbook|account)(\/|$)/.test(pathname);
   const gmActive=Boolean(pathname)&&!/^\/admin(\/|$)/.test(pathname);
+  const [gmHistory,setGmHistory]=useState([]);
+  const gmAudio=useRef(null);
   const [revision,setRevision]=useState(0);
   const [swingSnapshots,setSwingSnapshots]=useState({});
   const [snapshots,setSnapshots]=useState({}),[errors,setErrors]=useState({}),[events,setEvents]=useState([]),[enabled,setEnabled]=useState(true),[audio,setAudio]=useState('idle'),[durable,setDurable]=useState(true),[now,setNow]=useState(null);
@@ -113,6 +115,18 @@ export default function MonitorProvider({children}) {
     if(next)adapter.current?.visible?.();
   };
   const speak=(text,done=()=>{},eligible,key)=>adapter.current?.play(text,done,eligible,key)??false;
+  function stopGmAudio(){const old=gmAudio.current;if(old){gmAudio.current=null;old.onended=old.onerror=null;old.pause();old.removeAttribute('src');old.load();}}
+  function playGm(event,done=()=>{},eligible=()=>true){
+    stopGmAudio();
+    const fallback=()=>speak(eventSpeech(event),done,eligible,'gm-'+event.id);
+    if(!eligible())return;
+    if(!event.audioUrl||event.audioUrl!=='/api/community/broadcasts?audio='+event.seq){fallback();return;}
+    const clip=new Audio(event.audioUrl);gmAudio.current=clip;
+    const fail=()=>{if(gmAudio.current===clip){stopGmAudio();if(eligible())fallback();}};
+    clip.onended=()=>{if(gmAudio.current===clip){stopGmAudio();done('ended');}};
+    clip.onerror=fail;clip.play().catch(fail);
+  }
+  useEffect(()=>{if(!enabled)stopGmAudio();return ()=>stopGmAudio();},[enabled]);
   const toggle=()=>{
     const next=!sound.current||!gestureReady||['blocked','failed'].includes(audio);
     sound.current=next;
@@ -236,7 +250,7 @@ export default function MonitorProvider({children}) {
   useEffect(()=>{
     if(!gmActive)return;
     let disposed=false,timer,storage,afterSeq=0,inFlight=false;try{storage=window.localStorage;}catch{setDurable(false);}
-    const controller=new AbortController(),box=createNotificationInbox({scope:'gm-broadcast:public:v1',owner:browserId(),storage,historyLimit:200,locks:navigator.locks,onPersistenceError:()=>setDurable(false)});
+    const controller=new AbortController(),box=createNotificationInbox({scope:'gm-broadcast:owner:v2',owner:browserId(),storage,historyLimit:200,locks:navigator.locks,onPersistenceError:()=>setDurable(false)});
     const poll=async()=>{
       if(inFlight||disposed)return;
       inFlight=true;
@@ -256,7 +270,7 @@ export default function MonitorProvider({children}) {
             const alreadySpoken=Number.isFinite(seqNum)&&spokenSeqs.has(seqNum);
             if(!referenceAlertHistorical(e)&&!alreadySpoken){
               setToast(e);
-              void showBackgroundNotification(window,{title:`📣 ประกาศจาก GM ${e.alias||''}`.trim(),body:e.body||'',url:pathname||'/community',tag:`gm-${e.seq||e.id}`});
+              void showBackgroundNotification(window,{title:`📣 ประกาศจาก GM ${e.alias||''}`.trim(),body:e.body||'',url:e.href||'/community',tag:`gm-${e.seq||e.id}`});
             }
             if(!referenceAlertHistorical(e)&&e.deliveryVoice==='pending'&&!alreadySpoken){
               const text=eventSpeech(e);
@@ -265,7 +279,7 @@ export default function MonitorProvider({children}) {
               }else{
                 if(Number.isFinite(seqNum)){spokenSeqs.add(seqNum);markSpokenGmSeq(seqNum);}
                 await box.voice(e.id,sound.current?'attempted':'muted');
-                if(sound.current)speak(text,value=>box.voice(e.id,value),()=>!referenceAlertHistorical(e),`gm-broadcast:${e.seq||e.id}`);
+                if(sound.current)playGm(e,value=>box.voice(e.id,value),()=>sound.current&&!referenceAlertHistorical(e));
               }
             }else if(alreadySpoken&&e.deliveryVoice==='pending'){
               await box.voice(e.id,'ended');
@@ -274,11 +288,7 @@ export default function MonitorProvider({children}) {
           }
           const history=await box.history();
           if(!disposed&&history.length){
-            setEvents(prev=>{
-              const merged=new Map(prev.map(item=>[`${item.ledger||item.mode||item.type}:${item.market}:${item.id}`,item]));
-              for(const item of history)merged.set(`${item.type}:${item.market}:${item.id}`,item);
-              return [...merged.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-            });
+            setGmHistory(history.filter(e=>e.type==='GM_BROADCAST'));
           }
         }
       }catch{}finally{
@@ -415,7 +425,7 @@ export default function MonitorProvider({children}) {
     };let stop=()=>{};const kickoff=setTimeout(()=>{if(!disposed)stop=pollAfterCompletion(poll,{intervalMs:UI_POLL_INTERVAL_MS});},4500);
     return()=>{disposed=true;clearTimeout(kickoff);stop();controller.abort();for(const box of boxes.current.values())box.release();boxes.current.clear();};
   },[active,revision]);
-  const mergedEvents=[...events,...newsHistory].sort((a,b)=>(b.priceAt||b.createdAt||'').localeCompare(a.priceAt||a.createdAt||''));
+  const mergedEvents=[...events,...gmHistory,...newsHistory].sort((a,b)=>(b.priceAt||b.createdAt||'').localeCompare(a.priceAt||a.createdAt||''));
   const markAllAlertsRead=()=>{
     const ts=Date.now();
     setLastSeenAlertAt(ts);
@@ -443,7 +453,7 @@ export default function MonitorProvider({children}) {
     return !exists;
   };
   const toastWatched=Boolean(toast?.symbol&&watchSymbols.includes(String(toast.symbol).toUpperCase()));
-  return <Context.Provider value={{snapshots,swingSnapshots,errors,events:mergedEvents,newsStatus,newsPolicy,newsArticles,gestureReady,enabled,backgroundMode,toggleBackgroundMode,audio,durable,now,toggle,speak,watchSymbols,watchlistItems,lastSeenAlertAt,markAllAlertsRead,toggleWatchlistSymbol,watchSymbol:sym=>{const s=String(sym||'').trim().toUpperCase();if(s){setWatchSymbols(p=>p.includes(s)?p:[s,...p].slice(0,20));setWatchlistItems(p=>p.some(i=>i.symbol===s)?p:[{market:assetMarketOf(s),symbol:s},...p].slice(0,25));try{window.localStorage.setItem(WATCH_CUSTOM_KEY,JSON.stringify([...new Set([s,...watchSymbols])]));}catch{}setIntradayRev(v=>v+1);}},refreshIntradayAlerts:()=>setIntradayRev(v=>v+1),inspectTrade:setRecord,refresh:()=>setRevision(v=>v+1),registerInbox:box=>externalBoxes.current.set(box.scope,box),cancelSpeech:key=>adapter.current?.cancel(key),isSpeechPending:key=>adapter.current?.has(key)}}>{children}{toast&&<aside className="monitor-event-toast" role="status" aria-live="polite" style={toastWatched?{borderLeftColor:'#facc15'}:undefined}><button className="monitor-toast-close" type="button" aria-label="ปิดแจ้งเตือน" onClick={()=>setToast(null)}>×</button><strong>{toastWatched?'⭐ WATCHLIST · ':''}{eventLabel(toast)} · {toast.symbol}</strong><p>{toast.type==='NEWS'?toast.title:toast.type==='GM_BROADCAST'?toast.body:`${toast.side||''} · ราคาอ้างอิง ${toast.price??'—'} ${toast.market==='us'?'$':'฿'} · ${MARKET_LABELS[toast.market]}`}</p>{toast.type==='GM_BROADCAST'?<button type="button" onClick={()=>{adapter.current?.unlock?.();const t=eventSpeech(toast);if(t)speak(t,()=>{},()=>true,`gm-replay:${toast.id}`);}}>🔊 ฟังเสียงประกาศ</button>:toast.type==='NEWS'?<a href={toast.url} target="_blank" rel="noopener noreferrer">อ่านจาก {toast.source} ↗</a>:tradeReference(toast)&&<button type="button" onClick={()=>{setRecord(tradeReference(toast));setToast(null);}}>ดูไม้ / สถิติ ↗</button>}<small>ทุกเหตุการณ์เก็บในประวัติแจ้งเตือน</small></aside>}{record&&<TradeRecordDialog key={`${record.ledger}:${record.market}:${record.tradeId}`} reference={record} onClose={()=>setRecord(null)}/>}</Context.Provider>;
+  return <Context.Provider value={{gmHistory,playGm,gmToast:toast?.type==='GM_BROADCAST'?toast:null,dismissToast:()=>setToast(null),snapshots,swingSnapshots,errors,events:mergedEvents,newsStatus,newsPolicy,newsArticles,gestureReady,enabled,backgroundMode,toggleBackgroundMode,audio,durable,now,toggle,speak,watchSymbols,watchlistItems,lastSeenAlertAt,markAllAlertsRead,toggleWatchlistSymbol,watchSymbol:sym=>{const s=String(sym||'').trim().toUpperCase();if(s){setWatchSymbols(p=>p.includes(s)?p:[s,...p].slice(0,20));setWatchlistItems(p=>p.some(i=>i.symbol===s)?p:[{market:assetMarketOf(s),symbol:s},...p].slice(0,25));try{window.localStorage.setItem(WATCH_CUSTOM_KEY,JSON.stringify([...new Set([s,...watchSymbols])]));}catch{}setIntradayRev(v=>v+1);}},refreshIntradayAlerts:()=>setIntradayRev(v=>v+1),inspectTrade:setRecord,refresh:()=>setRevision(v=>v+1),registerInbox:box=>externalBoxes.current.set(box.scope,box),cancelSpeech:key=>adapter.current?.cancel(key),isSpeechPending:key=>adapter.current?.has(key)}}>{children}{toast&&<aside className="monitor-event-toast" role="status" aria-live="polite" style={toastWatched?{borderLeftColor:'#facc15'}:undefined}><button className="monitor-toast-close" type="button" aria-label="ปิดแจ้งเตือน" onClick={()=>setToast(null)}>×</button><strong>{toastWatched?'⭐ WATCHLIST · ':''}{eventLabel(toast)} · {toast.symbol}</strong><p>{toast.type==='NEWS'?toast.title:toast.type==='GM_BROADCAST'?toast.body:`${toast.side||''} · ราคาอ้างอิง ${toast.price??'—'} ${toast.market==='us'?'$':'฿'} · ${MARKET_LABELS[toast.market]}`}</p>{toast.type==='GM_BROADCAST'?<button type="button" onClick={()=>{adapter.current?.unlock?.();playGm(toast);}}>🔊 ฟังเสียงประกาศ</button>:toast.type==='NEWS'?<a href={toast.url} target="_blank" rel="noopener noreferrer">อ่านจาก {toast.source} ↗</a>:tradeReference(toast)&&<button type="button" onClick={()=>{setRecord(tradeReference(toast));setToast(null);}}>ดูไม้ / สถิติ ↗</button>}{toast.type==='GM_BROADCAST'&&<a href={toast.href||'/community'}>เปิดสภานักลงทุน ↗</a>}<small>ทุกเหตุการณ์เก็บในประวัติแจ้งเตือน</small></aside>}{record&&<TradeRecordDialog key={`${record.ledger}:${record.market}:${record.tradeId}`} reference={record} onClose={()=>setRecord(null)}/>}</Context.Provider>;
 }
 export function NotificationBell(){
   const m=useMonitor();
@@ -547,7 +557,7 @@ export function NotificationBell(){
               </div>
             ):visibleAlerts.map(e=>{
               const watched=isWatch(e);
-              const targetHref=e.type==='NEWS'&&e.url?e.url:e.type==='GM_BROADCAST'?'/community':`/${e.market||assetMarketOf(e.symbol)}?symbol=${encodeURIComponent(e.symbol||'PTT')}#chart-panel`;
+              const targetHref=e.type==='NEWS'&&e.url?e.url:e.type==='GM_BROADCAST'?(e.href||'/community'):`/${e.market||assetMarketOf(e.symbol)}?symbol=${encodeURIComponent(e.symbol||'PTT')}#chart-panel`;
               const ref=tradeReference(e);
               return (
                 <div key={`${e.ledger||e.mode||e.type}:${e.market||'all'}:${e.id}`} className="monitor-bell-item" data-watch={watched?'true':'false'}>
@@ -565,7 +575,7 @@ export function NotificationBell(){
                       <a href={targetHref} onClick={()=>setOpen(false)}>{e.type==='GM_BROADCAST'?'เปิดลานนักเทรด ↗':`ดูกราฟ ${e.symbol} →`}</a>
                     )}
                     {e.type==='GM_BROADCAST'&&(
-                      <button type="button" onClick={()=>{const t=eventSpeech(e);if(t)m.speak?.(t,()=>{},()=>true,`gm-bell:${e.id}`);}}>🔊 ฟังเสียง</button>
+                      <button type="button" onClick={()=>{m.playGm(e);}}>🔊 ฟังเสียง</button>
                     )}
                     {ref&&<button type="button" onClick={()=>{m.inspectTrade?.(ref);setOpen(false);}}>ดูสถิติไม้ ↗</button>}
                   </div>

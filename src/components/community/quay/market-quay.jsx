@@ -1,6 +1,6 @@
 'use client';
 import { useEffect,useRef,useState } from 'react';
-import { Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backpack, Bell, ChartCandlestick, Check, ChevronRight, Compass, Footprints, Gift, Hammer, Hand, House, Landmark, Map, Minus, Plus, ScrollText, Settings2, Signpost, Swords, UserRound, Users, Volume2, VolumeX, X } from 'lucide-react';
+import { Anchor, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backpack, Bell, ChartCandlestick, Check, ChevronRight, Compass, Footprints, Gift, Hammer, Hand, House, Landmark, Map, MessagesSquare, Minus, Plus, ScrollText, Settings2, Signpost, Swords, UserRound, Users, Volume2, VolumeX, X } from 'lucide-react';
 import { jobMeta } from '../../../community/progression.mjs';
 import { atlasRoot,distance } from '../../../community/quay/terrain.mjs';
 import { items,itemImage,missions,restSpot,station,workshops,cityZones,otherZone,researchDesk } from '../../../community/quay/catalog.mjs';
@@ -8,21 +8,27 @@ import QuayRpg,{LuckyCatWidget,useQuayRpg} from './quay-rpg.jsx';
 import QuayCharacter from './quay-character.jsx';
 import QuayMarketDesk from './quay-market-desk.jsx';
 import {browserId} from '../../../security/browser-id.mjs';
+import HarborHeader from './harbor-header.jsx';
+import QuaySocial,{useCityRooms} from './quay-social.jsx';
+import GmStudio from './quay-gm-studio.jsx';
 import QuayScene from './quay-scene.jsx';
 import useDistrict from './use-district.js';
 import { fieldRank, upgradeable } from '../../../community/quay/progress.mjs';
 import { QuayAnnouncements, QuayInvestment, QuayRewards, useQuayBroadcasts } from './quay-activities.jsx';
+import {useMonitor} from '../../monitor/monitor-provider.jsx';
 import s from './quay.module.css';
 
-const panels={rpg:'อุปกรณ์นักลงทุน',missions:'สมุดภารกิจ',bag:'กระเป๋าภาคสนาม',character:'ตัวละครและคู่หู',map:'แผนที่และสถานที่',station:'โต๊ะนายทะเบียน',bench:'ม้านั่งริมน้ำ',settings:'เมนูเมือง',social:'ผู้เล่นในท่าเรือ',rewards:'รางวัลและเลเวล',invest:'หอฝึกลงทุน',workshop:'โรงช่างของสะสม',gm:'ประกาศ GM',marketBoard:'กระดานสแกนตลาด'};
+const panels={rpg:'อุปกรณ์นักลงทุน',missions:'สมุดภารกิจ',bag:'กระเป๋าภาคสนาม',character:'ตัวละครและคู่หู',map:'แผนที่และสถานที่',station:'โต๊ะนายทะเบียน',bench:'ม้านั่งริมน้ำ',settings:'เมนูเมือง',social:'สภานักลงทุน',rewards:'รางวัลและเลเวล',invest:'หอฝึกลงทุน',workshop:'โรงช่างของสะสม',gm:'ประกาศ GM',marketBoard:'กระดานสแกนตลาด'};
 const nav=[['missions','ภารกิจ',ScrollText],['bag','กระเป๋า',Backpack],['character','ตัวละคร',UserRound],['map','แผนที่',Map],['invest','ลงทุน',ChartCandlestick]];
 const iconsFor={rpg:Swords,missions:ScrollText,bag:Backpack,character:UserRound,map:Map,station:Landmark,bench:Footprints,settings:Settings2,social:Users,rewards:Gift,invest:ChartCandlestick,workshop:Hammer,gm:Bell,marketBoard:ChartCandlestick};
 function Dialog({panel,onClose,children}){
   const ref=useRef(null);
   useEffect(()=>{const el=ref.current;el.showModal();return ()=>el.close();},[]);
-  const Icon=iconsFor[panel];
+  const Icon=iconsFor[panel], monitor=useMonitor(), note=monitor?.gmToast;
   return <dialog ref={ref} className={s.dialog} onCancel={onClose} onClick={e=>{if(e.target===ref.current)onClose();}} aria-labelledby="quay-dialog-title">
-    <div className={s.sheet}><header className={s.sheetHead}><span><Icon size={22}/><h2 id="quay-dialog-title">{panels[panel]}</h2></span><button className={s.icon} onClick={onClose} aria-label="ปิดหน้าต่าง"><X/></button></header>{children}</div>
+    <div className={s.sheet}><HarborHeader title={panels[panel]} Icon={Icon} onClose={onClose} radio={panel==='gm'}/>
+      {note&&<aside className={s.radioFlash} role="status"><Bell size={16}/><div><strong>GM {note.alias}</strong><p>{note.body}</p><a href={note.href}>เปิดประกาศ ↗</a> <button onClick={()=>monitor.playGm(note)}>ฟังเสียง</button></div><button aria-label="ปิดแจ้งเตือน GM" onClick={monitor.dismissToast}><X size={17}/></button></aside>}
+      {children}</div>
   </dialog>;
 }
 function Dpad({scene}){
@@ -30,10 +36,13 @@ function Dpad({scene}){
     onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);scene.current.direction(dx,dy);}}
     onPointerUp={()=>scene.current.release()} onLostPointerCapture={()=>scene.current.release()} onClick={e=>{if(e.detail===0)scene.current.step(dx,dy);}}><Icon size={16}/></button>)}</div>;
 }
-export default function MarketQuay({snapshot,initialArea,autoScan=false}) {
+export default function MarketQuay({snapshot,initialArea,initialRoom,initialMarket,initialSymbol,autoScan=false}) {
   const [viewer,setViewer]=useState(snapshot.viewer),[pet,setPet]=useState(snapshot.petCompanion);
   const {world,live,clock,send,connection,notice,setNotice}=useDistrict(viewer);
   const announcements=useQuayBroadcasts();
+  const directory=useCityRooms(connection==='ready');
+  const [roomId,setRoomId]=useState(initialRoom||''),[socialTab,setSocialTab]=useState(['stalls','research'].includes(initialArea)?initialArea:'rooms');
+  function city(tab='rooms',id=''){setRoomId(id);setSocialTab(tab);setPanel('social');}
   const zone=cityZones[world.district]||cityZones.quay, atMarket=zone.id==='market';
   const destination=otherZone(zone.id);
   const travel=()=>go(zone.gate,{kind:'travel',district:destination.id});
@@ -41,7 +50,7 @@ export default function MarketQuay({snapshot,initialArea,autoScan=false}) {
   const initialRpg=initialArea==='rpg'||initialArea==='arena';
   const [rpgTab,setRpgTab]=useState(initialArea==='arena'?'arena':'loadout');
   const [launchScan,setLaunchScan]=useState(autoScan);
-  const [panel,setPanel]=useState(initialRpg?'rpg':initialArea?'character':''),[selected,setSelected]=useState('risk'),[marked,setMarked]=useState(''),[target,setTarget]=useState(null),[bagId,setBagId]=useState(null);
+  const [panel,setPanel]=useState(initialRpg?'rpg':['social','research','stalls'].includes(initialArea)?'social':initialArea?'character':''),[selected,setSelected]=useState('risk'),[marked,setMarked]=useState(''),[target,setTarget]=useState(null),[bagId,setBagId]=useState(null);
   const [characterArea,setCharacterArea]=useState(initialRpg?undefined:initialArea);
   const [busy,setBusy]=useState(false),working=useRef(false),scene=useRef(null);
   const [muted,setMuted]=useState(true),[zoom,setZoom]=useState(1),[answerMsg,setAnswerMsg]=useState('');
@@ -144,11 +153,11 @@ export default function MarketQuay({snapshot,initialArea,autoScan=false}) {
   function openRpg(tab='loadout',scan=false){setRpgTab(tab);setLaunchScan(scan);open('rpg');}
   return <main className={s.game} data-quay-game data-district={zone.id} data-ready={allow}>
     <QuayScene key={zone.id} ref={scene} world={world} live={live} clock={clock} send={send} onInteract={interact} onNearest={nearest} blocked={!!panel||!allow}
-      target={target} guide={atMarket?researchDesk:nextPlace} atlasSkill={hasPerk('markets')} zoom={zoom} muted={muted}/>
+      rooms={directory.data?.rooms||[]} onRoom={id=>city('rooms',id)} target={target} guide={atMarket?researchDesk:nextPlace} atlasSkill={hasPerk('markets')} zoom={zoom} muted={muted}/>
     <div className={s.vignette} aria-hidden="true"/>
     <header className={s.top}><div className={s.brand}><div className={s.brandIcon}>{atMarket?<ChartCandlestick/>:<Anchor/>}</div>
       <div><span>NUGAOM WORLD</span><h1>{zone.name}</h1></div></div>
-      <div className={s.topControls}><button className={s.online} aria-label="ดูผู้เล่นในลาน" onClick={()=>open('social')}><i/>{guest?'ลานฝึกส่วนตัว':world.districtCount+' คนในย่าน'}</button>
+      <div className={s.topControls}><button className={s.online} aria-label="เปิดสภานักลงทุน" onClick={()=>city()}><MessagesSquare size={18}/><span>{guest?'สภานักลงทุน':'สภา · '+world.districtCount+' คน'}</span></button>
         <button className={s.icon} data-indicator={announcements.length>0} onClick={()=>open('gm')} aria-label="ประกาศ GM"><Bell/></button>
         <button className={s.icon+' '+s.rpgShortcut} onClick={()=>openRpg()} aria-label="คลัง RPG" title="คลัง RPG"><Swords/></button>
         <button className={s.icon} onClick={()=>open('settings')} aria-label="เมนูเมือง"><Settings2/></button></div></header>
@@ -161,7 +170,7 @@ export default function MarketQuay({snapshot,initialArea,autoScan=false}) {
       <span><small>{career?.prestige||career?.title||'Retail Investor'}</small><strong>{appearance.alias||viewer.displayName||'นักเดินทาง'}</strong></span></button>
       <div className={s.quick}>{rpg.data?.profile?.weapon&&<button className={s.icon+' '+s.rpgShortcut} onClick={()=>openRpg('loadout',true)} aria-label="สแกนด้วยไอเทม" title="สแกนด้วยไอเทม"><Swords size={18}/></button>}<a className={s.interact} href="/thai" data-scan-link aria-label="เปิดหน้าสแกนหุ้นไทย"><ChartCandlestick size={17}/><span>สแกนหุ้น</span></a><button className={s.icon} aria-label="โบกมือ" disabled={!allow} onClick={()=>act({type:'emote',mood:'wave'},'โบกมือทักทายแล้ว')}><Hand/></button>
       <button className={s.interact} disabled={!allow} onClick={()=>scene.current.nearest()}><Hand size={17}/>โต้ตอบ <kbd>E</kbd></button></div></div>
-    <nav className={s.dock} aria-label="เมนูเกม">{nav.map(([id,title,Icon])=><button data-nav={id} key={id} onClick={()=>id==='invest'&&atMarket?desk():open(id)}><Icon size={20}/><span>{title}</span>{id==='bag'&&world.bag.length>0&&<b>{world.bag.length}</b>}</button>)}</nav>
+    <nav className={s.dock} aria-label="เมนูเกม">{nav.map(([id,title,Icon])=><button data-nav={id} key={id} onClick={()=>id==='invest'&&atMarket?city('research'):open(id)}><Icon size={20}/><span>{title}</span>{id==='bag'&&world.bag.length>0&&<b>{world.bag.length}</b>}</button>)}</nav>
     <LuckyCatWidget rpg={rpg} open={()=>openRpg()} notify={localNotice}/>
     {dpad&&<Dpad scene={scene}/>}
     {connection!=='ready'&&<div className={s.connection} role="status">{connection==='joining'?'กำลังเปิดท่าเรือ…':'ขาดการเชื่อมต่อ · กำลังกลับเข้าลาน'}</div>}
@@ -177,7 +186,7 @@ export default function MarketQuay({snapshot,initialArea,autoScan=false}) {
         {contract(selected)?.completed?<p className={s.success}><Check/>{currentMission.explain}</p>:<button className={s.primary} disabled={!allow||busy} onClick={()=>contract(selected)?guideTo(currentMission):accept(currentMission)}>{contract(selected)?hasClue(currentMission)?'เดินไปส่งงาน':'เดินไปเก็บหลักฐาน':'รับงานนี้'}<ArrowRight size={16}/></button>}</div>
       </div>}
       {panel==='bag'&&<div className={s.panelBody}><div className={s.sectionIntro}><span>สิ่งของที่เก็บมา</span><strong>{world.bag.filter(i=>!i.bound).length} / 24 ช่องทั่วไป</strong></div>
-        <button className={s.secondary} onClick={()=>openRpg()}><Swords size={18}/>ร้านไอเทมและอุปกรณ์สแกน</button> <button className={s.secondary} onClick={()=>open('rewards')}><Gift size={18}/>กล่องรางวัล{claimable>0?' · '+claimable+' กล่อง':''}</button>
+        <button className={s.secondary} onClick={()=>city('stalls')}>ร้านผู้เล่น</button> <button className={s.secondary} onClick={()=>openRpg()}><Swords size={18}/>ร้านไอเทมและอุปกรณ์สแกน</button> <button className={s.secondary} onClick={()=>open('rewards')}><Gift size={18}/>กล่องรางวัล{claimable>0?' · '+claimable+' กล่อง':''}</button>
         {!selectedItem?<div className={s.empty}><Backpack size={38}/><h3>กระเป๋ายังว่าง</h3><p>แตะของที่ส่องแสงบนพื้น ตัวละครจะเดินไปเก็บให้</p><button className={s.primary} disabled={!world.ground.length} onClick={()=>go(world.ground[0],{kind:'item',item:world.ground[0]})}>เดินไปเก็บของ</button></div>:<>
           <div className={s.bagGrid}>{world.bag.map(it=><button key={it.id} data-bag={it.kind} aria-pressed={it.id===selectedItem.id} onClick={()=>setBagId(it.id)}><img src={itemImage(it.kind)} alt=""/><span>{items[it.kind].name}{it.itemLevel?' +'+it.itemLevel:''}</span></button>)}</div>
           <div className={s.detail}><span className={s.kicker}>{items[selectedItem.kind].group}</span><h3>{items[selectedItem.kind].name}</h3><p>{items[selectedItem.kind].detail}</p>
@@ -189,7 +198,7 @@ export default function MarketQuay({snapshot,initialArea,autoScan=false}) {
           <button className={s.secondary} disabled={busy||!allow} onClick={async()=>{if(await act({type:'drop',item:selectedItem.id,version:selectedItem.version},'วาง'+items[selectedItem.kind].name+'ลงพื้นแล้ว'))setPanel('');}}><ArrowDown size={16}/>วางของลงพื้น</button></div></>}
       </div>}
       {panel==='rewards'&&<QuayRewards world={world} completed={done} act={act} busy={busy||!allow}/>}
-      {panel==='invest'&&<><div className={s.marketPortal}><button className={s.primary} disabled={!allow||busy} onClick={travel}><Signpost size={18}/> เดินไปย่านตลาดหุ้น</button> <button className={s.secondary} onClick={()=>openRpg('arena')}>Daily Pick</button></div><QuayInvestment world={world} busy={busy||!allow} act={act} onMissions={()=>open('missions')}/></>}
+      {panel==='invest'&&<><div className={s.marketPortal}><button className={s.secondary} onClick={()=>city('research')}>ภารกิจหุ้นไทย · DR · สหรัฐฯ</button> <button className={s.primary} disabled={!allow||busy} onClick={travel}><Signpost size={18}/> เดินไปย่านตลาดหุ้น</button> <button className={s.secondary} onClick={()=>openRpg('arena')}>Daily Pick</button></div><QuayInvestment world={world} busy={busy||!allow} act={act} onMissions={()=>open('missions')}/></>}
       {panel==='marketBoard'&&<QuayMarketDesk onCareer={openCareer}/>}
       {panel==='workshop'&&<div className={s.panelBody}>
         <button className={s.secondary} onClick={()=>openRpg('refine')}><Hammer size={18}/>โรงตีบวกนักสแกน +10</button>
@@ -199,7 +208,7 @@ export default function MarketQuay({snapshot,initialArea,autoScan=false}) {
         </button>)}</div>
         {!world.bag.some(item=>upgradeable(item.kind))&&<button className={s.primary} onClick={()=>open('missions')}>ดูภารกิจที่ให้ของสะสม <ChevronRight size={17}/></button>}
       </div>}
-      {panel==='gm'&&<QuayAnnouncements announcements={announcements}/>}
+      {panel==='gm'&&<>{viewer.gmKind==='super_admin'&&<GmStudio rooms={directory.data?.rooms||[]}/>}<QuayAnnouncements announcements={announcements}/></>}
       {panel==='station'&&<div className={s.panelBody}><div className={s.registrar}><img src={atlasRoot+'guild-portfolio.webp'} alt="นายทะเบียน"/><div><span className={s.kicker}>สมาคมพ่อค้าริมคลอง</span><h3>ครูอรรณพ</h3><p>{contract(selected)?.completed?'ข้าลงตราให้แล้ว เก็บบทเรียนนี้ไว้ใช้ในงานหน้า':hasClue(currentMission)?'มาช่วยกันตรวจหลักฐานที่เจอเถอะ':'หลักฐานหนึ่งชิ้นช่วยให้เราตรวจแผนได้รอบคอบขึ้น'}</p></div></div>
         {contract(selected)?.completed?<div className={s.detail}><h3>ส่งงานสำเร็จ</h3><p>{currentMission.explain}</p><div className={s.reward}><img alt="" src={itemImage(currentMission.reward)}/>{items[currentMission.reward].name}</div><button className={s.primary} onClick={()=>open('missions')}>เปิดสมุดภารกิจ</button></div>
         :hasClue(currentMission)?<div className={s.detail}><span className={s.kicker}>สถานการณ์จำลอง</span><h3>{currentMission.title}</h3><p>{currentMission.question}</p>
@@ -226,9 +235,9 @@ export default function MarketQuay({snapshot,initialArea,autoScan=false}) {
         </div>
       </div>}
       {panel==='bench'&&<div className={s.panelBody}><h3>พักที่ม้านั่งริมน้ำ</h3><p>เลือกท่าพัก แล้วแตะพื้นเมื่อต้องการออกเดิน</p><div className={s.row}>{[['seated','นั่งพัก'],['sleeping','นอนพัก']].map(([pose,label])=><button key={pose} className={s.primary} onClick={async()=>{if(await act({type:'rest',pose}))setPanel('');}}>{label}</button>)}</div></div>}
-      {panel==='social'&&<div className={s.panelBody}><div className={s.sectionIntro}><span>{guest?'ลานฝึกส่วนตัว':'ท่าเรือส่วนกลาง'}</span><strong>{world.districtCount} คน</strong></div>
+      {panel==='social'&&<QuaySocial initialMarket={initialMarket} initialSymbol={initialSymbol} directory={directory} roomId={roomId} openRoom={setRoomId} initialTab={socialTab} world={world} viewer={viewer} ready={allow}><div className={s.panelBody}><div className={s.sectionIntro}><span>{guest?'ลานฝึกส่วนตัว':'ท่าเรือส่วนกลาง'}</span><strong>{world.districtCount} คน</strong></div>
         <div className={s.socialList}>{[world.self,...world.peers].map(p=><div key={p.id}><img src={atlasRoot+'face-'+p.look.character+'.webp'} alt=""/><span>{p.look.alias||'นักเดินทาง'}<small>{p.progress?.career?.prestige||p.progress?.career?.title||'Retail Investor'}</small></span></div>)}</div>
-        {guest?<a className={s.primary} href="/api/auth/line/start?returnTo=%2Fcommunity">เข้า LINE เพื่อพบเพื่อนในท่าเรือ</a>:<div className={s.row}>{[['wave','โบกมือ'],['heart','ส่งหัวใจ'],['idea','แชร์ไอเดีย']].map(([m,l])=><button key={m} onClick={async()=>{await act({type:'emote',mood:m});setPanel('');}}>{l}</button>)}</div>}</div>}
+        {guest?<a className={s.primary} href="/api/auth/line/start?returnTo=%2Fcommunity">เข้า LINE เพื่อพบเพื่อนในท่าเรือ</a>:<div className={s.row}>{[['wave','โบกมือ'],['heart','ส่งหัวใจ'],['idea','แชร์ไอเดีย']].map(([m,l])=><button key={m} onClick={async()=>{await act({type:'emote',mood:m});setPanel('');}}>{l}</button>)}</div>}</div></QuaySocial>}
       {panel==='settings'&&<div className={s.panelBody}><div className={s.destinations}><button onClick={toggleSound}>{muted?<VolumeX/>:<Volume2/>}<span>เสียงฝีเท้าและเก็บของ<small>{muted?'ปิดอยู่':'เปิดอยู่'}</small></span></button>
         <button onClick={togglePad}><Footprints/><span>แผงปุ่มเดินสี่ทิศ<small>{dpad?'เปิดอยู่':'ปิดอยู่'}</small></span></button>
         <a href="/community?view=services"><House/><span>ห้องสนทนาและบริการชุมชน</span><ChevronRight/></a>
