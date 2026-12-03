@@ -141,8 +141,8 @@ test('Thai workspace nav omits duplicate 3-broker tab and unified Backtest hub r
     assert.ok(hubHtml.includes(text),text);
   }
   const MarketHeatmap=component('../components/market-command/market-sector-heatmap.jsx').default;
-  const hmHtml=renderToStaticMarkup(React.createElement(MarketHeatmap,{market:'thai',rows:[{symbol:'GUNKUL',price:2.32,changePercent:5.37,score:6,stage:2},{symbol:'ADVANC',price:329,changePercent:1.23,sector:'สื่อสาร & อิเล็กฯ',score:7,stage:2}]}));
-  for(const text of ['SET Sector Heatmap','GUNKUL','ADVANC']){
+  const hmHtml=renderToStaticMarkup(React.createElement(MarketHeatmap,{market:'thai',rows:[{symbol:'GUNKUL',price:2.32,changePercent:5.37,change5dPct:7.1,change20dPct:14.2,rvol:2.1,score:6,stage:2},{symbol:'ADVANC',price:329,changePercent:1.23,sector:'สื่อสาร & อิเล็กฯ',score:7,stage:2}]}));
+  for(const text of ['SET Sector Heatmap','GUNKUL','ADVANC','วันนี้ (1D %)','1 สัปดาห์ (5D %)','1 เดือน (20D %)','วอลุ่มเข้า (RVOL)','+3% นำตลาด (1)','ค้นหาหุ้นหรือกลุ่ม']){
     assert.ok(hmHtml.includes(text),text);
   }
   const UsCompare=component('../components/us/us-compare-lab.jsx').default;
