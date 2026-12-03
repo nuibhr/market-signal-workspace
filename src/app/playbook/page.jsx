@@ -31,9 +31,14 @@ export default async function PlaybookPage({ searchParams }) {
   return (
     <main className={styles.page}>
       <div className={styles.topUtilityBar}>
-        <Link className={styles.returnLink} href={scanDeskHref(market)}>
-          ← กลับหน้าสแกน {marketPage(market).label}
-        </Link>
+        <div className={styles.topUtilityLeft}>
+          <Link className={styles.returnLink} href={scanDeskHref(market)}>
+            ← กลับหน้าสแกน {marketPage(market).label}
+          </Link>
+          <Link className={styles.quantUtilityLink} href={`/backtest?market=${encodeURIComponent(market)}`}>
+            📊 ผล Quant Backtest ({marketPage(market).label}) ↗
+          </Link>
+        </div>
         <div className={styles.topUtilityRight}>
           <NotificationBell />
           <SoundControl />

@@ -8,6 +8,7 @@ import styles from '../layout/command-dock.module.css';
 export const DR_VIEWS = [
   { id: 'dr-scanner', mobileLabel: 'การ์ดสแกน DR80', hash: '#dr-scanner', emblem: 'decision', label: 'สแกน & การ์ด DR80', note: 'การ์ดเรดาร์ · สูตร SMC · โพยเด่น' },
   { id: 'heatmap', mobileLabel: 'ผังสีกลุ่ม DR', hash: '#dr-heatmap', emblem: 'heatmap', label: 'Global DR Heatmap', note: 'ผังโซนหุ้นโลก (Starter+)', badge: 'ZONE' },
+  { id: 'playbook', mobileLabel: 'ติดตามโพยจริง', hash: '/playbook?market=dr', isRoute: true, emblem: 'radar', label: 'ติดตามโพยจริง', note: 'แท่ง 15m สด & Copy LINE', badge: 'LIVE' },
   { id: 'dr-bridge', mobileLabel: 'เทียบราคา DR กับหุ้นแม่', hash: '#dr-bridge', emblem: 'bridge', label: 'เทียบ DR ↔ หุ้นแม่', note: 'ราคาจริง SET vs Fair Value', badge: 'LIVE' },
   { id: 'workflow', mobileLabel: 'ผลงานย้อนหลัง', hash: '#section-results', emblem: 'results', label: 'Backtest & ผลงาน', note: 'ทดสอบ EOD & บันทึกจริง' },
   { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟ & SMC', note: 'แท่งเทียน · OB/FVG · AI' },
@@ -19,7 +20,7 @@ export function drTabForHash(hash) {
   if (hash === '#dr-decision' || hash === '#dr-scanner') return 'dr-scanner';
   if (hash === '#dr-sizing') return 'sizing';
   if (hash === '#dr-weekly') return 'weekly';
-  return DR_VIEWS.find((v) => v.hash === hash)?.id ?? null;
+  return DR_VIEWS.find((v) => !v.isRoute && v.hash === hash)?.id ?? null;
 }
 
 export default function DrWorkspaceNav({ activeTab = 'dr-scanner', symbol = 'AAPL80', onTabChange }) {
@@ -70,7 +71,7 @@ export default function DrWorkspaceNav({ activeTab = 'dr-scanner', symbol = 'AAP
               aria-current={isActive ? 'location' : undefined}
               className={`${styles.dockCard} ${isActive ? styles.dockCardActive : ''} ${v.badge ? styles.dockCardWithTag : ''}`}
               onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (v.isRoute || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
                 onTabChange?.(v.id);
               }}

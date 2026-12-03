@@ -132,12 +132,12 @@ test('Thai workspace nav omits duplicate 3-broker tab and unified Backtest hub r
   assert.ok(!navHtml.includes('เปิดพอร์ต 3 โบรกเกอร์'));
   assert.ok(navHtml.includes('Backtest &amp; ผลงาน'));
   const BacktestHub=component('../components/signals/backtest-performance-hub.jsx').default;
-  const fixture={basis:'backtest-in-sample',validated:false,costPct:0.6,symbols:8,from:'2026-08-01',to:'2026-11-20',closed:12,wins:7,losses:5,winRate:58.3,avgWinPct:6.4,avgLossPct:3.2,avgReturnPct:2.4,netRr:2.0,profitFactor:2.1,expectancyR:0.55,netReturnR:6.6,maxDrawdownR:2.1,strategyNote:'คัดเฉพาะหุ้นไทย Stage 2 ขาขึ้น',winRateContext:'Win Rate 45-55% ทำกำไรระยะยาวเมื่อ Avg Win > Avg Loss',trades:[
-    {symbol:'PTT',market:'thai',setup:'BREAKOUT',status:'WIN',stage:'TP2_2R',signalAt:'2026-11-01',enteredAt:'2026-11-02',exitedAt:'2026-11-10',entry:32,sl:30.5,tp1:34,tp2:35,exit:35,netR:1.87,returnPct:8.78,analysisNote:'Stage 2 · เบรกกรอบ 12 วัน',outcomeNote:'ทะลุถึงเป้า TP2'},
+  const fixture={basis:'backtest-in-sample',validated:false,costMode:'real',costPct:0.1,symbols:8,from:'2026-08-01',to:'2026-11-20',closed:12,wins:8,losses:4,winRate:66.7,cagrPct:23.3,netReturnPct:18.4,avgWinPct:6.4,avgLossPct:3.2,avgReturnPct:2.4,netRr:2.0,payoffRatio:2.0,profitFactor:2.1,expectancyR:0.55,netReturnR:6.6,maxDrawdownR:2.1,maxDrawdownPct:8.1,calmarRatio:2.86,maxConsecLosses:3,avgHoldDays:7.5,oos:{from:'2026-05-01',closed:6,winRate:73.0,profitFactor:2.21,cagrPct:38.5},strategyNote:'คัดเฉพาะหุ้นไทย Stage 2 ขาขึ้น',winRateContext:'Win Rate 66.7% ผ่านเกณฑ์',trades:[
+    {symbol:'PTT',market:'thai',setup:'SMC_SWEEP',status:'WIN',stage:'TP2_RUNNER',signalAt:'2026-11-01',enteredAt:'2026-11-02',exitedAt:'2026-11-10',entry:32,sl:30.5,tp1:34,tp2:35,exit:35,netR:1.87,returnPct:8.78,analysisNote:'Stage 2 · SMC Sweep',outcomeNote:'ชนเป้าหลัก TP2'},
     {symbol:'ADVANC',market:'thai',setup:'PULLBACK',status:'LOSS',stage:'SL_HIT',signalAt:'2026-10-15',enteredAt:'2026-10-16',exitedAt:'2026-10-20',entry:280,sl:270,tp1:293.5,tp2:300,exit:270,netR:-1.17,returnPct:-4.17,analysisNote:'ย่อแตะ EMA20',outcomeNote:'หลุด SL ตามแผน'},
   ]};
   const hubHtml=renderToStaticMarkup(React.createElement(BacktestHub,{fixedMarket:'thai',initialTrackRecord:fixture}));
-  for(const text of ['Backtest ย้อนหลังกฎ 2R','บันทึกเดินหน้า (Forward Ledger)','ไม่ใช่ผลเทรดจริงในอนาคต','58.3%','2.10','+6.60R','PTT','ADVANC','TP2 (+2R)','แนววิเคราะห์','Stage 2 · เบรกกรอบ 12 วัน','วิธีประเมินผล','ก · สมดุล','ข · ย่อรับเทรนด์','ค · เบรกตัวนำ']){
+  for(const text of ['Quant Lab 2 สไตล์','บันทึกเดินหน้า (Forward Ledger)','ไม่ใช่ผลเทรดจริงในอนาคต','66.7%','2.10','+23.3%','2.86','73.0%','PTT','ADVANC','สวิงทำรอบ','ถือรันเทรนด์','SMC Sweep 10D','ค่าคอมจริง 0.05%/ฝั่ง','เผื่อ Slippage (0.25%)','Copy สรุป Quant','โหลดการ์ด PNG','/playbook?market=thai']){
     assert.ok(hubHtml.includes(text),text);
   }
   const MarketHeatmap=component('../components/market-command/market-sector-heatmap.jsx').default;
@@ -272,4 +272,22 @@ test('AdminConsole simplifies Super Admin sidebar into 4 focused hubs without co
   const brokerHtml=renderToStaticMarkup(React.createElement(AdminConsole,{initialBrokerRole:{brokerId:'050',brokerName:'ASL Securities (บล.เอเอสแอล)',isSuper:false,brokerTeam:'kaija'},initialAffiliateOnly:false}));
   assert.ok(brokerHtml.includes('ลูกค้า ASL Securities (บล.เอเอสแอล)'));
   assert.ok(!brokerHtml.includes('💳 เงินเข้า &amp; คอม 30%'));
+});
+
+test('Thai, DR, and US workspace navs and SentPlaybookBanner all expose direct synced Playbook tracking links',()=>{
+  const ThaiNav=component('../components/thai/thai-workspace-nav.jsx').default;
+  const DrNav=component('../components/dr/dr-workspace-nav.jsx').default;
+  const UsNav=component('../components/us/us-workspace-nav.jsx').default;
+  const SentPlaybookBanner=component('../components/playbook/sent-playbook-banner.jsx').default;
+  const thaiHtml=renderToStaticMarkup(React.createElement(ThaiNav,{view:'stage2',symbol:'PTT'}));
+  const drHtml=renderToStaticMarkup(React.createElement(DrNav,{activeTab:'dr-scanner',symbol:'AAPL80'}));
+  const usHtml=renderToStaticMarkup(React.createElement(UsNav,{activeTab:'focus',symbol:'NVDA'}));
+  assert.ok(thaiHtml.includes('/playbook?market=thai'),'Thai nav missing /playbook?market=thai');
+  assert.ok(drHtml.includes('/playbook?market=dr'),'DR nav missing /playbook?market=dr');
+  assert.ok(usHtml.includes('/playbook?market=us'),'US nav missing /playbook?market=us');
+  for(const m of ['thai','dr','us']){
+    const bannerHtml=renderToStaticMarkup(React.createElement(SentPlaybookBanner,{market:m,enabled:false}));
+    assert.ok(bannerHtml.includes(`/playbook?market=${m}`),`SentPlaybookBanner missing playbook link for ${m}`);
+    assert.ok(bannerHtml.includes(`/backtest?market=${m}`),`SentPlaybookBanner missing backtest link for ${m}`);
+  }
 });

@@ -1,5 +1,6 @@
 'use client';
 import { playbookHref } from '../../playbook/links.mjs';
+import SentPlaybookBanner from '../playbook/sent-playbook-banner.jsx';
 import AccessNotice from '../account/access-notice.jsx';
 import { requiredAccess } from '../account/access-state.mjs';
 import { lineLoginHref } from '../../membership/return-path.mjs';
@@ -70,7 +71,7 @@ const displaySection = value => value === 'US_STOCKS' ? 'หุ้นสหร�
 
 const isStockDesk = market => ['thai','dr','us'].includes(market);
 const MARKET_VIEW_LISTS = {thai:THAI_VIEWS,dr:DR_VIEWS,us:US_VIEWS};
-const SCAN_VIEWS = {thai:'stage2',dr:'dr-scanner',us:'screener'};
+const SCAN_VIEWS = {thai:'stage2',dr:'dr-scanner',us:'focus'};
 const MOBILE_MARKET_IDS = ['thai','dr','us','tfex'];
 const canUseMobileDesk = () => window.matchMedia('(max-width: 960px)').matches;
 const defaultChartFrame = market => isStockDesk(market) ? '15m' : '1d';
@@ -973,8 +974,13 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
 
           {ownerPreview&&<OwnerDataPreview market={marketId} onSelect={selectLedgerSymbol}/>}
           {marketPicker && <div id="scan-desk" />}
-          {['dr','us'].includes(marketId) && marketView===scanView &&
-            <Link className="playbook-shortcut" href={playbookHref(marketId)}>ติดตามโพยที่ส่งจริง ↗</Link>}
+          {((marketId==='thai' && thaiView==='stage2') || (marketId==='dr' && ['dr-scanner','decision'].includes(drTab)) || (marketId==='us' && ['focus','screener'].includes(usTab))) && (
+            <SentPlaybookBanner
+              market={marketId}
+              enabled={!marketLocked && (ownerPreview || Boolean(rights?.capabilities?.autoPickFeed))}
+              onSelectSymbol={symbol => selectLedgerSymbol(symbol, marketId)}
+            />
+          )}
           {marketLocked && !chartOpen && marketId !== 'tfex' && <AccessNotice kind={marketAccess} feature={`ตลาด ${market.label}`} returnTo={authReturn} loginHref={loginHref} />}
           {marketId==='thai'&&<div id="section-overview" className={thaiWorkspaceStyles.panel} hidden={thaiView!=='stage2'}><ThaiScreenerDashboard apiUrl={ownerPreview?'/api/owner-preview?market=thai&view=thai':'/api/thai-screener'} ownerPreview={ownerPreview} authenticated={rights?.authenticated} compact visible={thaiView==='stage2'} signalAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.autoPickFeed):null} voiceAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.voiceAlerts):null} telegramVipAccess={ownerPreview?true:accountReady?Boolean(rights?.capabilities?.telegramVip):null} favorites={favorites} onToggleFavorite={toggleFavorite} onSelect={symbol=>selectLedgerSymbol(symbol,'thai')} onOpenStyleScanner={()=>navigateTo('scanner')} onResults={()=>navigateTo('results')} onOpenHeatmap={()=>chooseThaiView('heatmap')} selectedSymbol={asset.symbol} favoritesRequest={favoritesOpenRequest} onRowsLoaded={setThaiRows} onOpenXray={setThaiXrayRow} onSendToSizing={(r)=>{setThaiSizingPreset({ticker:r.symbol,entry:r.plan?.entry??r.price,stop:r.plan?.stopLoss});chooseThaiView('sizing');}}/></div>}
           {marketId==='thai'&&thaiView==='heatmap'&&<MarketSectorHeatmap market="thai" rows={thaiRows} onOpenXray={setThaiXrayRow} onSelectChart={selectAsset}/>}

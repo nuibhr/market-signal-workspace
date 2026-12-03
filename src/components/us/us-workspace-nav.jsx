@@ -6,6 +6,7 @@ import styles from '../layout/command-dock.module.css';
 export const US_VIEWS = [
   { id: 'focus', mobileLabel: 'เรดาร์หุ้นสหรัฐฯ', hash: '#section-focus', emblem: 'radar', label: 'สแกน & Smart Radar', note: 'คัดหุ้นผู้นำ & Bid/Ask' },
   { id: 'heatmap', mobileLabel: 'ผังสีกลุ่มหุ้น', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังสี 11 กลุ่มอุตสาหกรรม' },
+  { id: 'playbook', mobileLabel: 'ติดตามโพยจริง', hash: '/playbook?market=us', isRoute: true, emblem: 'radar', label: 'ติดตามโพยจริง', note: 'แท่ง 15m สด & Copy LINE', badge: 'LIVE' },
   { id: 'smartmoney', mobileLabel: 'ติดตามเงินสถาบัน', hash: '#section-smartmoney', emblem: 'smartmoney', label: 'Smart Money', note: 'เงินสถาบัน & ETF Flow' },
   { id: 'compare', mobileLabel: 'เทียบหุ้นสหรัฐฯ กับ DR', hash: '#section-compare', emblem: 'compare', label: 'Compare & DR80', note: 'ชนหุ้นแม่ vs กระดานไทย' },
   { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟ & SMC', note: 'แท่งเทียน · OB/FVG · AI' },
@@ -60,7 +61,7 @@ export default function UsWorkspaceNav({ activeTab = 'focus', symbol, onTabChang
               aria-current={isActive ? 'location' : undefined}
               className={`${styles.dockCard} ${isActive ? styles.dockCardActive : ''} ${v.badge ? styles.dockCardWithTag : ''}`}
               onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (v.isRoute || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault();
                 navigate(v.id);
               }}

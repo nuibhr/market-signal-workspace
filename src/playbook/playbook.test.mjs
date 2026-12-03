@@ -150,3 +150,29 @@ test('a failed send stays out of the tracking feed and leaves no new plan', asyn
   assert.equal(sharedDatabase().prepare('SELECT status FROM telegram_delivery_log WHERE id=?').get(id).status, 'FAILED');
   assert.equal(sharedDatabase().prepare('SELECT COUNT(*) AS count FROM market_playbook_plans WHERE post_id=?').get(id).count, 0);
 });
+
+test('share-proof summarizes real playbook outcomes, voice brief, and LINE copy without banned slogans', async () => {
+  const { summarizePlaybookProof, formatPlaybookProofForLine, buildSentPlaybookSpeech } = await import('./share-proof.mjs');
+  const samplePosts = [
+    {
+      id: 'playbook:thai:morning_0930:2026-12-03',
+      round: 'morning_0930',
+      publishedAt: date('09:30'),
+      picks: [
+        { symbol: 'SCCC', entry: 150, tp1: 162, sl: 145, referencePrice: 151, latestPrice: 162.5, changePct: 7.62, status: 'TARGET' },
+        { symbol: 'BAY', entry: 24, tp1: 26, sl: 23, referencePrice: 24.2, latestPrice: 24.8, changePct: 2.48, status: 'ENTERED' },
+      ],
+    },
+  ];
+  const proof = summarizePlaybookProof(samplePosts);
+  assert.equal(proof.targetCount, 1);
+  assert.equal(proof.enteredCount, 1);
+  assert.equal(proof.bestPick.symbol, 'SCCC');
+  const lineMsg = formatPlaybookProofForLine({ market: 'thai', posts: samplePosts, mode: 'proof' });
+  assert.ok(lineMsg.includes('SCCC'));
+  assert.ok(lineMsg.includes('https://nugaom.io/playbook?market=thai'));
+  assert.ok(lineMsg.includes('@noomnugaom'));
+  assert.ok(!lineMsg.includes('พากันไปเทรด'));
+  const speech = buildSentPlaybookSpeech({ market: 'thai', post: samplePosts[0] });
+  assert.ok(speech.includes('SCCC') && speech.includes('BAY'));
+});

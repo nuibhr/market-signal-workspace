@@ -1,7 +1,7 @@
 import { storage } from '../storage/database.mjs';
 import { ALL_ASSETS } from '../markets/catalog.mjs';
 import { computeHistorical2RStats } from '../market-data/contracts/v1/adapters.mjs';
-import { STRATEGY_VARIANTS, RR_VARIANTS } from './calibrated-2r.mjs';
+import { COST_MODES, STRATEGY_VARIANTS, RR_VARIANTS } from './calibrated-2r.mjs';
 
 export const BACKTEST_MARKETS = ['thai', 'dr', 'us'];
 const CACHE_TTL_MS = 15 * 60 * 1000;
@@ -13,13 +13,18 @@ function normalizeMarket(market) {
 }
 
 function normalizeStrategy(strategy) {
-  const s = String(strategy || 'balanced').trim().toLowerCase();
-  return STRATEGY_VARIANTS[s] ? s : 'balanced';
+  const s = String(strategy || 'swing').trim().toLowerCase();
+  return STRATEGY_VARIANTS[s] ? s : 'swing';
 }
 
 function normalizeRrMode(rrMode) {
   const r = String(rrMode || 'standard').trim().toLowerCase();
   return RR_VARIANTS[r] ? r : 'standard';
+}
+
+function normalizeCostMode(costMode) {
+  const c = String(costMode || 'real').trim().toLowerCase();
+  return COST_MODES[c] ? c : 'real';
 }
 
 function buildAssetLookup(market) {
@@ -40,12 +45,13 @@ export function clearUniverseBacktestCache() {
   cache.clear();
 }
 
-export async function loadUniverseBacktest(market, { refresh = false, strategy = 'balanced', rrMode = 'standard', db = storage } = {}) {
+export async function loadUniverseBacktest(market, { refresh = false, strategy = 'swing', rrMode = 'standard', costMode = 'real', db = storage } = {}) {
   const normalized = normalizeMarket(market);
   if (!normalized) throw new Error('INVALID_MARKET');
   const strategyId = normalizeStrategy(strategy);
   const rrId = normalizeRrMode(rrMode);
-  const cacheKey = `${normalized}:${strategyId}:${rrId}`;
+  const costId = normalizeCostMode(costMode);
+  const cacheKey = `${normalized}:${strategyId}:${rrId}:${costId}`;
 
   const now = Date.now();
   const cached = cache.get(cacheKey);
@@ -103,12 +109,13 @@ export async function loadUniverseBacktest(market, { refresh = false, strategy =
     }
   }
 
-  const trackRecord = computeHistorical2RStats(universeRows, normalized, { strategy: strategyId, rrMode: rrId });
+  const trackRecord = computeHistorical2RStats(universeRows, normalized, { strategy: strategyId, rrMode: rrId, costMode: costId });
   const payload = {
     status: trackRecord?.closed ? 'available' : 'empty',
     market: normalized,
     strategy: strategyId,
     rrMode: rrId,
+    costMode: costId,
     universeSize: universeRows.length,
     catalogSize: assets.length,
     cachedAt: new Date(now).toISOString(),

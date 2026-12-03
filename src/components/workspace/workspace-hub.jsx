@@ -128,11 +128,17 @@ export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, acco
             <strong>วิเคราะห์และวางแผน</strong>
             <div>
               {mobileViews.filter(view => ![mobileScanView,'chart'].includes(view.id)).map(view => (
-                <button type="button" key={view.id} className={mobileActiveView===view.id ? 'active' : ''}
-                  aria-current={mobileActiveView===view.id ? 'location' : undefined}
-                  onClick={() => { setMobileOpen(false); onMobileViewChange(view.id); }}>
-                  <NavEmblem kind={view.emblem} size={18} />{view.mobileLabel ?? view.label}
-                </button>
+                view.isRoute ? (
+                  <Link key={view.id} href={view.hash} onClick={() => setMobileOpen(false)}>
+                    <NavEmblem kind={view.emblem} size={18} />{view.mobileLabel ?? view.label}
+                  </Link>
+                ) : (
+                  <button type="button" key={view.id} className={mobileActiveView===view.id ? 'active' : ''}
+                    aria-current={mobileActiveView===view.id ? 'location' : undefined}
+                    onClick={() => { setMobileOpen(false); onMobileViewChange(view.id); }}>
+                    <NavEmblem kind={view.emblem} size={18} />{view.mobileLabel ?? view.label}
+                  </button>
+                )
               ))}
               <button type="button" onClick={() => mobileNavigate('scanner')}><Radar size={18} />ตั้งเงื่อนไขสแกน</button>
               <button type="button" onClick={() => mobileNavigate('research')}><BookOpen size={18} />วิจัยหุ้นด้วย AI</button>

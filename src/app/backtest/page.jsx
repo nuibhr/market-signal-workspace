@@ -10,8 +10,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Backtest กฎ 2R & บันทึกผลงานระบบ | Nugaom AI Pick',
-  description: 'ตรวจสอบผลทดสอบย้อนหลังกฎ 2R จากแท่งปิดรายวันจริง (EOD) หักต้นทุนซื้อขายจริง พร้อมบัญชีบันทึกสัญญาณเดินหน้า (Forward Ledger)',
+  title: 'NUGAOM Quant Lab — Backtest 2 สไตล์ & บันทึกผลงานระบบ | Nugaom AI Pick',
+  description: 'ตรวจสอบผลทดสอบย้อนหลัง Strict Causal EOD แยก 2 สไตล์ (หุ้นซิ่ง vs หุ้นถือ + SMC Sweep) หักค่าคอมจริง 0.05%/ฝั่ง พร้อม Blind Out-of-Sample และ Forward Ledger',
 };
 
 export default async function BacktestPage({ searchParams }) {

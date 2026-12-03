@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { marketHref, marketPage, scanDeskHref } from '../../markets/market-pages.mjs';
 import { PLAYBOOK_ROUNDS, playbookHref } from '../../playbook/links.mjs';
+import { formatPlaybookProofForLine, renderPlaybookProofCardPng } from '../../playbook/share-proof.mjs';
 import { formatPlaybookLineSummary } from '../../market-data/line-share.mjs';
 import { pollAfterCompletion } from '../../monitor/poll.mjs';
 import InstrumentLogo from '../../components/monitor/instrument-logo.jsx';
@@ -62,10 +63,30 @@ function PriceTrackBar({ sl, entry, current, tp1 }) {
   );
 }
 
+function getTrackerZoneMeta(pick) {
+  if (!pick || !['WAITING', 'ENTERED'].includes(pick.status)) return null;
+  const entry = Number(pick.entry);
+  const price = Number(pick.latestPrice ?? pick.referencePrice);
+  const sl = Number(pick.sl);
+  if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(price) || price <= 0) return null;
+  if (Number.isFinite(sl) && sl > 0 && price <= sl) {
+    return { tone: 'stop', label: '🔴 หลุดแนวคัท SL · ไม่เข้าเพิ่ม' };
+  }
+  const diffPct = ((price - entry) / entry) * 100;
+  if (diffPct <= 2.0) {
+    return { tone: 'ok', label: '🟢 อยู่ในโซนเข้าได้ (ห่าง Entry ไม่เกิน +2%)' };
+  }
+  if (diffPct <= 5.0) {
+    return { tone: 'chase', label: `🟡 เลยโซน (+${diffPct.toFixed(1)}%) ห้ามไล่ราคา รอย่อ` };
+  }
+  return { tone: 'far', label: `🟠 วิ่งไกลแล้ว (+${diffPct.toFixed(1)}%) รอย่อตามแผน` };
+}
+
 function Plan({ market, pick }) {
   const currency = market === 'us' ? 'USD' : '฿';
   const formatPrice = (value) => (value == null ? '—' : market === 'us' ? `$${number.format(value)}` : `฿${number.format(value)}`);
   const currentRef = pick.latestPrice ?? pick.referencePrice;
+  const zone = getTrackerZoneMeta(pick);
 
   return (
     <article className={styles.plan} data-status={pick.status}>
@@ -88,6 +109,12 @@ function Plan({ market, pick }) {
           {statusLabels[pick.status] || pick.status}
         </span>
       </div>
+
+      {zone && (
+        <div className={styles.entryZonePill} data-tone={zone.tone}>
+          {zone.label}
+        </div>
+      )}
 
       <div className={styles.move}>
         <div>
@@ -148,6 +175,8 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
   const [posts, setPosts] = useState(initialPosts);
   const [problem, setProblem] = useState('');
   const [copiedPostId, setCopiedPostId] = useState('');
+  const [copiedProof, setCopiedProof] = useState(false);
+  const [savedPng, setSavedPng] = useState(false);
 
   const stats = posts.reduce(
     (acc, item) => {
@@ -209,11 +238,51 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
     <div className={styles.trackerWrap}>
       <div className={styles.intro}>
         <span>🕒 อัปเดตอัตโนมัติจากแท่งปิด 15 นาที (หน่วง ≥ 15 นาที · เวลาไทย)</span>
-        {post && (
-          <Link className={styles.viewAllLink} href={playbookHref(market)}>
-            ← ดูโพยรอบล่าสุดทั้งหมด
-          </Link>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {posts.length > 0 && (
+            <>
+              <button
+                type="button"
+                className={styles.copyLineBtn}
+                onClick={() => {
+                  const text = formatPlaybookProofForLine({
+                    market,
+                    posts,
+                    mode: 'proof',
+                    appOrigin: typeof window !== 'undefined' && !/127\.0\.0\.1|localhost/.test(window.location.origin) ? window.location.origin : 'https://nugaom.io',
+                  });
+                  navigator.clipboard?.writeText(text);
+                  setCopiedProof(true);
+                  setTimeout(() => setCopiedProof(false), 2200);
+                }}
+              >
+                {copiedProof ? '✓ คัดลอกสรุปผลงานส่ง LINE แล้ว!' : '📲 Copy สรุปผลงานส่งกลุ่ม LINE'}
+              </button>
+              <button
+                type="button"
+                className={styles.openRoundLink}
+                style={{ cursor: 'pointer', background: 'rgba(242,190,98,0.14)', border: '1px solid rgba(242,190,98,0.42)', color: '#f8d48b' }}
+                onClick={() => {
+                  const url = renderPlaybookProofCardPng({ market, posts, mode: 'proof' });
+                  if (!url) return;
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `nugaom-${market}-proof-${new Date().toISOString().slice(0, 10)}.png`;
+                  a.click();
+                  setSavedPng(true);
+                  setTimeout(() => setSavedPng(false), 2200);
+                }}
+              >
+                {savedPng ? '✓ โหลดรูป PNG แล้ว!' : '🖼️ โหลดการ์ดอวดผลงาน PNG'}
+              </button>
+            </>
+          )}
+          {post && (
+            <Link className={styles.viewAllLink} href={playbookHref(market)}>
+              ← ดูโพยรอบล่าสุดทั้งหมด
+            </Link>
+          )}
+        </div>
       </div>
 
       {stats.total > 0 && (
@@ -301,6 +370,9 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
             </Link>
             <Link className={styles.emptySecondaryBtn} href="/dr">
               🌏 เรดาร์ DR80
+            </Link>
+            <Link className={styles.emptySecondaryBtn} href="/us">
+              🇺🇸 เรดาร์หุ้นสหรัฐฯ
             </Link>
           </div>
         </section>

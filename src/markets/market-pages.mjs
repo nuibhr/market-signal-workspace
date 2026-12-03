@@ -12,5 +12,5 @@ export const marketHref = (id,symbol) => `${marketPage(id).href}${symbol ? `?sym
 export const scanDeskHref = market => ({
   thai: '/thai#thai-scan-results',
   dr: '/dr?tab=dr-scanner#scan-desk',
-  us: '/us?tab=screener#scan-desk',
+  us: '/us?tab=focus#scan-desk',
 })[market];

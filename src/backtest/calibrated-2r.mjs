@@ -1,13 +1,17 @@
-// Strict causal multi-market 2R Backtest Engine (calibrated per market regime & volatility)
+// Strict causal multi-market Quant & 2R Backtest Engine (calibrated per market regime & volatility)
 // Rules preserved for audit integrity:
 //  - decision made strictly at close of bar i using data <= i (zero lookahead bias)
 //  - execution simulated at open of bar i+1 (next-open fill, gap filter applied)
 //  - stops & trailing stops raised on bar j only apply from bar j+1 onward
 //  - on ambiguous bars touching both active stop and target, SL is evaluated first (stop-first)
 //  - gap-down through active SL fills at bar open, never at idealized stop level
-//  - round-trip trading cost is deducted on every trade (TH 0.6%, DR 0.8%, US 0.2%)
+//  - round-trip trading cost is deducted on every trade (default 0.10% = 0.05%/side, 0.25% stress mode)
 
-const BACKTEST_COST = { thai: 0.006, dr: 0.008, us: 0.002 };
+import { COST_MODES, QUANT_STYLES, runQuantBacktest } from './quant-strategies.mjs';
+
+export { COST_MODES, QUANT_STYLES };
+
+const BACKTEST_COST = { thai: 0.001, dr: 0.001, us: 0.001 };
 
 export const BACKTEST_PRESETS = {
   thai: {
@@ -103,20 +107,36 @@ export const BACKTEST_PRESETS = {
 };
 
 export const STRATEGY_VARIANTS = {
+  swing: {
+    id: 'swing',
+    label: '🔥 สวิงทำรอบ (SMC & Leader Dip)',
+    shortNote: 'เน้น Win Rate สูง (60–77%) เข้าตอนย่อรับ/SMC Sweep ล็อกครึ่งไม้ไว',
+  },
+  holder: {
+    id: 'holder',
+    label: '🚀 ถือรันเทรนด์ (Low-Vol / Stage 2)',
+    shortNote: 'เน้น CAGR & Calmar สูง ล็อกครึ่งไม้แรก ปล่อยครึ่งหลังรันตาม EMA50',
+  },
+  smc_sweep: {
+    id: 'smc_sweep',
+    label: '⚡ SMC Sweep 10D',
+    shortNote: 'จับแท่งกวาดสภาพคล่อง Low 10 วันแล้วดึงปิดยืนกลับในเทรนด์ขาขึ้น',
+  },
+  // Legacy aliases preserved for backward compatibility
   balanced: {
     id: 'balanced',
-    label: 'ก · สมดุล (Balanced)',
-    shortNote: 'ผสมผสานย่อรับและเบรกกรอบ ตามภาวะแต่ละตลาด',
+    label: '🔥 สวิงทำรอบ (SMC & Leader Dip)',
+    shortNote: 'เน้น Win Rate สูง (60–77%) เข้าตอนย่อรับ/SMC Sweep ล็อกครึ่งไม้ไว',
   },
   pullback: {
     id: 'pullback',
-    label: 'ข · ย่อรับเทรนด์ (Pullback)',
-    shortNote: 'เน้นจังหวะย่อแตะแนวรับแล้วดีดกลับ ไม่ไล่ราคาสูง',
+    label: '🔥 สวิงทำรอบ (SMC & Leader Dip)',
+    shortNote: 'เน้น Win Rate สูง (60–77%) เข้าตอนย่อรับ/SMC Sweep ล็อกครึ่งไม้ไว',
   },
   momentum: {
     id: 'momentum',
-    label: 'ค · เบรกตัวนำ (Momentum VCP)',
-    shortNote: 'คัดตัวสะสมฐานแคบแล้วเบรกแรง รันเทรนด์ใหญ่',
+    label: '🚀 ถือรันเทรนด์ (Low-Vol / Stage 2)',
+    shortNote: 'เน้น CAGR & Calmar สูง ล็อกครึ่งไม้แรก ปล่อยครึ่งหลังรันตาม EMA50',
   },
 };
 
@@ -375,6 +395,16 @@ export function runCalibrated2RBacktest(rows, market = 'thai', options = {}) {
   if (!Array.isArray(rows) || !rows.length) return null;
   const maxBarsAvailable = rows.reduce((m, r) => Math.max(m, Array.isArray(r?.bars) ? r.bars.length : 0), 0);
   if (maxBarsAvailable < 105) return null;
+
+  // Use the upgraded 2-style causal Quant Portfolio Engine when running on a real market universe
+  if (rows.length >= 10 && maxBarsAvailable >= 110) {
+    const quantRes = runQuantBacktest(rows, market, {
+      strategy: options.strategy || 'swing',
+      rrMode: options.rrMode || 'standard',
+      costMode: options.costMode || 'real',
+    });
+    if (quantRes) return quantRes;
+  }
 
   const preset = resolveBacktestPreset(market, options);
   const cost = BACKTEST_COST[market] ?? BACKTEST_COST.thai;

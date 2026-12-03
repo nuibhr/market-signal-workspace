@@ -55,7 +55,7 @@ export default function UsStage2Desk({
   };
 
   // Focus & Screener states
-  const [focusFilter, setFocusFilter] = useState('top3');
+  const [focusFilter, setFocusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sectorFilter, setSectorFilter] = useState('all');
   const [minHealth, setMinHealth] = useState(0);
@@ -317,6 +317,7 @@ export default function UsStage2Desk({
           <div className={styles.filterStrip}>
             <div className={styles.filterPills}>
               {[
+                ['all', '🌐 ผลสแกนทั้งหมด'],
                 ['top3', '🔥 Top Picks'],
                 ['mag7', '⚡ Mag 7 & AI'],
                 ['dr', '🇹🇭 มี DR80 ในไทย'],
