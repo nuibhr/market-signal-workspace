@@ -112,13 +112,13 @@ test('GM voice and mission publishing authorize the owner and public rooms only'
   await pinResearchRoom(gm,publicRoom);
   const room=(await listRoRooms(other.member)).find(r=>r.id===publicRoom);
   assert.ok(room.actorId);assert.ok(!(await listRoRooms(other.member)).some(r=>r.id===priv));
-  const clip={mime:'audio/ogg',data:Buffer.concat([Buffer.from('OggS'),Buffer.alloc(24)]).toString('base64')};
-  const order={text:'ทดสอบสถานี',requestId:randomUUID(),linkedRoom:publicRoom,expectedCost:0,clip,siteWide:true};
+  const order={text:'ทดสอบสถานี',requestId:randomUUID(),linkedRoom:publicRoom,expectedCost:0,siteWide:true};
   await assert.rejects(publishBroadcast(other.member,order),/GM_OWNER_ONLY/);
   await assert.rejects(publishBroadcast(gm.member,{...order,linkedRoom:priv}),/ROOM_NOT_FOUND/);
   const sent=await publishBroadcast(gm.member,order);assert.equal((await publishBroadcast(gm.member,order)).seq,sent.seq);
   const feed=(await recentGmBroadcasts()).find(r=>r.seq===sent.seq);
-  assert.equal(feed.hasAudio,1);assert.equal(feed.linkedRoom,publicRoom);
+  assert.equal(feed.hasAudio,0);assert.equal(feed.linkedRoom,publicRoom);
+  assert.equal(await storage.first('SELECT seq FROM quay_gm_audio WHERE seq=?',sent.seq),null);
   const locked=await researchBoard({id:'guest',guest:true,member:null},'us',Date.now(),()=>assert.fail('guest requested data'));
   assert.equal(locked.status,'LOCKED');
   delete process.env.ADMIN_LINE_IDS;

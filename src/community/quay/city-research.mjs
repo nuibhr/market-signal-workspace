@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {storage} from '../../storage/database.mjs';
 import {RequestError} from '../../security/request-guard.mjs';
 import {isAdmin} from '../../membership/roles.mjs';
@@ -57,9 +58,27 @@ export async function saveResearch(identity,body,now=Date.now(),load=inputsFor){
   const board=await researchBoard(identity,market,now,load);
   const chosen=board.rows.find(r=>r.symbol===body.chosen),other=board.rows.find(r=>r.symbol===body.compared);
   if(!chosen||!other||chosen===other||body.asOf!==chosen.asOf||body.comparedAsOf!==other.asOf)throw new RequestError('BOARD_CHANGED',409);
-  await storage.run(`INSERT INTO quay_research_notes(profile,market,day,first_symbol,second_symbol,thesis,source_at,created)
+  const inserted=await storage.run(`INSERT INTO quay_research_notes(profile,market,day,first_symbol,second_symbol,thesis,source_at,created)
     VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(profile,market,day) DO NOTHING`,
     identity.id,market,day,chosen.symbol,other.symbol,thesis,chosen.asOf,now);
+  let coinsEarned=0;
+  const memberId=!identity.guest?identity.member?.id:null;
+  if(inserted.changes>0&&memberId){
+    try{
+      const hasWallet=await storage.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_coin_wallets'");
+      if(hasWallet){
+        const nowIso=new Date(now).toISOString();
+        await storage.run('INSERT OR IGNORE INTO community_coin_wallets(member_id,balance,lifetime_earned,updated_at) VALUES(?,100,100,?)',memberId,nowIso);
+        await storage.run('UPDATE community_coin_wallets SET balance=balance+15,lifetime_earned=lifetime_earned+15,updated_at=? WHERE member_id=?',nowIso,memberId);
+        const wallet=await storage.first('SELECT balance FROM community_coin_wallets WHERE member_id=?',memberId);
+        await storage.run('INSERT OR IGNORE INTO community_coin_ledger(id,member_id,amount,balance_after,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?,?,?)',
+          'mres:'+randomUUID(),memberId,15,wallet?.balance??115,'quay_research',market+':'+day,'รางวัลเทียบหุ้น',nowIso);
+        const hasRpg=await storage.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='quay_rpg_profiles'");
+        if(hasRpg)await storage.run('UPDATE quay_rpg_profiles SET coins=?,revision=revision+1 WHERE profile=?',wallet?.balance??115,identity.id);
+        coinsEarned=15;
+      }
+    }catch{}
+  }
   return receipt(await readNote(identity,market,day));
 }
 

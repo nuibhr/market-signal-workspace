@@ -163,6 +163,7 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
       <li><Check size={16} className="feat-icon-ok"/> ค้นหาแนวรับ-แนวต้านด่วน (Live X-Ray)</li>
       <li><Check size={16} className="feat-icon-ok"/> เสียงแจ้งเตือนน้องนักออม AI &amp; กระดิ่ง Watchlist บนเว็บ</li>
       <li><Check size={16} className="feat-icon-ok"/> แผนเทรด Stop กระชับ (TP 1.5R/2.5R) &amp; กราฟ D1/4H</li>
+      <li><Check size={16} className="feat-icon-ok"/> <b>คุ้ม 2 เด้ง · NUGAOM WORLD:</b> กล่องรายเดือน +200 NUGA Coin, +1 ใบกันแตก &amp; คู่หูเฝ้าพอร์ต 10 ตัว</li>
       <li className="is-disabled"><X size={16} className="feat-icon-no"/> การบ้านหุ้นเด่นส่งเข้า Telegram VIP</li>
       <li className="is-disabled"><X size={16} className="feat-icon-no"/> DR Arbitrage Fair Value Alert เต็มระบบ</li>
       <li className="is-disabled"><X size={16} className="feat-icon-no"/> สิทธิ์ปลดล็อกโควตา AI 50 คำถาม/วัน</li>
@@ -203,7 +204,8 @@ export default function BillingPanel({account,rights,billing,onRefresh}){
     </div>
     <span className="package-ai-quota">โควตาถาม AI: 50 คำถาม / วัน</span>
     <ul className="package-feature-list">
-     <li><Check size={16} className="feat-icon-ok"/> <b>ปลดล็อกครบ 5 ตลาด:</b> หุ้นไทย + DR80 + US + TFEX + Forex (สูงสุด 8 หุ้น/รอบ)</li>
+     <li><Check size={16} className="feat-icon-ok"/> <b>ปลดล็อกครบ 4 ตลาดหลัก:</b> หุ้นไทย + DR80 + US + TFEX (สูงสุด 8 หุ้น/รอบ)</li>
+     <li><Check size={16} className="feat-icon-ok"/> <b>คุ้ม 2 เด้ง · สิทธิ์ NUGAOM WORLD รายเดือนฟรี:</b> +500 NUGA Coin, +2 ใบกันแตก, โบนัสกิจการ Idle +25%, คู่หูเฝ้าพอร์ต 20 ตัว และสะสม 3 เดือนปลดล็อกสัตว์ขี่!</li>
      <li><Check size={16} className="feat-icon-ok"/> <b>Telegram VIP Bot:</b> โพยหุ้นเช้า 09:30, การบ้านเย็น 17:30, DR &amp; TFEX สด</li>
      <li><Check size={16} className="feat-icon-ok"/> <b>ค้นหาแนวรับ-แนวต้านด่วน ไม่จำกัดตัว + ครบทุกตลาด</b></li>
      <li><Check size={16} className="feat-icon-ok"/> <b>เสียงแจ้งเตือนน้องนักออม AI ภาษาไทยสดทันที</b> (Voice Alerts)</li>

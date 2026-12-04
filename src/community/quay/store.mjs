@@ -7,7 +7,7 @@ import { distance, spawn, travelAt } from './terrain.mjs';
 import { missions, sources, station } from './catalog.mjs';
 import { opaqueId } from './session.mjs';
 import { activityState, characterProgress, rewardAction } from './rewards.mjs';
-import { arriveInZone, changeMotion, crowd, currentWalker, reserveDestination, enterWalker, roomState, roomVersion } from './players.mjs';
+import { arriveInZone, changeMotion, crowd, currentWalker, reserveDestination, enterWalker, roomState, roomVersion, switchChannel } from './players.mjs';
 
 const PERIOD=15*60_000;
 const DAY=86400000;
@@ -134,6 +134,10 @@ export async function districtAction(identity,body,now=Date.now()) {
     return districtSnapshot(identity,'',now);
   }
   if(actor.travelling) fail('VISIT_CITY_GATE');
+  if(body.type==='channel') {
+    switchChannel(identity,actor,body.channel,now);
+    return {...crowd(identity,actor,now),version:roomVersion(identity.room,now)};
+  }
   if(['move','stop','rest','emote'].includes(body.type)) {
     changeMotion(actor,body,now);
     return {...crowd(identity,actor,now),version:roomVersion(identity.room,now)};

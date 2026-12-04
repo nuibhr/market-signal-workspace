@@ -118,13 +118,10 @@ export default function MonitorProvider({children}) {
   function stopGmAudio(){const old=gmAudio.current;if(old){gmAudio.current=null;old.onended=old.onerror=null;old.pause();old.removeAttribute('src');old.load();}}
   function playGm(event,done=()=>{},eligible=()=>true){
     stopGmAudio();
-    const fallback=()=>speak(eventSpeech(event),done,eligible,'gm-'+event.id);
     if(!eligible())return;
-    if(!event.audioUrl||event.audioUrl!=='/api/community/broadcasts?audio='+event.seq){fallback();return;}
-    const clip=new Audio(event.audioUrl);gmAudio.current=clip;
-    const fail=()=>{if(gmAudio.current===clip){stopGmAudio();if(eligible())fallback();}};
-    clip.onended=()=>{if(gmAudio.current===clip){stopGmAudio();done('ended');}};
-    clip.onerror=fail;clip.play().catch(fail);
+    const text=eventSpeech(event);
+    if(!text){done('muted');return;}
+    speak(text,done,eligible,'gm-'+event.id);
   }
   useEffect(()=>{if(!enabled)stopGmAudio();return ()=>stopGmAudio();},[enabled]);
   const toggle=()=>{

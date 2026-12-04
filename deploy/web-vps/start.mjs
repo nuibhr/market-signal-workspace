@@ -36,4 +36,12 @@ const stopCandleArchiveSync=startCandleArchiveSync({
  onResult:r=>{if(r.upsertedBars>0)console.log('candle-archive-sync',JSON.stringify(r));},
  onError:()=>console.error('candle-archive-sync failed'),
 });
-for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{stopCandleArchiveSync();stopTfexIntelligence();stopPlaybookTracking();stopWeekly2R?.();server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});
+const {settleRpgRounds}=await import('../../src/community/quay/rpg-store.mjs');
+let rpgArenaStopped=false,rpgArenaTimer;
+async function runRpgArenaTick(){
+ try{const res=await settleRpgRounds();if(res.some(r=>r.awarded>0||r.status==='SETTLED'))console.log('rpg-arena-settle',JSON.stringify(res));}
+ catch{console.error('rpg-arena-settle failed');}
+ if(!rpgArenaStopped)rpgArenaTimer=setTimeout(runRpgArenaTick,30*60_000).unref();
+}
+rpgArenaTimer=setTimeout(runRpgArenaTick,45_000).unref();
+for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{rpgArenaStopped=true;clearTimeout(rpgArenaTimer);stopCandleArchiveSync();stopTfexIntelligence();stopPlaybookTracking();stopWeekly2R?.();server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});

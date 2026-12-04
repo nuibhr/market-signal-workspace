@@ -27,7 +27,7 @@ export async function redeemGear(actor, { source, itemId, requestId }) {
   if (typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(requestId)) throw new RequestError('INVALID_REQUEST_ID', 400);
   const box = source === 'box';
   const selected = gearById.get(itemId);
-  if (!box && (source !== 'direct' || !selected)) throw new RequestError('INVALID_SHOP_ITEM', 400);
+  if (!box && (source !== 'direct' || !selected || selected.gachaOnly)) throw new RequestError('INVALID_SHOP_ITEM', 400);
   const price = box ? BOX_PRICE : selected.tier.price;
   const order = box ? drawOrder() : [selected];
   const grant = randomUUID();

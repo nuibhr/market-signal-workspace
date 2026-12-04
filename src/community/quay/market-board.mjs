@@ -1,5 +1,5 @@
 import {marketSummary} from './market-ledger.mjs';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {storage} from '../../storage/database.mjs';
 import {RequestError} from '../../security/request-guard.mjs';
 import {membershipFor} from '../../membership/rights.mjs';
@@ -89,8 +89,26 @@ export async function submitMarketPlan(identity,body,now=Date.now()) {
   if(!board||board.day!==cityDay(now))fail('BOARD_CHANGED');
   const check=validateMarketPlan(body,board.rows);
   if(check.error)fail(check.error,422);
-  await storage.run(`INSERT OR IGNORE INTO quay_market_journal(profile,day,board_id,plan_json,points,submitted,source_at)
+  const inserted=await storage.run(`INSERT OR IGNORE INTO quay_market_journal(profile,day,board_id,plan_json,points,submitted,source_at)
     SELECT ?,?,?,?,CASE WHEN EXISTS(SELECT 1 FROM quay_market_journal WHERE profile=? AND source_at=? AND points>0) THEN 0 ELSE 100 END,?,?`,
     identity.id,board.day,board.id,JSON.stringify(check.plan),identity.id,board.asOf,now,board.asOf);
-  return {day:board.day,progress:await marketSummary(identity),journal:await readJournal(identity)};
+  let coinsEarned=0;
+  const memberId=!identity.guest?identity.member?.id:null;
+  if(inserted.changes>0&&memberId){
+    try{
+      const hasWallet=await storage.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_coin_wallets'");
+      if(hasWallet){
+        const nowIso=new Date(now).toISOString();
+        await storage.run('INSERT OR IGNORE INTO community_coin_wallets(member_id,balance,lifetime_earned,updated_at) VALUES(?,100,100,?)',memberId,nowIso);
+        await storage.run('UPDATE community_coin_wallets SET balance=balance+25,lifetime_earned=lifetime_earned+25,updated_at=? WHERE member_id=?',nowIso,memberId);
+        const wallet=await storage.first('SELECT balance FROM community_coin_wallets WHERE member_id=?',memberId);
+        await storage.run('INSERT OR IGNORE INTO community_coin_ledger(id,member_id,amount,balance_after,kind,ref_id,note,created_at) VALUES(?,?,?,?,?,?,?,?)',
+          'mplan:'+randomUUID(),memberId,25,wallet?.balance??125,'quay_market_plan',board.day,'รางวัลส่งแผนหุ้นไทย',nowIso);
+        const hasRpg=await storage.first("SELECT 1 FROM sqlite_master WHERE type='table' AND name='quay_rpg_profiles'");
+        if(hasRpg)await storage.run('UPDATE quay_rpg_profiles SET coins=?,revision=revision+1 WHERE profile=?',wallet?.balance??125,identity.id);
+        coinsEarned=25;
+      }
+    }catch{}
+  }
+  return {day:board.day,coinsEarned,progress:await marketSummary(identity),journal:await readJournal(identity)};
 }

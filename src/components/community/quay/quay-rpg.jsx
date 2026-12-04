@@ -3,13 +3,15 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowUpRight,BookOpen,ChartCandlestick,Coins,Hammer,LockKeyhole,PawPrint,Shield,ShoppingBag,Swords,Trophy,Volume2,VolumeX} from 'lucide-react';
 import {browserId} from '../../../security/browser-id.mjs';
 import {DEMO_SECURITIES,RPG_CLASSES,RPG_ITEMS} from '../../../community/quay/rpg-rules.mjs';
+import {DAILY_PICK_TAGS} from '../../../community/quay/rise-catalog.mjs';
+import {REFINE_TIERS} from '../../../community/quay/rise-gacha-catalog.mjs';
 import s from './quay.module.css';
 
 const endpoint='/api/community/quay/rpg';
 const scrollIcon='/community/quay/rpg/scroll.webp';
 const errors={
   RPG_LOGIN_REQUIRED:'เข้าสู่ระบบด้วย LINE เพื่อร่วมสนามหรือเปลี่ยนคลาส',
-  RPG_NO_COINS:'เหรียญ RPG ยังไม่พอ รับรางวัลได้จาก Daily Pick และแมวกวัก',
+  RPG_NO_COINS:'เหรียญยังไม่พอ รับเพิ่มได้จากเช็กอินรายวัน Daily Pick และแมวกวัก',
   RPG_ALREADY_OWNED:'คุณมีไอเทมชิ้นนี้ในคลังแล้ว',
   RPG_NOT_OWNED:'ซื้อไอเทมจากร้านก่อนสวมใส่',
   RPG_ITEM_CLASS_REQUIRED:'ปลดล็อกคลาสของไอเทมนี้ก่อน',
@@ -118,19 +120,19 @@ export function LuckyCatWidget({rpg,open,notify}){
     aria-label={profile.petClaim.ready?'รับ 10 เหรียญจากแมวกวัก':'ดูเวลาแมวกวัก'}
     onClick={async()=>{
       if(!profile.petClaim.ready){open();return;}
-      if(await rpg.action({action:'claim'}))notify('แมวกวักให้คุณ 10 เหรียญ RPG');
+      if(await rpg.action({action:'claim'}))notify('แมวกวักให้คุณ +10 เหรียญเข้ากระเป๋าหลักแล้ว');
       else open();
     }}><ItemArt icon={RPG_ITEMS.LUCKY_CAT.icon}/><span>{profile.petClaim.ready?'รับ +10 เหรียญ':Math.ceil(profile.petClaim.remainingMs/60000)+' นาที'}</span></button>;
 }
 function Profile({profile,avatar,alias}){
   const klass=RPG_CLASSES[profile.classId];
   return <div className={s.rpgProfile} data-frame={klass.frame}>
-    <div className={s.rpgIdentity}><img src={avatar} alt="" width="56" height="56"/><div><h3>{alias}</h3><span>{klass.name}</span></div></div>
-    <dl aria-label="ค่าสถานะ RPG"><div><dt><Coins size={14}/>เหรียญ RPG</dt><dd>{profile.coins.toLocaleString('th-TH')}</dd></div>
+    <div className={s.rpgIdentity}><img src={avatar} alt="" width="56" height="56"/><div><h3>{alias}</h3><span>ตราความเชี่ยวชาญ · {klass.name}</span></div></div>
+    <dl aria-label="ค่าสถานะ RPG"><div><dt><Coins size={14}/>เหรียญรวม</dt><dd>{profile.coins.toLocaleString('th-TH')}</dd></div>
     <div><dt>EXP</dt><dd>{profile.exp.toLocaleString('th-TH')}</dd></div><div><dt>ตีบวก</dt><dd>+{profile.refine}</dd></div></dl>
   </div>;
 }
-function Slots({rpg,onShop,scanResult,setScanResult,autoScan,whale,setWhale}){
+function Slots({rpg,onShop,scanResult,setScanResult,autoScan,whale,setWhale,onOpenScanner}){
   const {profile,volumeLeft,canWhale}=rpg.data;
   const weapon=RPG_ITEMS[profile.weapon],pet=RPG_ITEMS[profile.pet];
   const available=rpg.ready&&!rpg.busy;
@@ -169,7 +171,7 @@ function Slots({rpg,onShop,scanResult,setScanResult,autoScan,whale,setWhale}){
     {scanResult&&<section className={s.rpgBox} aria-live="polite"><h3>ผลสแกน {RPG_ITEMS[scanResult.item]?.name}</h3>
       <p>{scanResult.mode==='demo'?'DEMO · ข้อมูลสมมติ':scanResult.mode==='archive'?'ข้อมูลย้อนหลัง':'แท่งวันล่าสุด'} · {formatDate(scanResult.asOf)}</p>
       {scanResult.rows.length?<ol className={s.rpgResults}>{scanResult.rows.map(row=><li key={row.symbol}>
-        {scanResult.mode==='demo'?<strong>{row.symbol}</strong>:<a href={'/thai?symbol='+encodeURIComponent(row.symbol)}>{row.symbol}<ArrowUpRight size={13}/></a>}
+        {scanResult.mode==='demo'?<strong>{row.symbol}</strong>:onOpenScanner?<button type="button" className={s.secondary} onClick={()=>onOpenScanner('thai',row.symbol)}>{row.symbol} <ArrowUpRight size={13}/></button>:<a href={'/thai?symbol='+encodeURIComponent(row.symbol)}>{row.symbol}<ArrowUpRight size={13}/></a>}
         <span>{row.price.toFixed(2)} บาท</span><b>{row.value.toFixed(2)}{row.unit}</b></li>)}</ol>:<p>รอบข้อมูลนี้ไม่มีหุ้นผ่านตัวกรอง</p>}
     </section>}
     {canWhale&&<section className={s.rpgBox}><h3>ห้องวาฬ +7</h3><p>หุ้นที่สมาชิกห้องวาฬยินยอมแชร์ใน 24 ชั่วโมง</p>
@@ -182,9 +184,9 @@ function Slots({rpg,onShop,scanResult,setScanResult,autoScan,whale,setWhale}){
     </section>}
   </>;
 }
-function Shop({rpg}){
+function Shop({rpg,onStalls}){
   const {profile,items}=rpg.data;
-  return <div className={s.rpgShop}>{shopOrder.map(key=>{
+  return <><div className={s.rpgShop}>{shopOrder.map(key=>{
     const item=RPG_ITEMS[key];
     const owned=items.includes(key),equipped=key===profile.weapon||key===profile.pet,locked=item.requires&&item.requires!==profile.classId;
     return <article key={key}><ItemArt icon={item.icon}/><div><h3>{item.name}</h3><p>{item.detail}</p>
@@ -193,19 +195,29 @@ function Shop({rpg}){
         {locked?<><LockKeyhole size={14}/>{RPG_CLASSES[item.requires].name}</>:equipped?'สวมอยู่':owned?'สวมใส่':'ซื้อ · '+item.cost+' เหรียญ'}
       </button>
     </div></article>;
-  })}</div>;
+  })}</div>
+  {onStalls&&<button type="button" className={s.secondary} onClick={onStalls}><ShoppingBag size={16}/>เปิดร้านแผงผู้เล่น (ซื้อขายของสะสม P2P ด้วยเหรียญเดียวกัน)</button>}</>;
 }
-function ScanClasses({rpg,guest}){
+function ScanClasses({rpg,guest,onJumpArena}){
   const {profile,progress}=rpg.data;
   const [symbol,setSymbol]=useState('PTT');
   const valid=/^[A-Z0-9-]{1,20}$/.test(symbol.trim().toUpperCase());
-  return <details className={s.rpgBox}><summary>คลาสนักสแกนและเงื่อนไขปลดล็อก</summary>
+  return <details className={s.rpgBox} open><summary>ตราความเชี่ยวชาญสแกนหุ้น · ปลดล็อกกรอบสีพิเศษ + อาวุธสูตรลับฟรี!</summary>
+    <p style={{margin:'8px 0 6px',fontSize:'12.5px'}}>สะสมผลงานจริงเพื่อเลือก 1 ใน 3 สายความเชี่ยวชาญ รับกรอบโปรไฟล์สีพิเศษและอาวุธสแกนหุ้นสูตรเฉพาะฟรีทันที</p>
     <div className={s.rpgClasses}>{Object.entries(RPG_CLASSES).filter(([key])=>key!=='NOVICE').map(([key,klass])=>{
       const complete=klass.requirements.every(([metric,goal])=>progress[metric]>=goal);
-      return <article key={key} data-frame={klass.frame}><h3>{klass.name}</h3><p>{RPG_ITEMS[klass.item].detail}</p>
+      const rewardItem=RPG_ITEMS[klass.item];
+      return <article key={key} data-frame={klass.frame}>
+        <h3>{klass.name} · ได้ฟรี {rewardItem.name}</h3>
+        <p><strong>ผลลัพธ์:</strong> ปลดล็อกปุ่มสแกน 1 คลิก — {rewardItem.detail}</p>
         <ul>{klass.requirements.map(([metric,goal,label])=><li key={metric}>{label} <b>{Math.min(progress[metric],goal)}/{goal}</b></li>)}</ul>
-        {profile.classId==='NOVICE'&&<button className={s.secondary} disabled={!rpg.ready||rpg.busy||guest||!complete}
-          onClick={()=>rpg.action({action:'class',item:key})}>เปลี่ยนเป็น {klass.name}</button>}
+        <div className={s.row}>
+          {profile.classId==='NOVICE'&&<button className={s.primary} disabled={!rpg.ready||rpg.busy||guest||!complete}
+            onClick={()=>rpg.action({action:'class',item:key})}>{complete?'รับตรา '+klass.name:'ยังไม่ครบเงื่อนไข'}</button>}
+          {(key==='DAY_TRADER'||key==='CONTRARIAN')&&onJumpArena&&<button type="button" className={s.secondary} onClick={onJumpArena}>ไปทำที่ Daily Pick / โหวต SET →</button>}
+          {key==='VALUE_INVESTOR'&&!guest&&<a className={s.secondary} href="/community?compose=1&roomId=thai&symbol=PTT&market=thai&timeframe=1d&rpgReview=fundamental">ขั้น 2: เขียนบทวิเคราะห์พื้นฐาน →</a>}
+        </div>
+        {key==='VALUE_INVESTOR'&&<small>วิธีปลดล็อก: ขั้น 1 พิมพ์ชื่อหุ้นไทยด้านล่างแล้วกด "เปิดงบบน SET" ให้ครบ 20 ตัว → ขั้น 2 กดปุ่มเขียนบทวิเคราะห์พื้นฐานครบ 3 ตัว</small>}
       </article>;
     })}</div>
     {!guest&&<><form className={s.rpgForm} onSubmit={async event=>{
@@ -216,8 +228,8 @@ function ScanClasses({rpg,guest}){
       if(!result?.outcome?.url){tab?.close();return;}
       if(tab)tab.location.replace(result.outcome.url);
       else window.location.assign(result.outcome.url);
-    }}><label>ชื่อย่อหุ้นไทย<input value={symbol} maxLength={20} onChange={event=>setSymbol(event.target.value.toUpperCase())}/></label>
-    <button className={s.secondary} disabled={rpg.busy||!valid}><BookOpen size={15}/>เปิดงบบน SET</button></form>
+    }}><label>เช็กงบบริษัทบน SET (เก็บแต้ม Value Investor)<input value={symbol} maxLength={20} onChange={event=>setSymbol(event.target.value.toUpperCase())}/></label>
+    <button className={s.secondary} disabled={rpg.busy||!valid}><BookOpen size={15}/>เปิดงบ {symbol} บน SET</button></form>
     <div className={s.row}><a className={s.secondary} href="/community?compose=1&roomId=thai&symbol=PTT&market=thai&timeframe=1h">เขียนบทวิเคราะห์สั้น</a>
     <a className={s.secondary} href="/community?compose=1&roomId=thai&symbol=PTT&market=thai&timeframe=1d&rpgReview=fundamental">เขียนบทวิเคราะห์พื้นฐาน</a></div></>}
   </details>;
@@ -234,7 +246,7 @@ function playTone(audio,success){
   oscillator.connect(gain).connect(audio.destination);
   oscillator.start(now);oscillator.stop(now+.42);
 }
-function Refining({rpg}){
+function Refining({rpg,onOpenWhale}){
   const {profile,refining}=rpg.data;
   const [protection,setProtection]=useState(true),[sound,setSound]=useState(false),[feedback,setFeedback]=useState(null);
   const audio=useRef(null);
@@ -252,8 +264,8 @@ function Refining({rpg}){
     <div className={s.rpgForgeMark} aria-hidden="true"><Hammer size={38}/></div>
     <h3>ระดับ +{profile.refine}{refining?' → +'+refining.target:''}</h3>
     <progress aria-label="ระดับการตีบวก" value={profile.refine} max={10}/>
-    {refining?<><p>ครั้งละ <b>{refining.cost} เหรียญ RPG</b> · โอกาสสำเร็จ <b>{refining.chance}%</b></p>
-      <p>{refining.canDowngrade?'ถ้าพลาดจะลด 1 ขั้น ใช้ใบกันแตกเพื่อรักษาระดับเดิม':'ถ้าพลาดจะอยู่ระดับเดิม'}</p>
+    {refining?<><p>ครั้งละ <b>{refining.cost} NUGA Coin</b> · โอกาสสำเร็จ <b>{refining.chance}%</b></p>
+      <p style={{color:refining.canDowngrade?'#ffb3a7':'#a8f0dc',fontWeight:600}}>{refining.breakLabel || (refining.canDowngrade?'ถ้าพลาดจะลดขั้น ใช้ใบกันแตกเพื่อป้องกัน':'ปลอดภัย ไม่ลดขั้น')} (ตัวอาวุธสแกนไม่หาย แตกเฉพาะระดับ +X)</p>
       <label className={s.rpgCheck}><input type="checkbox" checked={protection&&profile.scrolls>0&&refining.canDowngrade} disabled={!profile.scrolls||!refining.canDowngrade||rpg.busy}
         onChange={event=>setProtection(event.target.checked)}/><ItemArt icon={scrollIcon}/>ใบกันแตก {profile.scrolls} ใบ</label>
       <div className={s.row}><button className={s.primary} disabled={!rpg.ready||rpg.busy||profile.coins<refining.cost} onClick={refine}><Hammer size={16}/>
@@ -261,9 +273,15 @@ function Refining({rpg}){
         <button className={s.secondary} aria-pressed={sound} onClick={()=>setSound(value=>!value)}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>} เสียง</button></div>
     </>:<p>ถึงระดับสูงสุดแล้ว</p>}
     <p role="status" className={s.rpgRefineResult} data-result={feedback?.success?'success':feedback?'fail':'none'}>{feedback?
-      feedback.success?'ตีบวกสำเร็จ · ระดับ +'+feedback.level:feedback.protected?'ตีบวกพลาด · ใช้ใบกันแตก 1 ใบ ระดับยังอยู่ +'+feedback.level:
-        'ตีบวกพลาด · ระดับ +'+feedback.level:''}</p>
-    <p><Shield size={15}/> ระดับ +7 เปิดห้องวาฬสำหรับสมาชิกที่มีสิทธิ์สแกนหุ้นไทย</p>
+      feedback.success?'🔥 ตีบวกสำเร็จ · เลื่อนเป็น +'+feedback.level+'!':feedback.protected?'🛡️ ตีบวกพลาด · ใบกันแตกช่วยไว้ ระดับยังอยู่ +'+feedback.level:
+        feedback.broken?'💥 ตีบวกแตก! ระดับตกลงมาที่ +'+feedback.level+' (อาวุธสแกนยังอยู่ครบ)':'ตีบวกพลาด · ระดับยังอยู่ +'+feedback.level:''}</p>
+    <div className={s.refineTierList} aria-label="ผลลัพธ์และออร่าแต่ละขั้นการตีบวก">
+      {REFINE_TIERS.filter(t=>t.min>0).map(tier=><div key={tier.id} className={s.refineTierRow} data-active={profile.refine>=tier.min?'true':undefined}>
+        <strong>{tier.name}</strong>
+        <small>{tier.aura} · {tier.perk}</small>
+      </div>)}
+    </div>
+    {onOpenWhale&&<button type="button" className={s.secondary} style={{marginTop:10}} onClick={onOpenWhale}><Shield size={15}/> เปิดซุ้ม VIP ห้องวาฬ (+7) บนลาน</button>}
   </section>;
 }
 const formatDate=(value,withTime=false)=>value?new Intl.DateTimeFormat('th-TH-u-ca-gregory',{timeZone:'Asia/Bangkok',dateStyle:'medium',...(withTime?{timeStyle:'short'}:{})}).format(new Date(value)):'';
@@ -274,7 +292,7 @@ function Arena({rpg}){
   const busy=!rpg.ready||rpg.busy;
   return <>
     <section className={s.rpgArena}><div className={s.rpgArenaHead}><Trophy size={28}/><div><h3>Daily Pick Arena</h3><p>{formatDate(arena.day)} · {phases[arena.phase]}</p></div>{arena.mode==='demo'&&<span>DEMO</span>}</div>
-    <p>เลือกหุ้น 1 ตัว ใส่เหตุผล 1 บรรทัด ผู้ได้ผลตอบแทนจากราคาเปิดถึงปิดสูงสุด 3 คน รับ 200 เหรียญ RPG และใบกันแตก 1 ใบ</p>
+    <p>เลือกหุ้น 1 ตัว ใส่เหตุผล 1 บรรทัด ผู้ได้ผลตอบแทนจากราคาเปิดถึงปิดสูงสุด 3 คน รับ 200 เหรียญ และใบกันแตก 1 ใบ</p>
     {!guest&&arena.phase==='OPEN'&&<small>ถ้าติดอันดับ ชื่อที่แสดงในเกมและเหตุผลจะขึ้น Hall of Fame</small>}
     <small>{arena.mode==='demo'?'รอบฝึกใช้หุ้นและราคาสมมติ':'รับโพย 09:00–09:55 น. ตามเวลาไทยในวันซื้อขาย'}</small>
     {guest?<a className={s.primary} href="/api/auth/line/start?returnTo=%2Fcommunity%3Fpanel%3Darena">เข้า LINE เพื่อส่ง Daily Pick</a>:
@@ -282,7 +300,10 @@ function Arena({rpg}){
         arena.phase==='OPEN'&&<form className={s.rpgForm} onSubmit={event=>{event.preventDefault();void rpg.action({action:'pick',symbol,thesis});}}>
           <label>ชื่อย่อหุ้น{arena.mode==='demo'?<select aria-label="ชื่อย่อหุ้น" value={symbol} onChange={event=>setSymbol(event.target.value)}>{Object.keys(DEMO_SECURITIES).map(ticker=><option key={ticker}>{ticker}</option>)}</select>:
             <input value={symbol} required placeholder="เช่น PTT" maxLength={20} onChange={event=>setSymbol(event.target.value.toUpperCase())}/>}</label>
-          <label>เหตุผลที่เลือก<input value={thesis} maxLength={160} minLength={8} required placeholder="เช่น ปริมาณซื้อขายเพิ่มขึ้นตอนเบรกกรอบ" onChange={event=>setThesis(event.target.value)}/></label>
+          <div className={s.pickTags} role="group" aria-label="เลือกแท็กเหตุผลด่วน">
+            {DAILY_PICK_TAGS.map(tag=><button key={tag} type="button" className={s.secondary} aria-pressed={thesis===tag} onClick={()=>setThesis(tag)}>{tag}</button>)}
+          </div>
+          <label>เหตุผลที่เลือก (แตะแท็กด้านบนหรือพิมพ์เพิ่ม)<input value={thesis} maxLength={160} minLength={8} required placeholder="แตะแท็กด้านบนได้เลย ไม่ต้องพิมพ์ยาว" onChange={event=>setThesis(event.target.value)}/></label>
           <button className={s.primary} disabled={busy}>ส่ง Daily Pick</button>
         </form>}
     {!guest&&(arena.vote||arena.phase==='OPEN')&&<div className={s.rpgVote}><strong>วันนี้ SET จะปิดสีอะไร?</strong>
@@ -301,14 +322,14 @@ function Arena({rpg}){
     </section>
   </>;
 }
-export default function QuayRpg({rpg,initialTab,autoScan,avatar,alias,guest}){
+export default function QuayRpg({rpg,initialTab,autoScan,avatar,alias,guest,onStalls,onOpenWhale,onOpenScanner}){
   const [tab,setTab]=useState(initialTab||'loadout'),[scanResult,setScanResult]=useState(null),[whale,setWhale]=useState(null);
   const {ready,load,data,error}=rpg;
   useEffect(()=>{
     if(!ready)return;
     const controller=new AbortController();
     void load('',controller.signal);
-    const timer=tab==='arena'?setInterval(()=>void load('',controller.signal),25000):null;
+    const timer=tab==='arena'?setInterval(()=>void load('',controller.signal),60000):null;
     return ()=>{controller.abort();if(timer)clearInterval(timer);};
   },[tab,ready,load]);
   if(!data?.items)return <div className={s.panelBody}><p role="status">{error?notifyText(error):'กำลังเปิดคลัง RPG…'}</p>
@@ -319,9 +340,9 @@ export default function QuayRpg({rpg,initialTab,autoScan,avatar,alias,guest}){
       <button key={id} type="button" data-rpg-tab={id} aria-pressed={id===tab} onClick={()=>setTab(id)}><Icon size={16}/>{label}</button>)}</nav>
     {error&&<p className={s.rpgError} role="alert">{notifyText(error)}</p>}
     {tab==='loadout'&&<><Slots rpg={rpg} onShop={()=>setTab('shop')} autoScan={autoScan} scanResult={scanResult} setScanResult={setScanResult}
-      whale={whale} setWhale={setWhale}/><ScanClasses rpg={rpg} guest={guest}/></>}
-    {tab==='shop'&&<Shop rpg={rpg}/>}
-    {tab==='refine'&&<Refining rpg={rpg}/>}
+      whale={whale} setWhale={setWhale} onOpenScanner={onOpenScanner}/><ScanClasses rpg={rpg} guest={guest} onJumpArena={()=>setTab('arena')}/></>}
+    {tab==='shop'&&<Shop rpg={rpg} onStalls={onStalls}/>}
+    {tab==='refine'&&<Refining rpg={rpg} onOpenWhale={onOpenWhale}/>}
     {tab==='arena'&&<Arena rpg={rpg}/>}
   </div>;
 }

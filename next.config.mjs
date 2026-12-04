@@ -35,11 +35,17 @@ export default {
     ];
   },
   async headers() {
+    const sameOriginFrame = [
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: 'Content-Security-Policy', value: "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" },
+    ];
     return [
       { source: '/:path*', headers },
-      { source: '/community', headers: [
-        { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), geolocation=()' },
-      ] },
+      { source: '/thai', headers: sameOriginFrame },
+      { source: '/dr', headers: sameOriginFrame },
+      { source: '/us', headers: sameOriginFrame },
+      { source: '/tfex', headers: sameOriginFrame },
+      { source: '/research', headers: sameOriginFrame },
     ];
   },
 };

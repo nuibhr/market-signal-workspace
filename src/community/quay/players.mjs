@@ -4,21 +4,22 @@ import { cityZones, otherZone, restSpot } from './catalog.mjs';
 import { opaqueId } from './session.mjs';
 const state=globalThis[Symbol.for('nugaom.quay.v2')] ??= {actors:new Map(),rooms:new Map(),populations:new Map(),reservations:new Map(),epoch:opaqueId(Date.now(),Math.random())};
 const ACTIVE_MS=110000;
-const populationKey=(room,zone)=>room+':'+zone;
-function population(room,zone) {
-  const key=populationKey(room,zone);
+const CHANNELS=[1,2,3,4,5];
+const populationKey=(room,zone,channel=1)=>channel===1?room+':'+zone:`${room}:${zone}:ch${channel}`;
+function population(room,zone,channel=1) {
+  const key=populationKey(room,zone,channel);
   if(!state.populations.has(key)) state.populations.set(key,new Set());
   return state.populations.get(key);
 }
 function removeResident(actor,id) {
-  const key=populationKey(actor.room,actor.zone);
+  const key=populationKey(actor.room,actor.zone,actor.channel||1);
   const people=state.populations.get(key);
   people?.delete(id);
   if(!people?.size) state.populations.delete(key);
 }
-function guardCapacity(room,zone,now) {
-  const people=population(room,zone);
-  let active=state.reservations.get(populationKey(room,zone))||0;
+function guardCapacity(room,zone,now,channel=1) {
+  const people=population(room,zone,channel);
+  let active=state.reservations.get(populationKey(room,zone,channel))||0;
   for(const id of people) if(now-state.actors.get(id)?.seen<ACTIVE_MS) active++;
   if(active>=100) throw new RequestError('DISTRICT_FULL',429);
 }
@@ -31,11 +32,23 @@ export function enterWalker(identity,profile,look,now) {
   }
   for(const [id,room] of state.rooms) if(now-room.seen>3600000) state.rooms.delete(id);
   const zone=cityZones[profile.district]?.id??'quay';
-  guardCapacity(identity.room,zone,now);
+  const channel=1;
+  guardCapacity(identity.room,zone,now,channel);
   const start=walkable(profile,zone) ? {x:profile.x,y:profile.y} : cityZones[zone].spawn;
-  const actor={publicId:opaqueId(identity.id),room:identity.room,zone,look,route:makeTravel(start,start,now,undefined,zone),seq:0,savedSeq:0,pickupAt:0,pose:'standing',mood:'',moodUntil:0,seen:now};
+  const actor={publicId:opaqueId(identity.id),room:identity.room,zone,channel,look,route:makeTravel(start,start,now,undefined,zone),seq:0,savedSeq:0,pickupAt:0,pose:'standing',mood:'',moodUntil:0,seen:now};
   state.actors.set(identity.id,actor);
-  population(identity.room,zone).add(identity.id);
+  population(identity.room,zone,channel).add(identity.id);
+  return actor;
+}
+export function switchChannel(identity,actor,nextChannel,now) {
+  const ch=Number(nextChannel);
+  if(!CHANNELS.includes(ch)) throw new RequestError('BAD_CHANNEL',400);
+  if((actor.channel||1)===ch) return actor;
+  guardCapacity(identity.room,actor.zone,now,ch);
+  removeResident(actor,identity.id);
+  actor.channel=ch;
+  actor.seen=now;
+  population(identity.room,actor.zone,ch).add(identity.id);
   return actor;
 }
 export function currentWalker(identity,now) {
@@ -88,13 +101,21 @@ export function arriveInZone(identity,actor,next,now) {
   actor.pose='standing';actor.mood='';actor.pickupAt=0;
   population(identity.room,actor.zone).add(identity.id);
 }
+export function profileIdForPublicId(publicId) {
+  if (!publicId) return null;
+  for (const [profileId, actor] of state.actors) {
+    if (actor.publicId === publicId) return profileId;
+  }
+  return null;
+}
 const publicView=(actor,now)=>({id:actor.publicId,look:actor.look,route:actor.route,seq:actor.seq,pose:actor.pose,
   progress:actor.progress,pickupAt:now-actor.pickupAt<4500?actor.pickupAt:0,mood:actor.moodUntil>now?actor.mood:''});
 export function crowd(identity,actor,now) {
   const here=travelAt(actor.route,now);
+  const channel=actor.channel||1;
   const nearby=[];
   let districtCount=1;
-  for(const id of population(identity.room,actor.zone)) {
+  for(const id of population(identity.room,actor.zone,channel)) {
     const other=state.actors.get(id);
     if(id===identity.id||!other||now-other.seen>=ACTIVE_MS) continue;
     districtCount++;
@@ -103,5 +124,10 @@ export function crowd(identity,actor,now) {
   }
   nearby.sort((a,b)=>a.gap-b.gap);
   const peers=nearby.slice(0,30).map(({other})=>publicView(other,now));
-  return {self:publicView(actor,now),peers,districtCount,district:actor.zone,serverTime:now,guest:identity.guest};
+  const channels=CHANNELS.map(ch=>{
+    let count=0;
+    for(const id of population(identity.room,actor.zone,ch)) if(now-state.actors.get(id)?.seen<ACTIVE_MS) count++;
+    return {id:ch,count,comfortMax:40};
+  });
+  return {self:publicView(actor,now),peers,districtCount,district:actor.zone,channel,channels,serverTime:now,guest:identity.guest};
 }

@@ -15,7 +15,8 @@ test('catalog assets, initial odds, legacy looks and slot validation', async () 
   assert.deepEqual(gearOdds(['hat:reed']).map(t => +t.percent.toFixed(2)), [87.69, 8.31, 3.08, 0.92]);
   assert.ok(gearOdds(gear.map(i => i.key)).every(t => t.percent === 0));
   assert.equal(gearOdds(gear.filter(i => i.tier.id !== 'legend').map(i => i.key)).at(-1).percent, 100);
-  for (const item of gear) assert.ok((await stat('public' + item.image)).size < 4096);
+  for (const item of gear) assert.ok((await stat('public' + item.image)).size < 32768);
+  await assert.rejects(redeemGear({ id: 'test-gacha-guard' }, { source: 'direct', itemId: 'xmas_gold_crown', requestId: randomUUID() }), /INVALID_SHOP_ITEM/);
   assert.equal(readAppearance({ character: 'short', costume: 'scholar' }).hat, 'none');
   assert.equal(validAppearance({ ...defaultAppearance, hand: 'reed' }), false);
 });

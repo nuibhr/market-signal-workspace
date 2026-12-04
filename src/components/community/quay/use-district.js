@@ -18,13 +18,22 @@ async function request(payload,version='') {
 export default function useDistrict(viewer) {
   const [initial]=useState(()=>({district:'quay',districtCount:1,self:{id:'local',look:viewer.appearance,pose:'standing',mood:'',route:makeTravel(spawn,spawn,0)},peers:[],ground:[],bag:[],contracts:[],guest:!viewer.authenticated||viewer.cityReadOnly}));
   const [world,setWorld]=useState(initial),[connection,setConnection]=useState('joining'),[notice,setNotice]=useState('');
-  const live=useRef(initial),clock=useRef(0),version=useRef(''),serial=useRef(Promise.resolve()),pending=useRef(0),generation=useRef(0),active=useRef(false),attempt=useRef(0);
+  const live=useRef(initial),clock=useRef(0),version=useRef(''),lastSig=useRef(''),serial=useRef(Promise.resolve()),pending=useRef(0),generation=useRef(0),active=useRef(false),attempt=useRef(0);
   const publish=useCallback((data,sent,applySelf=true)=>{
     clock.current=data.serverTime+(Date.now()-sent)/2-Date.now();
     const next={...live.current,...data};
     if(!applySelf) next.self=live.current.self;
     if(data.ground) version.current=data.version;
-    live.current=next;setWorld(next);setConnection('ready');
+    live.current=next;
+    setConnection('ready');
+    // Skip full React re-render on idle background polls when world snapshot is unchanged
+    const sig=JSON.stringify([
+      next.version,next.district,next.channel,next.districtCount,
+      next.self?.pose,next.self?.mood,next.self?.route?.start,next.self?.look,
+      next.peers?.length,(next.peers||[]).map(p=>[p.id,p.pose,p.mood,p.route?.start,p.look?.hat,p.look?.hand]),
+      next.channels?.map(c=>c.count),
+    ]);
+    if(sig!==lastSig.current){lastSig.current=sig;setWorld(next);}
   },[]);
   useEffect(()=>{
     let disposed=false,reading=false;
@@ -40,7 +49,7 @@ export default function useDistrict(viewer) {
         if(!disposed&&epoch===generation.current){if(err.message==='REJOIN'){active.current=false;version.current='';}setConnection('offline');}
       } finally {reading=false;}
     }
-    sync();const timer=setInterval(sync,2000);
+    sync();const timer=setInterval(sync,4500);
     window.addEventListener('online',sync);document.addEventListener('visibilitychange',sync);
     return ()=>{disposed=true;active.current=false;clearInterval(timer);window.removeEventListener('online',sync);document.removeEventListener('visibilitychange',sync);};
   },[publish]);

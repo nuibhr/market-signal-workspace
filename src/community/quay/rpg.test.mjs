@@ -43,11 +43,12 @@ test('migration parity, verified Bangkok auction cutoffs, refinement target odds
   assert.equal(arenaWindow(iso('2026-12-07T09:10:00')).phase,'CLOSED');
   assert.equal(arenaWindow(iso('2027-01-04T09:10:00')).phase,'CLOSED');
   const odds=Array.from({length:10},(_,level)=>refinementOffer(level).chance);
-  assert.deepEqual(odds,[100,100,100,70,70,70,40,40,40,20]);
+  assert.deepEqual(odds,[100,100,100,85,55,40,25,18,12,7]);
   assert.equal(refinementOffer(10),null);
-  assert.deepEqual(refinementOutcome(3,70,false),{success:false,protected:false,level:3});
-  assert.deepEqual(refinementOutcome(6,40,false),{success:false,protected:false,level:5});
-  assert.deepEqual(refinementOutcome(9,20,true),{success:false,protected:true,level:9});
+  assert.deepEqual(refinementOutcome(3,85,false),{success:false,protected:false,broken:false,level:3});
+  assert.deepEqual(refinementOutcome(6,40,false),{success:false,protected:false,broken:true,level:4});
+  assert.deepEqual(refinementOutcome(9,20,true),{success:false,protected:true,broken:false,level:9});
+  assert.deepEqual(refinementOutcome(9,20,false),{success:false,protected:false,broken:true,level:0});
   assert.equal(new Set(Object.values(RPG_ITEMS).map(item=>item.icon)).size,7);
 });
 test('technical presets and the demo boundaries are deterministic',()=>{
@@ -89,7 +90,7 @@ test('shop and refinement are atomic and a protected fail consumes exactly one s
   assert.equal(second.profile.coins,50);
   assert.equal(second.profile.scrolls,0);
   await reject(action(p,{action:'refine',protection:true}),'RPG_NO_SCROLL');
-  assert.equal((await action(p,{action:'refine'},start,{draw:()=>99})).profile.refine,5);
+  assert.equal((await action(p,{action:'refine'},start,{draw:()=>99})).profile.refine,4);
 });
 test('cat credits active intervals once across tabs and rejects idle, unequipped and repeated claims',async()=>{
   const p=await player('cat',true);
@@ -230,4 +231,16 @@ test('native D1 can apply migration 38 and retry concurrent settlement',async()=
     }
     await withD1Database(proxy.env.DB,()=>settlement('d1'));
   }finally{await proxy.dispose();}
+});
+test('logged-in members share one unified coin wallet across community_coin_wallets and RPG actions',async()=>{
+  const m=await player('unified',false);
+  await storage.run("INSERT OR REPLACE INTO community_coin_wallets(member_id,balance,lifetime_earned,updated_at) VALUES(?,250,250,'2026-12-03T00:00:00Z')",m.member.id);
+  const view=await rpgView(m,start);
+  assert.equal(view.profile.coins,250);
+  const bought=await action(m,{action:'buy',item:'BREAKOUT_SWORD'});
+  assert.equal(bought.profile.coins,190);
+  assert.equal((await storage.first('SELECT balance FROM community_coin_wallets WHERE member_id=?',m.member.id)).balance,190);
+  const refined=await action(m,{action:'refine'},start,{draw:()=>10});
+  assert.equal(refined.profile.coins,140);
+  assert.equal((await storage.first('SELECT balance FROM community_coin_wallets WHERE member_id=?',m.member.id)).balance,140);
 });

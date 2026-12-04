@@ -27,15 +27,28 @@ export function arenaWindow(now,mode='market'){
   return {day:calendar.day,verified:calendar.calendarVerified,phase:mode==='demo'?'OPEN':
     !trading?'CLOSED':minute<540?'UPCOMING':minute<595?'OPEN':minute<990?'IN_SESSION':minute<1020?'CLOSING':'PENDING'};
 }
+const REFINE_TABLE=[
+  {target:1,chance:100,failLevel:0,breakLabel:'ปลอดภัย 100%'},
+  {target:2,chance:100,failLevel:1,breakLabel:'ปลอดภัย 100%'},
+  {target:3,chance:100,failLevel:2,breakLabel:'ปลอดภัย 100%'},
+  {target:4,chance:85,failLevel:3,breakLabel:'ปลอดภัย (พลาดอยู่ +3)'},
+  {target:5,chance:55,failLevel:3,breakLabel:'พลาดลด 1 ขั้น (กลับ +3)'},
+  {target:6,chance:40,failLevel:4,breakLabel:'พลาดลด 1 ขั้น (กลับ +4)'},
+  {target:7,chance:25,failLevel:4,breakLabel:'พลาดแตกกลับ +4! (ใส่ใบกันแตกได้)'},
+  {target:8,chance:18,failLevel:4,breakLabel:'พลาดแตกกลับ +4! (ใส่ใบกันแตกได้)'},
+  {target:9,chance:12,failLevel:0,breakLabel:'พลาดแตกกลับ +0! (ต้องใช้ใบกันแตก)'},
+  {target:10,chance:7,failLevel:0,breakLabel:'พลาดแตกกลับ +0! (ต้องใช้ใบกันแตก)'},
+];
 export function refinementOffer(level){
-  if(level>=10)return null;
-  const target=level+1;
-  return {target,cost:50,chance:target<=3?100:target<=6?70:target<=9?40:20,canDowngrade:target>=7};
+  if(level>=10||level<0)return null;
+  const row=REFINE_TABLE[level];
+  return {target:row.target,cost:50,chance:row.chance,canDowngrade:row.failLevel<level,failLevel:row.failLevel,breakLabel:row.breakLabel};
 }
 export function refinementOutcome(level,roll,protection){
   const offer=refinementOffer(level);
   const success=roll<offer.chance, protectedScroll=!success&&offer.canDowngrade&&protection;
-  return {success,protected:protectedScroll,level:success?offer.target:level-Number(offer.canDowngrade&&!protectedScroll)};
+  const broken=!success&&offer.canDowngrade&&!protectedScroll;
+  return {success,protected:protectedScroll,broken,level:success?offer.target:broken?offer.failLevel:level};
 }
 export function rankPicks(picks,prices){
   return picks.map(pick=>{

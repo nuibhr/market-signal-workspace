@@ -67,12 +67,13 @@ export default function QuayMarketDesk({onCareer}){
   }
   return <div className={s.panelBody}>
     <div className={s.sectionIntro}><button className={s.secondary} onClick={onCareer}>สถาบันอาชีพ</button><a className={s.scanLink} href="/thai"><ExternalLink size={15}/> เปิดหน้าสแกน</a></div>
+    <p className={s.questWhy}><strong>ทำไมต้องเทียบหุ้น 2 ตัว:</strong> จับคู่เทียบราคาและวอลุ่มจริงเพื่อคัดตัวที่ชัดกว่าก่อนลงเงิน · <strong>รางวัลเมื่อส่งแผน:</strong> +100 แต้มตลาด (อัปร่างคู่หูและโอนเป็น XP สายอาชีพ) + 25 เหรียญรวม</p>
     {!data&&!error&&<p role="status">กำลังเปิดกระดานสแกน…</p>}
     {error&&<p role="alert" className={s.paperNote}>{error}{!data&&<button className={s.textButton} onClick={()=>update()}>ลองอีกครั้ง</button>}</p>}
     {data?.status==='LOCKED'&&<div className={s.empty}><ChartCandlestick/><p>ใช้บัญชี LINE ที่มีสิทธิ์ดูสแกนหุ้นไทยเพื่อเทียบหุ้นและส่งแผนของคุณ</p><a className={s.primary} href="/api/auth/line/start?returnTo=%2Fcommunity">เข้าสู่ระบบ LINE</a></div>}
     {data?.status==='UNAVAILABLE'&&<div className={s.empty}><ChartCandlestick/><p>ยังไม่มีข้อมูลจากรอบเดียวกันอย่างน้อยสองหุ้นที่บัญชีนี้มีสิทธิ์ดู</p><button className={s.secondary} onClick={()=>update()}>ตรวจรอบใหม่</button></div>}
     {data&&<div className={s.marketProgress}><Medal size={19}/><strong>{marketMilestone(data.progress.points).title}</strong><span>{data.progress.points} แต้ม</span></div>}
-    {today&&<section className={s.detail} aria-label="แผนที่ส่งแล้ว"><p className={s.success}>วันนี้ส่งแผนแล้ว · {today.points} แต้ม</p>
+    {today&&<section className={s.detail} aria-label="แผนที่ส่งแล้ว"><p className={s.success}>วันนี้ส่งแผนแล้ว · +{today.points} แต้มตลาด{data.coinsEarned?' · +'+data.coinsEarned+' เหรียญรวม':''}</p>
       <h3>{today.plan.symbol} · เทียบ {today.plan.pair.join(' กับ ')}</h3>
       <p>เข้า {number(today.plan.entry)} · คัท {number(today.plan.stop)} · เป้า {number(today.plan.target)} · {today.plan.rr} · {number(today.plan.units,0)} หุ้น</p>
       <p>{today.plan.reason}</p><a className={s.scanLink} href={'/thai?symbol='+encodeURIComponent(today.plan.symbol)+'#chart-panel'}>ดูกราฟ {today.plan.symbol} <ExternalLink size={15}/></a>
