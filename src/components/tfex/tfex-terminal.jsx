@@ -4,8 +4,9 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useDeskResource } from '../workspace/use-desk-resource.jsx';
 import { buildTfexContracts } from '../../markets/tfex-contracts.mjs';
-import Intelligence from '../tfex-intelligence/intelligence.jsx';
-import { demoFor } from '../../tfex-intelligence/demo.mjs';
+import TfexWarRoom from './tfex-war-room.jsx';
+import { AlertsPanel } from '../tfex-intelligence/panels.jsx';
+import { lineLoginHref } from '../../membership/return-path.mjs';
 import {
   TFEX_PRODUCT_SPECS,
   buildOptionsStrategyPayoff,
@@ -28,13 +29,23 @@ export const TFEX_SPECS = {
 };
 
 const PLAYBOOK_PRESETS = [
-  { id: 'bull-call', title: '🐂 Bull Call Spread', desc: 'ซื้อ Call ATM + ขาย Call OTM (+20 จุด) จำกัดความเสี่ยง' },
-  { id: 'bear-put', title: '🐻 Bear Put Spread', desc: 'ซื้อ Put ATM + ขาย Put OTM (-20 จุด) ดักหลุดแนวรับ' },
-  { id: 'long-straddle', title: '⚡ Long Straddle', desc: 'ซื้อ Call + Put ATM ดักระเบิดความผันผวนสองทิศทาง' },
-  { id: 'iron-condor', title: '🛡️ Iron Condor', desc: 'ขายกรอบ ±10 จุด + ซื้อปีก ±30 จุด เก็บพรีเมียมไซด์เวย์' },
+  { id: 'bull-put-credit', title: '🛡️ Bull Put Credit', badge: 'POP ~74%', tone: 'credit', desc: 'ขาย Put ใต้แนวรับ + ซื้อ Put กันเจ๊ง · ขึ้น/นิ่งได้พรีเมียม' },
+  { id: 'bear-call-credit', title: '🛡️ Bear Call Credit', badge: 'POP ~74%', tone: 'credit', desc: 'ขาย Call เหนือแนวต้าน + ซื้อ Call กันเจ๊ง · ลง/นิ่งได้พรีเมียม' },
+  { id: 'iron-condor', title: '🦅 Iron Condor', badge: 'POP ~72%', tone: 'credit', desc: 'ขายกรอบบน+ล่างพร้อมปีกกันความเสี่ยง · เก็บเงินไซด์เวย์' },
+  { id: 'bull-call', title: '🐂 Bull Call Debit', badge: 'ฝั่งขึ้น', tone: 'debit', desc: 'ซื้อ Call ATM + ขาย Call OTM (+25 จุด) คุมต้นทุน' },
+  { id: 'bear-put', title: '🐻 Bear Put Debit', badge: 'ฝั่งลง', tone: 'debit', desc: 'ซื้อ Put ATM + ขาย Put OTM (-25 จุด) ดักหลุดแนวรับ' },
+  { id: 'long-straddle', title: '⚡ Long Straddle', badge: 'ดักข่าวแรง', tone: 'debit', desc: 'ซื้อ Call + Put ATM ดักระเบิดความผันผวนสองทิศทาง' },
+  { id: 'protective-put', title: '🛟 Protective Put', badge: 'กันพอร์ตหุ้น', tone: 'hedge', desc: 'ซื้อ Put OTM (-25 จุด) ประกันพอร์ตหุ้นไทยเวลาตลาดลงแรง' },
 ];
 
 const STRATEGY_LABELS = {
+  'VWAP_PULLBACK': 'VWAP + EMA20 Pullback',
+  'ORB_RETEST': 'ORB 30m + Retest',
+  'LIQUIDITY_SWEEP': 'Liquidity Sweep Reversal',
+  'BB_SQUEEZE': 'Bollinger Squeeze',
+  'BULL_PUT_CREDIT': 'Bull Put Credit Spread',
+  'BEAR_CALL_CREDIT': 'Bear Call Credit Spread',
+  'IRON_CONDOR': 'Iron Condor',
   '2R_PLAN': '2R Swing/Daily',
   'OPTIONS_SPREAD': 'Options Spread',
   'HEDGE': 'Portfolio Hedge',
@@ -83,13 +94,23 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
     .map(root => contracts.find(c => c.root === root && c.symbol === selectedSymbol)?.symbol || contracts.find(c => c.root === root)?.symbol)
     .filter(Boolean), [contracts, selectedSymbol]);
 
+  const intelProduct = selectedSymbol?.startsWith('GO')
+    ? 'GO'
+    : selectedSymbol?.startsWith('SVF')
+      ? 'SVF'
+      : selectedSymbol?.startsWith('USD')
+        ? 'USD'
+        : 'S50';
+
   const liveSnapshotQuotes = useDeskResource('/api/tfex/live-snapshot?snapshot=0', { interval: 90_000, enabled: true });
+  const activeSnapshotFeed = useDeskResource('/api/tfex/live-snapshot?product=' + intelProduct, { interval: 90_000, enabled: true });
+  const alertsFeed = useDeskResource('/api/tfex/alerts', { interval: 60_000, enabled: true });
   const quoteFeed = useDeskResource('/api/tfex/quotes?symbols=' + quoteSymbols.join(','), { interval: 90_000, enabled: !marketLocked });
   const optionSeries = contracts.find(c => c.root === 'S50' && c.symbol === selectedSymbol)?.symbol
     || contracts.find(c => c.root === 'S50')?.symbol
     || 'S50Z26';
-  const chainFeed = useDeskResource('/api/tfex/options?series=' + optionSeries, { enabled: !marketLocked });
-  const journalFeed = useDeskResource('/api/tfex/journal', { enabled: !marketLocked });
+  const chainFeed = useDeskResource('/api/tfex/options?series=' + optionSeries, { interval: 90_000, enabled: true });
+  const journalFeed = useDeskResource('/api/tfex/journal?sync=1', { enabled: !marketLocked });
 
   const mergedQuotes = useMemo(() => {
     const bySymbol = new Map();
@@ -145,24 +166,17 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
   const OPTIONS_STRIKES_DATA = chainFeed.data?.rows || [];
   const underlyingPrice = chainFeed.data?.underlyingPrice ?? specsMap.S50?.futuresPrice ?? NaN;
 
-  const [internalTab, setInternalTab] = useState(initialTab); // 'intelligence' | 'options' | 'margin' | 'futures' | 'sizing' | 'journal'
+  const [internalTab, setInternalTab] = useState(initialTab); // 'intelligence' | 'options' | 'margin' | 'futures' | 'sizing' | 'journal' | 'alerts'
   const activeTab = externalTab || internalTab;
   const setActiveTab = (nextTab) => {
     setInternalTab(nextTab);
     onTabChange?.(nextTab);
   };
-  const intelProduct = selectedSymbol?.startsWith('GO')
-    ? 'GO'
-    : selectedSymbol?.startsWith('SVF')
-      ? 'SVF'
-      : selectedSymbol?.startsWith('USD')
-        ? 'USD'
-        : 'S50';
-  const intelInitialSnapshot = useMemo(() => demoFor(intelProduct), [intelProduct]);
-  const [optionsFilter, setOptionsFilter] = useState('atm'); // 'atm' | 'all' | 'highOi'
+  const [optionsFilter, setOptionsFilter] = useState('all'); // 'all' | 'atm' | 'highOi'
   const [selectedStrategy, setSelectedStrategy] = useState(null);
-  const [playbookId, setPlaybookId] = useState('bull-call');
+  const [playbookId, setPlaybookId] = useState('bull-put-credit');
   const [customLegs, setCustomLegs] = useState([]);
+  const [syncBusy, setSyncBusy] = useState(false);
 
   // Single Contract Margin Shield State
   const [marginEquity, setMarginEquity] = useState(200000);
@@ -320,9 +334,81 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
   }, [customLegs, playbookId, OPTIONS_STRIKES_DATA, underlyingPrice, optionSeries]);
 
   const payoffModel = useMemo(
-    () => buildOptionsStrategyPayoff({ spotPrice: Number.isFinite(underlyingPrice) ? underlyingPrice : 890, legs: activePlaybook?.legs || [] }),
-    [activePlaybook, underlyingPrice]
+    () => buildOptionsStrategyPayoff({
+      spotPrice: Number.isFinite(underlyingPrice) ? underlyingPrice : 1000,
+      legs: activePlaybook?.legs || [],
+      sigma: chainFeed.data?.sigma ?? 0.18,
+      dteDays: chainFeed.data?.dteDays ?? 30,
+    }),
+    [activePlaybook, underlyingPrice, chainFeed.data?.sigma, chainFeed.data?.dteDays]
   );
+
+  async function saveAlertPrefs(draft) {
+    const res = await fetch('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'save_prefs', preferences: draft }),
+    });
+    if (!res.ok) throw new Error('SAVE_ALERTS_FAILED');
+    alertsFeed.reload();
+  }
+
+  async function addCustomPriceAlert(input) {
+    const res = await fetch('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'add_price_alert', ...input }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'ADD_ALERT_FAILED');
+    alertsFeed.reload();
+  }
+
+  async function deleteCustomPriceAlert(id) {
+    const res = await fetch('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_price_alert', id }),
+    });
+    if (!res.ok) throw new Error('DELETE_ALERT_FAILED');
+    alertsFeed.reload();
+  }
+
+  async function sendPlaybookTelegramNow(targetRoot) {
+    const res = await fetch('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'send_telegram_now', root: targetRoot || intelProduct }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'SEND_TG_FAILED');
+    alertsFeed.reload();
+    return data;
+  }
+
+  function jumpToSection(sectionId) {
+    if (activeTab !== 'intelligence') {
+      setActiveTab('intelligence');
+      setTimeout(() => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+    } else {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function handleJumpToOptionsStrategy(strategyId) {
+    setCustomLegs([]);
+    setPlaybookId(strategyId || 'bull-put-credit');
+    jumpToSection('tfex-options-section');
+  }
+
+  async function handleSyncJournalLive() {
+    setSyncBusy(true);
+    try {
+      await postJournal({ action: 'sync-live' }, 'ซิงก์ราคาสดกับแผนใน Trade Journal เรียบร้อยแล้ว ✓');
+    } finally {
+      setSyncBusy(false);
+    }
+  }
 
   // Journal plans & live mark-to-market summary
   const plans = journalFeed.data?.plans || [];
@@ -517,22 +603,46 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
         </div>
       </div>
 
-      {/* ─── Institutional Command Bar (6 Tabs Visible Together) ─── */}
+      {/* ─── Institutional Command Bar (War Room All-in-One + Quick Section Jump & Labs) ─── */}
       <nav className={styles.commandBar} aria-label="เมนูระบบเทอร์มินัล TFEX">
         <div className={styles.commandTabsGroup}>
           <button type="button" className={`${styles.commandTab} ${activeTab === 'intelligence' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('intelligence')}>
             <div className={styles.commandTabHeader}>
               <span className={styles.commandTabIcon} style={{ color: '#34d399' }}>●</span>
-              <span className={styles.commandTabTitle}>TFEX Intelligence</span>
-              <span className={styles.commandTabBadge}>Pro</span>
+              <span className={styles.commandTabTitle}>War Room ครบวงจร</span>
+              <span className={styles.commandTabBadge}>AI</span>
             </div>
           </button>
 
-          <button type="button" className={`${styles.commandTab} ${activeTab === 'options' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('options')}>
+          <button type="button" className={`${styles.commandTab} ${activeTab === 'futures' ? styles.commandTabActive : ''}`} onClick={() => jumpToSection('tfex-futures-section')}>
+            <div className={styles.commandTabHeader}>
+              <span className={styles.commandTabIcon} style={{ color: '#38bdf8' }}>▲</span>
+              <span className={styles.commandTabTitle}>Futures Matrix</span>
+            </div>
+          </button>
+
+          <button type="button" className={`${styles.commandTab} ${activeTab === 'options' ? styles.commandTabActive : ''}`} onClick={() => jumpToSection('tfex-options-section')}>
             <div className={styles.commandTabHeader}>
               <span className={styles.commandTabIcon}>◈</span>
               <span className={styles.commandTabTitle}>Options Chain</span>
-              <span className={styles.commandTabBadge}>PCR {pcrRatio}</span>
+              <span className={styles.commandTabBadge}>
+                {chainFeed.data?.ivPct ? `IV ${chainFeed.data.ivPct}%` : `PCR ${pcrRatio}`}
+              </span>
+            </div>
+          </button>
+
+          <button type="button" className={`${styles.commandTab} ${activeTab === 'journal' ? styles.commandTabActive : ''}`} onClick={() => jumpToSection('tfex-journal-section')}>
+            <div className={styles.commandTabHeader}>
+              <span className={styles.commandTabIcon} style={{ color: '#c084fc' }}>▤</span>
+              <span className={styles.commandTabTitle}>Trade Journal</span>
+              <span className={styles.commandTabBadge}>{plans.length}</span>
+            </div>
+          </button>
+
+          <button type="button" className={`${styles.commandTab} ${activeTab === 'alerts' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('alerts')}>
+            <div className={styles.commandTabHeader}>
+              <span className={styles.commandTabIcon} style={{ color: '#38bdf8' }}>🔔</span>
+              <span className={styles.commandTabTitle}>แจ้งเตือน Telegram</span>
             </div>
           </button>
 
@@ -543,13 +653,6 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
             </div>
           </button>
 
-          <button type="button" className={`${styles.commandTab} ${activeTab === 'futures' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('futures')}>
-            <div className={styles.commandTabHeader}>
-              <span className={styles.commandTabIcon} style={{ color: '#38bdf8' }}>▲</span>
-              <span className={styles.commandTabTitle}>Futures Matrix</span>
-            </div>
-          </button>
-
           <button type="button" className={`${styles.commandTab} ${activeTab === 'sizing' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('sizing')}>
             <div className={styles.commandTabHeader}>
               <span className={styles.commandTabIcon} style={{ color: '#10b981' }}>⌖</span>
@@ -557,139 +660,141 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
               <span className={styles.commandTabBadge}>{sizingResult.safeContracts}</span>
             </div>
           </button>
-
-          <button type="button" className={`${styles.commandTab} ${activeTab === 'journal' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('journal')}>
-            <div className={styles.commandTabHeader}>
-              <span className={styles.commandTabIcon} style={{ color: '#c084fc' }}>▤</span>
-              <span className={styles.commandTabTitle}>Trade Journal</span>
-              <span className={styles.commandTabBadge}>{plans.length}</span>
-            </div>
-          </button>
         </div>
-
-        <span className={styles.commandBarGatewayPill}>{marketLocked ? 'PREVIEW' : 'READ-ONLY'}</span>
       </nav>
 
-      {marketLocked && activeTab !== 'intelligence' && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '12px',
-            padding: '12px 16px',
-            borderRadius: '14px',
-            border: '1px solid rgba(56, 189, 248, 0.28)',
-            background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(14, 116, 144, 0.18))',
-            color: '#e2e8f0',
-            fontSize: '13px',
-          }}
-        >
-          <span>
-            🔒 กำลังดูโหมดพรีวิว — ฟีดราคาสด Options Chain, Futures Matrix และสมุดบันทึก TFEX เปิดให้สมาชิก PRO VIP
-          </span>
-          <a
-            href={loginHref}
-            style={{
-              padding: '7px 14px',
-              borderRadius: '999px',
-              background: 'linear-gradient(135deg, #06b6d4, #2563eb)',
-              color: '#fff',
-              fontWeight: 700,
-              fontSize: '12.5px',
-              textDecoration: 'none',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            ปลดล็อก TFEX ฟีดสด ↗
-          </a>
-        </div>
-      )}
-
-      {/* ─── TAB 0: NUGAOM TFEX INTELLIGENCE (EMBEDDED WITH REAL SETTRADE DATA) ─── */}
+      {/* ─── SECTION 1: 3-COLUMN LIVE WAR ROOM (News Left · Real KLineChart Pro Center + AI Scan · AI Plan Right) ─── */}
       {activeTab === 'intelligence' && (
-        <Intelligence
-          embedded
-          mode="live"
-          initialProduct={intelProduct}
-          initialSnapshot={intelInitialSnapshot}
-          rights={intelligenceRights || { market: false, alerts: false, backtest: false, signedIn: false }}
-          onLiveStatusChange={onLiveStatusChange}
-          onProductChange={(nextRoot) => {
-            const target = specsMap[nextRoot];
-            if (target && onSelect) onSelect({ symbol: target.symbol, name: target.name, id: 'tfex' });
+        <TfexWarRoom
+          product={intelProduct}
+          snapshot={activeSnapshotFeed.data?.snapshot || null}
+          loading={activeSnapshotFeed.busy && !activeSnapshotFeed.data?.snapshot}
+          onRefresh={() => activeSnapshotFeed.reload()}
+          journalBusy={journalBusy}
+          canSendTelegram={Boolean(alertsFeed.data?.canSendTelegramNow && alertsFeed.data?.telegramConfigured)}
+          onSendTelegram={sendPlaybookTelegramNow}
+          onJumpToOptionsStrategy={handleJumpToOptionsStrategy}
+          onSavePlanToJournal={async (planInput) => {
+            const ok = await postJournal(
+              { action: 'create-plan', ...planInput },
+              `ส่งแผน AI (${planInput.side} ${planInput.symbol} @ ${planInput.entryPrice}) ลง Journal แล้ว ✓ ระบบจะตามผลแตะโซนอัตโนมัติ`,
+            );
+            if (ok) {
+              setTimeout(() => document.getElementById('tfex-journal-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+            }
           }}
         />
       )}
 
-      {/* ─── TAB 1: SET50 OPTIONS CHAIN & PAYOFF LAB ─── */}
-      {activeTab === 'options' && (
-        <div className={styles.optionsDesk}>
-          <div className={styles.barometerGrid}>
-            <div className={styles.barometerCard}>
-              <div className={styles.barometerHeader}>
-                <span className={styles.barometerTitle}>Put/Call Ratio (PCR)</span>
-                <span className={`${styles.barometerTag} ${Number(chainFeed.data?.summary?.pcr) >= 1 ? styles.barometerTagBull : styles.barometerTagNeutral}`}>
-                  {oiSum > 0 ? (chainFeed.data.summary.pcr >= 1 ? 'Put Hedging Heavy' : 'Call Dominant') : 'รอข้อมูล OI'}
-                </span>
-              </div>
-              <div className={styles.barometerValue}>{pcrRatio}</div>
-              <div className={styles.pcrMeter}>
-                <div className={styles.pcrSegmentCall} style={{ width: `${callPct}%` }} title={`Call OI (${callPct}%)`} />
-                <div className={styles.pcrSegmentPut} style={{ width: `${putPct}%` }} title={`Put OI (${putPct}%)`} />
-              </div>
-              <p className={styles.barometerDesc}>
-                Put {valueText(totalPutOi, 0)} / Call {valueText(totalCallOi, 0)} · สัดส่วน {putPct}% / {callPct}%
-              </p>
+      {/* ─── SECTION 2: FUTURES MATRIX (Directly below War Room) ─── */}
+      {(activeTab === 'intelligence' || activeTab === 'futures') && (
+        <div id="tfex-futures-section" className={styles.futuresDesk}>
+          <div className={styles.sectionDividerHead}>
+            <div>
+              <h3>▲ Futures Matrix · 4 สินค้าหลัก TFEX (S50 · ทองคำ · เงิน · ดอลลาร์)</h3>
+              <small>คลิกเปิดกราฟด้านบน หรือกด &ldquo;บันทึกแผน&rdquo; เพื่อเชื่อมเข้า Trade Journal &amp; เก็บสถิติอัตโนมัติ</small>
             </div>
+          </div>
 
-            <div className={styles.barometerCard}>
-              <div className={styles.barometerHeader}>
-                <span className={styles.barometerTitle}>Max Pain Strike</span>
-                <span className={`${styles.barometerTag} ${styles.barometerTagNeutral}`}>Pin Magnet</span>
-              </div>
-              <div className={styles.barometerValue}>{valueText(maxPainStrike, 0)} <small style={{ fontSize: '13px', color: '#94a3b8' }}>จุด</small></div>
-              <p className={styles.barometerDesc}>
-                จุดดึงดูดฝั่ง Option Sellers (ห่างจากราคาอ้างอิง {spotDistanceToMaxPain} จุด)
-              </p>
+          <div className={styles.futuresGrid}>
+            {[
+              { key: 'S50', slDist: 5, slLabel: '-5.0 pt (-1,000฿)', tp1Label: '+10.0 pt (+2,000฿)', tp2Label: '+15.0 pt (+3,000฿)', side: 'LONG' },
+              { key: 'GO', slDist: 8, slLabel: '-8.0$ (-2,400฿)', tp1Label: '+16.0$ (+4,800฿)', tp2Label: '+24.0$ (+7,200฿)', side: 'LONG' },
+              { key: 'SVF', slDist: 0.4, slLabel: '-0.40$ (-1,200฿)', tp1Label: '+0.80$ (+2,400฿)', tp2Label: '+1.20$ (+3,600฿)', side: 'LONG' },
+              { key: 'USD', slDist: 0.2, slLabel: '-0.20 pt (-200฿)', tp1Label: '+0.40 pt (+400฿)', tp2Label: '+0.60 pt (+600฿)', side: 'SHORT' },
+            ].map(({ key, slDist, slLabel, tp1Label, tp2Label, side }) => {
+              const spec = specsMap[key];
+              const price = spec.futuresPrice;
+              const dir = side === 'SHORT' ? -1 : 1;
+              return (
+                <div key={key} className={styles.futuresCard}>
+                  <div className={styles.futuresCardHeader}>
+                    <div className={styles.futuresTitleGroup}>
+                      <strong>{spec.symbol} · {spec.name}</strong>
+                      <small>ตัวคูณ {spec.multiplier.toLocaleString('en-US')} บาท · Tick {spec.tickSize} ({spec.tickValueTHB}฿) · IM {spec.im.toLocaleString('en-US')}฿</small>
+                    </div>
+                    <span className={`${styles.biasPill} ${spec.isUp ? styles.biasPillBull : styles.biasPillBear}`}>
+                      {spec.changePercent}
+                    </span>
+                  </div>
+
+                  <div className={styles.planLevelsGrid}>
+                    <div className={styles.planCol}>
+                      <span className={styles.planLabel}>ราคาล่าสุด (ENTRY)</span>
+                      <span className={styles.planPrice}>{valueText(price)}</span>
+                      <span className={styles.planBaht}>{spec.unit}</span>
+                    </div>
+                    <div className={styles.planCol}>
+                      <span className={styles.planLabel}>STOP LOSS (1R)</span>
+                      <span className={`${styles.planPrice} ${styles.planRisk}`}>{valueText(price - dir * slDist)}</span>
+                      <span className={styles.planBaht}>{slLabel}</span>
+                    </div>
+                    <div className={styles.planCol}>
+                      <span className={styles.planLabel}>TARGET 1 (2R)</span>
+                      <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(price + dir * slDist * 2)}</span>
+                      <span className={styles.planBaht}>{tp1Label}</span>
+                    </div>
+                    <div className={styles.planCol}>
+                      <span className={styles.planLabel}>TARGET 2 (3R)</span>
+                      <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(price + dir * slDist * 3)}</span>
+                      <span className={styles.planBaht}>{tp2Label}</span>
+                    </div>
+                  </div>
+
+                  <div className={styles.futuresCardFooter}>
+                    <span>Vol: <b>{valueText(spec.volume, 0)}</b></span>
+                    <span>OI: <b>{valueText(spec.openInterest, 0)}</b></span>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button type="button" className={styles.actionBtnGhost} onClick={() => quickSaveFuturesPlan(spec, side)}>
+                        📒 บันทึกแผนลง Journal
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.filterPillBtn}
+                        onClick={() => {
+                          onSelect?.({ symbol: spec.symbol, name: spec.name, id: 'tfex' });
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                      >
+                        เปิดบนกราฟกลาง ↑
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ─── SECTION 3: SET50 OPTIONS CHAIN & 7-STRATEGY CLICK-TO-TRADE LAB ─── */}
+      {(activeTab === 'intelligence' || activeTab === 'options') && (
+        <div id="tfex-options-section" className={styles.optionsDesk}>
+          <div className={styles.sectionDividerHead}>
+            <div>
+              <h3>◈ SET50 Options Chain &amp; 7 กลยุทธ์ยอดนิยมพร้อมกดเข้าแผน</h3>
+              <small>
+                {chainFeed.data?.isTheoretical
+                  ? `ราคาพรีเมียมทฤษฎี Black-Scholes จาก SET50 สด (IV ${chainFeed.data?.ivPct ?? '—'}% · คงเหลือ ${chainFeed.data?.dteDays ?? '—'} วัน · กริด 25 จุด)`
+                  : 'ราคาพรีเมียมจากฟีด Options Chain จริง (ตัวคูณ 200 บาท/จุด)'}
+              </small>
             </div>
-
-            <div className={styles.barometerCard}>
-              <div className={styles.barometerHeader}>
-                <span className={styles.barometerTitle}>Underlying Index Spread</span>
-                <span className={`${styles.barometerTag} ${styles.barometerTagNeutral}`}>
-                  {Number.isFinite(specsMap.S50.basis) ? (specsMap.S50.basis >= 0 ? 'Premium / Contango' : 'Discount') : 'รอฟีดอ้างอิง'}
-                </span>
-              </div>
-              <div className={styles.barometerValue}>
-                {Number.isFinite(specsMap.S50.basis) ? `${specsMap.S50.basis >= 0 ? '+' : ''}${specsMap.S50.basis.toFixed(2)}` : '—'}{' '}
-                <small style={{ fontSize: '13px', color: '#94a3b8' }}>จุด</small>
-              </div>
-              <p className={styles.barometerDesc}>
-                {specsMap.S50.symbol} ({valueText(specsMap.S50.futuresPrice)}) vs Cash ({valueText(specsMap.S50.spotPrice)})
-              </p>
+            <div className={styles.underlyingSpot}>
+              <span>SET50 อ้างอิง:</span>
+              <span className={styles.spotPill}>{valueText(underlyingPrice, 1)} จุด</span>
+              <span>ซีรีส์: <b>{optionSeries}</b></span>
             </div>
           </div>
 
           <div className={styles.optionsControls}>
             <div className={styles.optionsFilterGroup}>
               <label>ฟิลเตอร์ Strike:</label>
+              <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'all' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('all')}>
+                ครบ 7 Strikes (ATM ±75 จุด)
+              </button>
               <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'atm' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('atm')}>
                 ใกล้ราคาตลาด (ATM ±25 จุด)
               </button>
-              <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'highOi' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('highOi')}>
-                เน้นสภาพคล่อง (High OI)
-              </button>
-              <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'all' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('all')}>
-                แสดง Strike ที่โหลด
-              </button>
-            </div>
-
-            <div className={styles.underlyingSpot}>
-              <span>ราคาอ้างอิง:</span>
-              <span className={styles.spotPill}>{valueText(underlyingPrice)} จุด</span>
-              <span>ซีรีส์: <b>{optionSeries}</b></span>
             </div>
           </div>
 
@@ -703,16 +808,16 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                 </tr>
                 <tr>
                   <th className={styles.thCallGroup}>IV%</th>
-                  <th className={styles.thCallGroup}>OI</th>
-                  <th className={styles.thCallGroup}>Vol</th>
+                  <th className={styles.thCallGroup}>Delta Δ</th>
+                  <th className={styles.thCallGroup}>Theta/วัน</th>
                   <th className={styles.thCallGroup}>Bid / Ask</th>
-                  <th className={styles.thCallGroup}>ราคา (จุด)</th>
-                  <th className={styles.thCallGroup}>จำลอง</th>
-                  <th className={styles.thPutGroup}>จำลอง</th>
-                  <th className={styles.thPutGroup}>ราคา (จุด)</th>
+                  <th className={styles.thCallGroup}>พรีเมียม (จุด)</th>
+                  <th className={styles.thCallGroup}>เลือกขา</th>
+                  <th className={styles.thPutGroup}>เลือกขา</th>
+                  <th className={styles.thPutGroup}>พรีเมียม (จุด)</th>
                   <th className={styles.thPutGroup}>Bid / Ask</th>
-                  <th className={styles.thPutGroup}>Vol</th>
-                  <th className={styles.thPutGroup}>OI</th>
+                  <th className={styles.thPutGroup}>Theta/วัน</th>
+                  <th className={styles.thPutGroup}>Delta Δ</th>
                   <th className={styles.thPutGroup}>IV%</th>
                 </tr>
               </thead>
@@ -722,10 +827,10 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                   const isPutItm = row.strike > (underlyingPrice ?? NaN);
                   return (
                     <tr key={row.strike} className={row.isAtm ? styles.atmRow : ''}>
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callIv)}%</td>
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callOi, 0)}</td>
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callVol, 0)}</td>
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callBid)} / {valueText(row.callAsk)}</td>
+                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callIv, 1)}%</td>
+                      <td className={isCallItm ? styles.callItm : ''}>{Number.isFinite(row.callDelta) ? row.callDelta.toFixed(2) : valueText(row.callOi, 0)}</td>
+                      <td className={isCallItm ? styles.callItm : ''}>{Number.isFinite(row.callTheta) ? row.callTheta.toFixed(2) : valueText(row.callVol, 0)}</td>
+                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callBid, 1)} / {valueText(row.callAsk, 1)}</td>
                       <td className={isCallItm ? styles.callItm : ''}><strong style={{ color: '#34d399' }}>{valueText(row.callPrice, 1)}</strong></td>
                       <td className={isCallItm ? styles.callItm : ''}>
                         <button type="button" className={`${styles.actionBtnMini} ${styles.actionBtnCall}`} onClick={() => addOptionLeg(row.strike, 'CALL', row.callPrice)}>
@@ -735,7 +840,6 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                       <td className={styles.strikeCell}>
                         {row.strike}
                         {row.isAtm && <span className={styles.atmBadge}>★ ATM</span>}
-                        {row.isMaxPain && <span className={styles.atmBadge} style={{ color: '#ec4899' }}>● MAX PAIN</span>}
                       </td>
                       <td className={isPutItm ? styles.putItm : ''}>
                         <button type="button" className={`${styles.actionBtnMini} ${styles.actionBtnPut}`} onClick={() => addOptionLeg(row.strike, 'PUT', row.putPrice)}>
@@ -743,16 +847,16 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                         </button>
                       </td>
                       <td className={isPutItm ? styles.putItm : ''}><strong style={{ color: '#fb7185' }}>{valueText(row.putPrice, 1)}</strong></td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putBid)} / {valueText(row.putAsk)}</td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putVol, 0)}</td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putOi, 0)}</td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putIv)}%</td>
+                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putBid, 1)} / {valueText(row.putAsk, 1)}</td>
+                      <td className={isPutItm ? styles.putItm : ''}>{Number.isFinite(row.putTheta) ? row.putTheta.toFixed(2) : valueText(row.putVol, 0)}</td>
+                      <td className={isPutItm ? styles.putItm : ''}>{Number.isFinite(row.putDelta) ? row.putDelta.toFixed(2) : valueText(row.putOi, 0)}</td>
+                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putIv, 1)}%</td>
                     </tr>
                   );
                 }) : (
                   <tr>
                     <td colSpan={13} style={{ textAlign: 'center', padding: '18px', color: '#94a3b8' }}>
-                      {chainFeed.busy ? 'กำลังโหลด Options Chain...' : 'ยังไม่มีข้อมูล Strike จากฟีด (ใช้ Options Playbook ด้านล่างจำลอง Payoff ได้ทันที)'}
+                      {chainFeed.busy ? 'กำลังโหลด Options Chain จาก SET50 สด…' : 'ยังไม่มีข้อมูล Strike จากฟีด'}
                     </td>
                   </tr>
                 )}
@@ -762,18 +866,18 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
 
           {selectedStrategy && (
             <div style={{ background: 'rgba(34, 211, 238, 0.15)', borderRadius: '10px', padding: '10px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-              <span>📌 เลือกกลยุทธ์: <b>{selectedStrategy}</b> (ตัวคูณ 200 บาท/จุด)</span>
+              <span>📌 เลือกขาเอง: <b>{selectedStrategy}</b> (ตัวคูณ 200 บาท/จุด)</span>
               <button type="button" onClick={() => { setSelectedStrategy(null); setCustomLegs([]); }} style={{ background: 'transparent', border: 0, color: '#22d3ee', cursor: 'pointer', fontWeight: 800 }}>
                 ✕ ล้างขาที่เลือก
               </button>
             </div>
           )}
 
-          {/* Options Strategy Playbook + Interactive Payoff Simulator */}
+          {/* 7 Institutional Options Strategies + Exact Legs & Premium Breakdown */}
           <div className={styles.playbookSection}>
             <div className={styles.playbookHeader}>
-              <h3>💡 Options Playbook &amp; Interactive Payoff Lab</h3>
-              <small style={{ color: '#94a3b8' }}>คลิกการ์ดเพื่อจำลอง Payoff เมื่อหมดอายุ (200 บาท/จุด)</small>
+              <h3>💡 เลือกกลยุทธ์ Options ยอดนิยม (กดแล้วเห็นขาที่เข้า + พรีเมียม + โอกาสชนะ POP% ทันที)</h3>
+              <small style={{ color: '#94a3b8' }}>กลุ่ม Credit Spread &amp; Iron Condor ได้เปรียบ Time Decay มีโอกาสชนะเชิงสถิติ 68–78%</small>
             </div>
 
             <div className={styles.playbookGrid}>
@@ -787,10 +891,11 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                     className={`${styles.playbookCard} ${isSelected ? styles.playbookCardActive : ''}`}
                     style={{ textAlign: 'left', border: 'none', cursor: 'pointer' }}
                   >
-                    <div>
+                    <div className={styles.playbookCardTopRow}>
                       <h4 className={styles.playbookCardTitle}>{preset.title}</h4>
-                      <p className={styles.playbookCardDesc}>{preset.desc}</p>
+                      <span className={styles.presetToneBadge} data-tone={preset.tone}>{preset.badge}</span>
                     </div>
+                    <p className={styles.playbookCardDesc}>{preset.desc}</p>
                   </button>
                 );
               })}
@@ -802,7 +907,7 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                   <div>
                     <strong style={{ color: '#22d3ee', fontSize: '15px' }}>{activePlaybook.title}</strong>
                     <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#94a3b8' }}>
-                      {activePlaybook.subtitle} · {activePlaybook.legs.every(l => l.fromLiveChain) ? 'ราคาพรีเมียมจาก Options Chain จริง' : 'ใช้ราคาอ้างอิงจำลองเมื่อฟีดออปชันยังไม่พร้อม'}
+                      {activePlaybook.subtitle} · {chainFeed.data?.isTheoretical ? 'ราคาทฤษฎี Black-Scholes จาก SET50 สด' : 'ราคาพรีเมียมจาก Options Chain จริง'}
                     </p>
                   </div>
                   <button
@@ -812,6 +917,15 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                     onClick={async () => {
                       const primaryLeg = activePlaybook.legs[0];
                       const optSym = `${optionSeries}${primaryLeg.type === 'CALL' ? 'C' : 'P'}${primaryLeg.strike}`;
+                      const tagMap = {
+                        'bull-put-credit': 'BULL_PUT_CREDIT',
+                        'bear-call-credit': 'BEAR_CALL_CREDIT',
+                        'iron-condor': 'IRON_CONDOR',
+                        'protective-put': 'HEDGE',
+                      };
+                      const legsDesc = activePlaybook.legs
+                        .map(l => `${l.action} ${optionSeries}${l.type === 'CALL' ? 'C' : 'P'}${l.strike}@${l.premium}`)
+                        .join(' + ');
                       const ok = await postJournal(
                         {
                           action: 'create-plan',
@@ -820,41 +934,66 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
                           contracts: 1,
                           entryPrice: Math.max(0.1, Number(primaryLeg.premium) || 1),
                           status: 'planned',
-                          strategyTag: 'OPTIONS_SPREAD',
-                          notes: `${activePlaybook.title}: ${activePlaybook.subtitle} (Net ${payoffModel.netPremiumPts} pt)`,
+                          strategyTag: tagMap[activePlaybook.id] || 'OPTIONS_SPREAD',
+                          notes: `${activePlaybook.title} [${legsDesc}] · Net ${payoffModel.netPremiumPts >= 0 ? '+' : ''}${payoffModel.netPremiumPts} pt (${thbText(payoffModel.netPremiumThb)}) · POP ${payoffModel.popPct ?? '—'}%`,
                         },
-                        `บันทึกกลยุทธ์ ${activePlaybook.title} ลง Trade Journal แล้ว ✓`
+                        `บันทึกกลยุทธ์ ${activePlaybook.title} ลง Trade Journal ด้านล่างแล้ว ✓`
                       );
-                      if (ok) setActiveTab('journal');
+                      if (ok) {
+                        setTimeout(() => document.getElementById('tfex-journal-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+                      }
                     }}
                   >
-                    📒 บันทึกกลยุทธ์ลง Journal
+                    📒 บันทึกกลยุทธ์นี้ลง Journal
                   </button>
+                </div>
+
+                {/* Explicit Leg-by-Leg Action Cards */}
+                <div className={styles.legsBreakdownRow}>
+                  {activePlaybook.legs.map((leg, idx) => {
+                    const code = `${optionSeries}${leg.type === 'CALL' ? 'C' : 'P'}${leg.strike}`;
+                    const cashThb = (leg.action === 'SELL' ? 1 : -1) * leg.premium * 200;
+                    return (
+                      <div key={`${code}-${idx}`} className={styles.legPill} data-action={leg.action}>
+                        <span className={styles.legActionTag} data-action={leg.action}>
+                          {leg.action === 'SELL' ? 'SELL (ขายรับ)' : 'BUY (ซื้อจ่าย)'}
+                        </span>
+                        <strong>{code}</strong>
+                        <span>@{leg.premium} จุด ({thbText(cashThb)})</span>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className={styles.payoffStatsGrid}>
                   <div className={styles.payoffStatBox}>
-                    <small>Net Premium</small>
-                    <strong style={{ color: payoffModel.netPremiumThb >= 0 ? '#34d399' : '#fbbf24' }}>
-                      {thbText(payoffModel.netPremiumThb)}
+                    <small>โอกาสชนะเชิงสถิติ (POP%)</small>
+                    <strong style={{ color: (payoffModel.popPct ?? 0) >= 65 ? '#34d399' : '#38bdf8' }}>
+                      {payoffModel.popPct != null ? `${payoffModel.popPct}%` : '—'}
                     </strong>
                   </div>
                   <div className={styles.payoffStatBox}>
-                    <small>Max Profit</small>
+                    <small>{payoffModel.netPremiumThb >= 0 ? 'รับพรีเมียมสุทธิ (Credit)' : 'จ่ายพรีเมียมสุทธิ (Debit)'}</small>
+                    <strong style={{ color: payoffModel.netPremiumThb >= 0 ? '#34d399' : '#fbbf24' }}>
+                      {payoffModel.netPremiumPts >= 0 ? '+' : ''}{payoffModel.netPremiumPts} จุด ({thbText(payoffModel.netPremiumThb)})
+                    </strong>
+                  </div>
+                  <div className={styles.payoffStatBox}>
+                    <small>กำไรสูงสุด (Max Profit)</small>
                     <strong style={{ color: '#34d399' }}>
                       {payoffModel.unlimitedProfit ? 'ไม่จำกัด (Unlimited)' : thbText(payoffModel.maxProfitThb)}
                     </strong>
                   </div>
                   <div className={styles.payoffStatBox}>
-                    <small>Max Loss</small>
+                    <small>ขาดทุนสูงสุด (Max Loss)</small>
                     <strong style={{ color: '#fb7185' }}>
                       {payoffModel.unlimitedLoss ? 'ไม่จำกัด (Unlimited)' : thbText(payoffModel.maxLossThb)}
                     </strong>
                   </div>
                   <div className={styles.payoffStatBox}>
-                    <small>Breakeven Strike(s)</small>
+                    <small>จุดคุ้มทุน (Breakeven)</small>
                     <strong style={{ color: '#e2e8f0' }}>
-                      {payoffModel.breakevens.length ? payoffModel.breakevens.join(', ') : '—'}
+                      {payoffModel.breakevens.length ? payoffModel.breakevens.join(' / ') : '—'}
                     </strong>
                   </div>
                 </div>
@@ -863,6 +1002,26 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* ─── DEDICATED TAB: TELEGRAM ALERT CENTER ─── */}
+      {activeTab === 'alerts' && (
+        <div style={{ maxWidth: '720px' }}>
+          <AlertsPanel
+            demo={false}
+            allowed={Boolean(alertsFeed.data?.allowed ?? intelligenceRights?.alerts)}
+            payload={alertsFeed.data}
+            activeProduct={intelProduct}
+            currentPrice={specsMap[intelProduct]?.futuresPrice ?? null}
+            save={saveAlertPrefs}
+            addPriceAlert={addCustomPriceAlert}
+            deletePriceAlert={deleteCustomPriceAlert}
+            sendTelegramNow={sendPlaybookTelegramNow}
+            login={lineLoginHref('/tfex')}
+            loading={alertsFeed.busy}
+            error={alertsFeed.error ? 'โหลดการแจ้งเตือนไม่สำเร็จ' : ''}
+          />
         </div>
       )}
 
@@ -1145,94 +1304,7 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
         </div>
       )}
 
-      {/* ─── TAB 3: FUTURES MATRIX & BASIS DESK ─── */}
-      {activeTab === 'futures' && (
-        <div className={styles.futuresDesk}>
-          <div className={styles.basisHero}>
-            <div className={styles.basisInfo}>
-              <div className={styles.basisTag}>S50 BASIS TRACKER</div>
-              <h3>Basis ดัชนี SET50: {Number.isFinite(specsMap.S50.basis) ? `${specsMap.S50.basis >= 0 ? '+' : ''}${specsMap.S50.basis.toFixed(2)}` : '—'} จุด</h3>
-              <p>คำนวณสดจาก {specsMap.S50.symbol} − SET50 Spot · เลือกสัญญาเพื่อเปิดกราฟหรือบันทึกแผน 2R ลง Journal</p>
-            </div>
-            <div className={styles.basisStatGrid}>
-              <div className={styles.basisStatItem}>
-                <span className={styles.basisStatLabel}>SET50 CASH SPOT</span>
-                <span className={styles.basisStatValue}>{valueText(specsMap.S50.spotPrice)}</span>
-              </div>
-              <div className={styles.basisStatItem}>
-                <span className={styles.basisStatLabel}>{specsMap.S50.symbol} FUTURES</span>
-                <span className={styles.basisStatValue} style={{ color: '#22d3ee' }}>{valueText(specsMap.S50.futuresPrice)}</span>
-              </div>
-              <div className={styles.basisStatItem}>
-                <span className={styles.basisStatLabel}>VOLUME S50</span>
-                <span className={styles.basisStatValue} style={{ color: '#34d399' }}>{valueText(specsMap.S50.volume, 0)}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className={styles.futuresGrid}>
-            {[
-              { key: 'S50', slDist: 5, slLabel: '-5.0 pt (-1,000฿)', tp1Label: '+10.0 pt (+2,000฿)', tp2Label: '+15.0 pt (+3,000฿)', side: 'LONG' },
-              { key: 'GO', slDist: 8, slLabel: '-8.0$ (-2,400฿)', tp1Label: '+16.0$ (+4,800฿)', tp2Label: '+24.0$ (+7,200฿)', side: 'LONG' },
-              { key: 'SVF', slDist: 0.4, slLabel: '-0.40$ (-1,200฿)', tp1Label: '+0.80$ (+2,400฿)', tp2Label: '+1.20$ (+3,600฿)', side: 'LONG' },
-              { key: 'USD', slDist: 0.2, slLabel: '-0.20 pt (-200฿)', tp1Label: '+0.40 pt (+400฿)', tp2Label: '+0.60 pt (+600฿)', side: 'SHORT' },
-            ].map(({ key, slDist, slLabel, tp1Label, tp2Label, side }) => {
-              const spec = specsMap[key];
-              const price = spec.futuresPrice;
-              const dir = side === 'SHORT' ? -1 : 1;
-              return (
-                <div key={key} className={styles.futuresCard}>
-                  <div className={styles.futuresCardHeader}>
-                    <div className={styles.futuresTitleGroup}>
-                      <strong>{spec.symbol} · {spec.name}</strong>
-                      <small>ตัวคูณ {spec.multiplier.toLocaleString('en-US')} บาท · Tick {spec.tickSize} ({spec.tickValueTHB}฿) · IM {spec.im.toLocaleString('en-US')}฿</small>
-                    </div>
-                    <span className={`${styles.biasPill} ${spec.isUp ? styles.biasPillBull : styles.biasPillBear}`}>
-                      {spec.changePercent}
-                    </span>
-                  </div>
-
-                  <div className={styles.planLevelsGrid}>
-                    <div className={styles.planCol}>
-                      <span className={styles.planLabel}>ราคาล่าสุด (ENTRY)</span>
-                      <span className={styles.planPrice}>{valueText(price)}</span>
-                      <span className={styles.planBaht}>{spec.unit}</span>
-                    </div>
-                    <div className={styles.planCol}>
-                      <span className={styles.planLabel}>STOP LOSS (1R)</span>
-                      <span className={`${styles.planPrice} ${styles.planRisk}`}>{valueText(price - dir * slDist)}</span>
-                      <span className={styles.planBaht}>{slLabel}</span>
-                    </div>
-                    <div className={styles.planCol}>
-                      <span className={styles.planLabel}>TARGET 1 (2R)</span>
-                      <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(price + dir * slDist * 2)}</span>
-                      <span className={styles.planBaht}>{tp1Label}</span>
-                    </div>
-                    <div className={styles.planCol}>
-                      <span className={styles.planLabel}>TARGET 2 (3R)</span>
-                      <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(price + dir * slDist * 3)}</span>
-                      <span className={styles.planBaht}>{tp2Label}</span>
-                    </div>
-                  </div>
-
-                  <div className={styles.futuresCardFooter}>
-                    <span>Vol: <b>{valueText(spec.volume, 0)}</b></span>
-                    <span>OI: <b>{valueText(spec.openInterest, 0)}</b></span>
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                      <button type="button" className={styles.actionBtnGhost} onClick={() => quickSaveFuturesPlan(spec, side)}>
-                        📒 บันทึกแผน
-                      </button>
-                      <button type="button" className={styles.filterPillBtn} onClick={() => onSelect && onSelect({ symbol: spec.symbol, name: spec.name, id: 'tfex' })}>
-                        เปิดกราฟ →
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* Legacy duplicate Futures Matrix block removed — rendered directly below War Room above */}
 
       {/* ─── TAB 4: TFEX 2R POSITION SIZING DESK ─── */}
       {activeTab === 'sizing' && (
@@ -1363,10 +1435,40 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
         </div>
       )}
 
-      {/* ─── TAB 5: FULLSTACK TFEX TRADE JOURNAL & SAVED PLANS ─── */}
-      {activeTab === 'journal' && (
-        <div className={styles.journalDesk}>
+      {/* ─── SECTION 4: FULLSTACK TFEX TRADE JOURNAL & AUTO-TRACKED STATISTICS (Bottom of War Room) ─── */}
+      {(activeTab === 'intelligence' || activeTab === 'journal') && (
+        <div id="tfex-journal-section" className={styles.journalDesk}>
+          <div className={styles.sectionDividerHead}>
+            <div>
+              <h3>▤ Trade Journal &amp; บันทึกสถิติเชื่อมอัตโนมัติ (Auto Zone-Touch Tracker)</h3>
+              <small>ทุกแผนที่กดบันทึกจาก AI Scan, Futures Matrix หรือ Options Lab จะจับคู่ราคาสด — แตะเข้า (Open) / แตะเป้า (Win) / แตะ Cut (Loss) เป็นสถิติจริง</small>
+            </div>
+            {!marketLocked && (
+              <button
+                type="button"
+                className={styles.actionBtnGhost}
+                disabled={syncBusy || journalBusy}
+                onClick={handleSyncJournalLive}
+              >
+                {syncBusy ? 'กำลังซิงก์…' : '🔄 ซิงก์ราคาแตะโซนตอนนี้'}
+              </button>
+            )}
+          </div>
+
           <div className={styles.journalSummaryGrid}>
+            <div className={styles.journalStatCard}>
+              <small>Win Rate จริง ({journalSummary.winCount}W / {journalSummary.lossCount}L)</small>
+              <strong style={{ color: (journalSummary.winRatePct ?? 0) >= 55 ? '#34d399' : '#e2e8f0' }}>
+                {journalSummary.winRatePct === null ? '—' : `${journalSummary.winRatePct}%`}
+              </strong>
+            </div>
+            <div className={styles.journalStatCard}>
+              <small>Profit Factor / คาดหวังต่อไม้</small>
+              <strong style={{ color: '#38bdf8' }}>
+                {journalSummary.profitFactor === null ? '—' : `${journalSummary.profitFactor}x`}
+                {journalSummary.expectancyThb !== null ? ` (${thbText(journalSummary.expectancyThb)})` : ''}
+              </strong>
+            </div>
             <div className={styles.journalStatCard}>
               <small>กำไร/ขาดทุนปิดแล้ว (Realized)</small>
               <strong style={{ color: journalSummary.realizedPnlThb >= 0 ? '#34d399' : '#fb7185' }}>
@@ -1380,16 +1482,8 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
               </strong>
             </div>
             <div className={styles.journalStatCard}>
-              <small>Win Rate (ปิดแล้ว {journalSummary.closedCount})</small>
-              <strong>{journalSummary.winRatePct === null ? '—' : `${journalSummary.winRatePct}%`}</strong>
-            </div>
-            <div className={styles.journalStatCard}>
-              <small>สถานะเปิด / รอเข้า</small>
-              <strong>{journalSummary.openCount} เปิด · {journalSummary.plannedCount} แผน</strong>
-            </div>
-            <div className={styles.journalStatCard}>
-              <small>IM ที่ล็อกในสถานะเปิด</small>
-              <strong style={{ color: '#fbbf24' }}>{journalSummary.lockedImThb.toLocaleString('en-US')} ฿</strong>
+              <small>สถานะเปิด / รอแตะโซน</small>
+              <strong>{journalSummary.openCount} เปิด · {journalSummary.plannedCount} รอเข้า</strong>
             </div>
           </div>
 

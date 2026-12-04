@@ -216,6 +216,107 @@ export async function deleteTfexPlan(memberId, planId) {
   return { deleted: true, id: planId };
 }
 
+function appendAutoTag(notes, tag) {
+  const base = String(notes || '').trim();
+  if (base.includes(tag)) return base.slice(0, 400);
+  const joined = base ? `${base} · ${tag}` : tag;
+  return joined.slice(0, 400);
+}
+
+/**
+ * Automatically advance TFEX Trade Journal plans when live market price touches
+ * planned entry zones (planned -> open) or hits TP / SL (open -> closed WIN/LOSS).
+ */
+export async function syncTfexPlansWithLivePrices(priceMap = {}, { memberId = null, nowIso = new Date().toISOString() } = {}) {
+  const summary = { checked: 0, activated: 0, closedWin: 0, closedLoss: 0, transitions: [] };
+  if (!priceMap || typeof priceMap !== 'object' || !Object.keys(priceMap).length) return summary;
+
+  const rows = memberId
+    ? await storage.all(
+        `SELECT * FROM tfex_trade_plans WHERE member_id=? AND status IN ('planned','open') ORDER BY created_at ASC LIMIT 120`,
+        memberId,
+      )
+    : await storage.all(
+        `SELECT * FROM tfex_trade_plans WHERE status IN ('planned','open') ORDER BY created_at ASC LIMIT 200`,
+      );
+
+  for (const row of rows) {
+    // Only auto-track futures contracts (options contracts have option premiums, not underlying index level)
+    if (row.product === 'OPT') continue;
+    const rawPrice = priceMap[row.symbol] ?? priceMap[row.product];
+    const livePrice = Number(rawPrice?.price ?? rawPrice);
+    if (!Number.isFinite(livePrice) || livePrice <= 0) continue;
+
+    summary.checked += 1;
+    const isLong = row.side === 'LONG';
+    const entry = Number(row.entry_price);
+    const sl = row.stop_loss != null ? Number(row.stop_loss) : null;
+    const tp = row.target_price != null ? Number(row.target_price) : null;
+
+    if (row.status === 'planned') {
+      const touchedEntry = isLong
+        ? livePrice <= entry * 1.0012 && (sl === null || livePrice > sl)
+        : livePrice >= entry * 0.9988 && (sl === null || livePrice < sl);
+      if (touchedEntry) {
+        const nextNotes = appendAutoTag(row.notes, `[Auto-Open @ ${livePrice}]`);
+        await storage.run(
+          `UPDATE tfex_trade_plans SET status='open', notes=?, updated_at=? WHERE id=? AND status='planned'`,
+          nextNotes,
+          nowIso,
+          row.id,
+        );
+        summary.activated += 1;
+        summary.transitions.push({ id: row.id, symbol: row.symbol, from: 'planned', to: 'open', price: livePrice });
+      }
+      continue;
+    }
+
+    if (row.status === 'open') {
+      const hitTp = tp !== null && (isLong ? livePrice >= tp : livePrice <= tp);
+      const hitSl = !hitTp && sl !== null && (isLong ? livePrice <= sl : livePrice >= sl);
+      if (hitTp || hitSl) {
+        const exitPrice = hitTp ? tp : sl;
+        const pnl = calculateTfexPlanPnl({
+          product: row.product,
+          symbol: row.symbol,
+          side: row.side,
+          contracts: row.contracts,
+          entryPrice: entry,
+          exitPrice,
+          stopLoss: sl,
+          includeFees: true,
+        });
+        const realized = pnl ? pnl.netPnlThb : 0;
+        const outcomeTag = hitTp ? `[Auto-TP WIN @ ${exitPrice}]` : `[Auto-SL CUT @ ${exitPrice}]`;
+        const nextNotes = appendAutoTag(row.notes, outcomeTag);
+        await storage.run(
+          `UPDATE tfex_trade_plans
+           SET status='closed', exit_price=?, realized_pnl_thb=?, notes=?, updated_at=?, closed_at=?
+           WHERE id=? AND status='open'`,
+          exitPrice,
+          realized,
+          nextNotes,
+          nowIso,
+          nowIso,
+          row.id,
+        );
+        if (realized >= 0 && hitTp) summary.closedWin += 1;
+        else summary.closedLoss += 1;
+        summary.transitions.push({
+          id: row.id,
+          symbol: row.symbol,
+          from: 'open',
+          to: hitTp ? 'closed_win' : 'closed_loss',
+          price: exitPrice,
+          realizedPnlThb: realized,
+        });
+      }
+    }
+  }
+
+  return summary;
+}
+
 export async function saveTfexRiskProfile(memberId, input = {}) {
   if (!memberId) fail('LOGIN_REQUIRED', 401);
   const equityThb = Number(input.equityThb);

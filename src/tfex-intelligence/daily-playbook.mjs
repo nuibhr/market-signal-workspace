@@ -41,6 +41,53 @@ function calcRsi14(closes) {
   return Number((100 - 100 / (1 + avgG / avgL)).toFixed(1));
 }
 
+function calcAdx14(bars) {
+  if (!Array.isArray(bars) || bars.length < 20) return null;
+  const trs = [], plusDms = [], minusDms = [];
+  for (let i = 1; i < bars.length; i++) {
+    const curr = bars[i], prev = bars[i - 1];
+    const upMove = curr.high - prev.high;
+    const downMove = prev.low - curr.low;
+    plusDms.push(upMove > downMove && upMove > 0 ? upMove : 0);
+    minusDms.push(downMove > upMove && downMove > 0 ? downMove : 0);
+    trs.push(Math.max(curr.high - curr.low, Math.abs(curr.high - prev.close), Math.abs(curr.low - prev.close)));
+  }
+  if (trs.length < 14) return null;
+  let smTr = trs.slice(0, 14).reduce((s, v) => s + v, 0);
+  let smPlus = plusDms.slice(0, 14).reduce((s, v) => s + v, 0);
+  let smMinus = minusDms.slice(0, 14).reduce((s, v) => s + v, 0);
+  const dxs = [];
+  for (let i = 14; i < trs.length; i++) {
+    smTr = smTr - smTr / 14 + trs[i];
+    smPlus = smPlus - smPlus / 14 + plusDms[i];
+    smMinus = smMinus - smMinus / 14 + minusDms[i];
+    if (smTr <= 0) continue;
+    const pdi = (100 * smPlus) / smTr;
+    const mdi = (100 * smMinus) / smTr;
+    const denom = pdi + mdi;
+    dxs.push(denom > 0 ? (100 * Math.abs(pdi - mdi)) / denom : 0);
+  }
+  if (!dxs.length) return null;
+  const tail = dxs.slice(-14);
+  return Number((tail.reduce((s, v) => s + v, 0) / tail.length).toFixed(1));
+}
+
+function calcBollingerSqueeze(closes) {
+  if (!Array.isArray(closes) || closes.length < 26) return false;
+  const widthAt = (endIdx) => {
+    const slice = closes.slice(endIdx - 20, endIdx);
+    const mean = slice.reduce((s, v) => s + v, 0) / slice.length;
+    const std = Math.sqrt(slice.reduce((s, v) => s + (v - mean) ** 2, 0) / slice.length);
+    return mean > 0 ? (4 * std) / mean : 0;
+  };
+  const currW = widthAt(closes.length);
+  const hist = [];
+  for (let i = 20; i < closes.length; i++) hist.push(widthAt(i));
+  if (!hist.length) return false;
+  const avgHist = hist.reduce((s, v) => s + v, 0) / hist.length;
+  return currW > 0 && currW < avgHist * 0.72;
+}
+
 function thaiShortDate(nowMs = Date.now()) {
   const bkk = new Date(nowMs + 7 * 3600 * 1000);
   const months = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -97,6 +144,8 @@ export function buildDailyTfexPlaybook({
   const changePct = Number.isFinite(Number(quote?.changePercent)) ? Number(quote.changePercent) : null;
   const closes = bars15.map((b) => b.close);
   const rsi14 = calcRsi14(closes);
+  const adx14 = calcAdx14(bars15);
+  const isSqueeze = calcBollingerSqueeze(closes);
 
   const recentHigh = recentBars.length ? Math.max(...recentBars.map((b) => b.high)) : price * 1.008;
   const recentLow = recentBars.length ? Math.min(...recentBars.map((b) => b.low)) : price * 0.992;
@@ -238,6 +287,71 @@ export function buildDailyTfexPlaybook({
             'แบ่งขนาดสัญญาตามความเสี่ยงไม่เกิน 1–2% ของพอร์ตต่อไม้',
           ];
 
+  // ── 4-Strategy Regime Auto-Match Engine (High-Popularity + TP1 Lock-Profit) ──
+  const last2 = recentBars.slice(-2);
+  const lastBar = last2.at(-1);
+  const sweptLow = Boolean(lastBar && lastBar.low < s1High && lastBar.close >= s1High);
+  const sweptHigh = Boolean(lastBar && lastBar.high > r1Low && lastBar.close <= r1Low);
+  const bkkNow = new Date(nowMs + 7 * 3600 * 1000);
+  const bkkMin = bkkNow.getUTCHours() * 60 + bkkNow.getUTCMinutes();
+  const isEarlySession =
+    (bkkMin >= 9 * 60 + 45 && bkkMin <= 11 * 60) ||
+    ((root === 'GO' || root === 'SVF') && bkkMin >= 18 * 60 + 50 && bkkMin <= 20 * 60 + 30);
+
+  let strategyId = 'VWAP_PULLBACK';
+  let strategyName = 'VWAP + EMA20 Trend Pullback';
+  let strategyTh = 'ย่อรับ–เด้งขายตามเทรนด์สถาบัน';
+  let regimeTag = 'TREND';
+  let winRateHint = '60–68%';
+  if (isSqueeze) {
+    strategyId = 'BB_SQUEEZE';
+    strategyName = 'Bollinger Squeeze Breakout';
+    strategyTh = 'บีบตัวอัดพลังเตรียมเบรกกรอบแรง';
+    regimeTag = 'SQUEEZE';
+    winRateHint = '52–58% (R:R สูง)';
+  } else if (sweptLow || sweptHigh || (adx14 != null && adx14 < 20) || regime === 'SIDEWAY') {
+    strategyId = 'LIQUIDITY_SWEEP';
+    strategyName = 'Liquidity Sweep / Range Reversal';
+    strategyTh = 'ดักกวาดไส้กลับเข้ากรอบรับ–ต้าน';
+    regimeTag = 'SIDEWAY';
+    winRateHint = '62–70%';
+  } else if (isEarlySession && (adx14 == null || adx14 >= 22)) {
+    strategyId = 'ORB_RETEST';
+    strategyName = 'Opening Range Breakout + Retest';
+    strategyTh = 'เบรกกรอบเปิดตลาดแล้วรอทดสอบซ้ำ';
+    regimeTag = 'ORB';
+    winRateHint = '55–62%';
+  }
+
+  const stratSide = regime === 'BEAR' ? 'SHORT' : 'LONG';
+  const stratEntry = stratSide === 'LONG'
+    ? roundTick((pbLow + pbHigh) / 2, tick, decimals)
+    : roundTick((r1Low + r1High) / 2, tick, decimals);
+  const stratStop = stratSide === 'LONG' ? longCut : shortCut;
+  const riskDist = Math.max(tick * 3, Math.abs(stratEntry - stratStop));
+  const stratDir = stratSide === 'LONG' ? 1 : -1;
+  // TP1 fast 1.15R (take 50% + move SL to Breakeven -> boosts real Win Rate!)
+  const tp1Lock = roundTick(stratEntry + stratDir * riskDist * 1.15, tick, decimals);
+  const tp2Runner = roundTick(stratEntry + stratDir * riskDist * 2.25, tick, decimals);
+
+  // Cross-Board Options Strategy Auto-Match (links directly to SET50 Options Lab!)
+  let recommendedOptionsId = 'iron-condor';
+  let recommendedOptionsTitle = '🦅 Iron Condor';
+  let recommendedOptionsReason = `ตลาดแกว่งกรอบ ${sup1Str}–${resStr} เหมาะขายพรีเมียม 2 ฝั่งพร้อมปีกกันความเสี่ยง`;
+  if (strategyId === 'BB_SQUEEZE') {
+    recommendedOptionsId = 'long-straddle';
+    recommendedOptionsTitle = '⚡ Long Straddle';
+    recommendedOptionsReason = 'ความผันผวนบีบตัวแคบ เตรียมระเบิดทางแรง เหมาะซื้อดักสองฝั่ง';
+  } else if (regime === 'BULL') {
+    recommendedOptionsId = 'bull-put-credit';
+    recommendedOptionsTitle = '🛡️ Bull Put Credit Spread';
+    recommendedOptionsReason = `ยืนแนวรับ ${sup1Str} แข็งแกร่ง ขาย Put ใต้แนวรับเก็บพรีเมียม (ขึ้นก็ได้เงิน นิ่งก็ได้เงิน)`;
+  } else if (regime === 'BEAR') {
+    recommendedOptionsId = 'bear-call-credit';
+    recommendedOptionsTitle = '🛡️ Bear Call Credit Spread';
+    recommendedOptionsReason = `ติดแนวต้าน ${resStr} ขาย Call เหนือแนวต้านเก็บพรีเมียม (ลงก็ได้เงิน นิ่งก็ได้เงิน)`;
+  }
+
   return {
     root,
     symbol,
@@ -253,6 +367,25 @@ export function buildDailyTfexPlaybook({
     headline,
     subheadline,
     bullets,
+    strategy: {
+      id: strategyId,
+      name: strategyName,
+      thName: strategyTh,
+      regimeTag,
+      adx14,
+      isSqueeze,
+      side: stratSide,
+      entryPrice: stratEntry,
+      stopLoss: stratStop,
+      tp1Lock,
+      tp2Runner,
+      rrTp1: 1.15,
+      rrTp2: 2.25,
+      winRateHint,
+      recommendedOptionsId,
+      recommendedOptionsTitle,
+      recommendedOptionsReason,
+    },
     keyLevels: {
       support1: [s1Low, s1High],
       support2: [s2Low, s2High],

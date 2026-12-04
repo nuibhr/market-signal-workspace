@@ -252,10 +252,13 @@ export function evaluateTfexPortfolioStress({
   };
 }
 
+import { calculateStrategyPopPct } from './options-pricing.mjs';
+
 /**
- * Compute expiration payoff profile for SET50 Options strategies (200 THB/point).
+ * Compute expiration payoff profile for SET50 Options strategies (200 THB/point),
+ * including Black-Scholes Probability of Profit (POP%).
  */
-export function buildOptionsStrategyPayoff({ spotPrice = 900, legs = [] }) {
+export function buildOptionsStrategyPayoff({ spotPrice = 900, legs = [], sigma = 0.18, dteDays = 30 }) {
   const multiplier = TFEX_PRODUCT_SPECS.OPT.multiplier;
   const validLegs = (legs || []).filter(
     leg => ['CALL', 'PUT'].includes(leg?.type)
@@ -323,6 +326,14 @@ export function buildOptionsStrategyPayoff({ spotPrice = 900, legs = [] }) {
     }
   }
 
+  const popPct = calculateStrategyPopPct({
+    spotPrice: center,
+    sigma,
+    dteDays,
+    breakevens,
+    payoffAt: evalPayoffThb,
+  });
+
   return {
     legs: validLegs,
     points,
@@ -333,66 +344,126 @@ export function buildOptionsStrategyPayoff({ spotPrice = 900, legs = [] }) {
     unlimitedProfit,
     unlimitedLoss,
     breakevens: [...new Set(breakevens)],
+    popPct,
+    isCredit: netCashflowPts >= 0,
   };
 }
 
 /**
- * Construct option playbook legs anchored on live chain rows when available.
+ * Construct option playbook legs anchored on live/theoretical chain rows (25-pt TFEX grid or dynamic).
+ * Supports 7 institutional strategies including high-POP Credit Spreads & Iron Condor.
  */
 export function buildPlaybookLegs(strategyId, chainRows = [], underlyingPrice = null) {
   const rows = Array.isArray(chainRows) ? [...chainRows].sort((a, b) => a.strike - b.strike) : [];
+  const step = rows.length >= 2
+    ? Math.max(10, Math.min(50, Math.abs(rows[1].strike - rows[0].strike) || 25))
+    : 25;
   const atmStrike = rows.find(r => r.isAtm)?.strike
-    ?? (Number.isFinite(underlyingPrice) && underlyingPrice > 0 ? Math.round(underlyingPrice / 10) * 10 : 890);
+    ?? (Number.isFinite(underlyingPrice) && underlyingPrice > 0 ? Math.round(underlyingPrice / step) * step : 1000);
 
   const lookup = (strike, side) => {
     const row = rows.find(r => r.strike === strike);
     const val = side === 'CALL' ? row?.callPrice : row?.putPrice;
-    if (Number.isFinite(val) && val >= 0) return { price: val, fromLiveChain: true };
+    const delta = side === 'CALL' ? row?.callDelta : row?.putDelta;
+    if (Number.isFinite(val) && val >= 0) {
+      return { price: val, delta: Number.isFinite(delta) ? delta : null, fromLiveChain: !row?.isTheoretical };
+    }
     const dist = side === 'CALL' ? Math.max(0, atmStrike - strike) : Math.max(0, strike - atmStrike);
-    const est = Number(Math.max(1.5, dist + Math.max(2, 12 - Math.abs(strike - atmStrike) * 0.28)).toFixed(1));
-    return { price: est, fromLiveChain: false };
+    const est = Number(Math.max(1.2, dist + Math.max(2.0, 14 - Math.abs(strike - atmStrike) * 0.25)).toFixed(1));
+    return { price: est, delta: null, fromLiveChain: false };
   };
 
   const leg = (type, action, strike) => {
-    const { price, fromLiveChain } = lookup(strike, type);
-    return { type, action, strike, premium: price, qty: 1, fromLiveChain };
+    const { price, delta, fromLiveChain } = lookup(strike, type);
+    return { type, action, strike, premium: price, delta, qty: 1, fromLiveChain };
   };
 
+  if (strategyId === 'bull-put-credit') {
+    const shortK = atmStrike - step;
+    const longK = atmStrike - step * 2;
+    return {
+      id: 'bull-put-credit',
+      title: '🛡️ Bull Put Credit Spread',
+      badge: 'Win Rate สูง · ฝั่งขึ้น/ไซด์เวย์',
+      category: 'CREDIT',
+      subtitle: `Sell Put ${shortK} + Buy Put ${longK} (รับพรีเมียมใต้แนวรับ)`,
+      legs: [leg('PUT', 'SELL', shortK), leg('PUT', 'BUY', longK)],
+    };
+  }
+  if (strategyId === 'bear-call-credit') {
+    const shortK = atmStrike + step;
+    const longK = atmStrike + step * 2;
+    return {
+      id: 'bear-call-credit',
+      title: '🛡️ Bear Call Credit Spread',
+      badge: 'Win Rate สูง · ฝั่งลง/ไซด์เวย์',
+      category: 'CREDIT',
+      subtitle: `Sell Call ${shortK} + Buy Call ${longK} (รับพรีเมียมเหนือแนวต้าน)`,
+      legs: [leg('CALL', 'SELL', shortK), leg('CALL', 'BUY', longK)],
+    };
+  }
+  if (strategyId === 'iron-condor') {
+    const shortP = atmStrike - step;
+    const longP = atmStrike - step * 2;
+    const shortC = atmStrike + step;
+    const longC = atmStrike + step * 2;
+    return {
+      id: 'iron-condor',
+      title: '🦅 Iron Condor',
+      badge: 'Win Rate สูง · กรอบไซด์เวย์',
+      category: 'CREDIT',
+      subtitle: `Sell ${shortP}P/${shortC}C · Buy ปีก ${longP}P/${longC}C`,
+      legs: [
+        leg('PUT', 'BUY', longP),
+        leg('PUT', 'SELL', shortP),
+        leg('CALL', 'SELL', shortC),
+        leg('CALL', 'BUY', longC),
+      ],
+    };
+  }
   if (strategyId === 'bull-call') {
+    const longK = atmStrike;
+    const shortK = atmStrike + step;
     return {
       id: 'bull-call',
-      title: '🐂 Bull Call Spread',
-      subtitle: `Buy Call ${atmStrike} + Sell Call ${atmStrike + 20}`,
-      legs: [leg('CALL', 'BUY', atmStrike), leg('CALL', 'SELL', atmStrike + 20)],
+      title: '🐂 Bull Call Debit Spread',
+      badge: 'เก็งกำไรขาขึ้นคุมต้นทุน',
+      category: 'DEBIT',
+      subtitle: `Buy Call ${longK} + Sell Call ${shortK}`,
+      legs: [leg('CALL', 'BUY', longK), leg('CALL', 'SELL', shortK)],
     };
   }
   if (strategyId === 'bear-put') {
+    const longK = atmStrike;
+    const shortK = atmStrike - step;
     return {
       id: 'bear-put',
-      title: '🐻 Bear Put Spread',
-      subtitle: `Buy Put ${atmStrike} + Sell Put ${atmStrike - 20}`,
-      legs: [leg('PUT', 'BUY', atmStrike), leg('PUT', 'SELL', atmStrike - 20)],
+      title: '🐻 Bear Put Debit Spread',
+      badge: 'เก็งกำไรขาลงคุมความเสี่ยง',
+      category: 'DEBIT',
+      subtitle: `Buy Put ${longK} + Sell Put ${shortK}`,
+      legs: [leg('PUT', 'BUY', longK), leg('PUT', 'SELL', shortK)],
     };
   }
   if (strategyId === 'long-straddle') {
     return {
       id: 'long-straddle',
       title: '⚡ Long Straddle',
+      badge: 'ดักระเบิดข่าวแรง 2 ทิศทาง',
+      category: 'DEBIT',
       subtitle: `Buy Call ${atmStrike} + Buy Put ${atmStrike}`,
       legs: [leg('CALL', 'BUY', atmStrike), leg('PUT', 'BUY', atmStrike)],
     };
   }
-  if (strategyId === 'iron-condor') {
+  if (strategyId === 'protective-put') {
+    const putK = atmStrike - step;
     return {
-      id: 'iron-condor',
-      title: '🛡️ Iron Condor',
-      subtitle: `Short ${atmStrike - 10}P/${atmStrike + 10}C · Long ${atmStrike - 30}P/${atmStrike + 30}C`,
-      legs: [
-        leg('PUT', 'BUY', atmStrike - 30),
-        leg('PUT', 'SELL', atmStrike - 10),
-        leg('CALL', 'SELL', atmStrike + 10),
-        leg('CALL', 'BUY', atmStrike + 30),
-      ],
+      id: 'protective-put',
+      title: '🛟 Protective Put',
+      badge: 'ประกันพอร์ตหุ้นไทย',
+      category: 'HEDGE',
+      subtitle: `Buy Put ${putK} (กันตลาดลงแรง)`,
+      legs: [leg('PUT', 'BUY', putK)],
     };
   }
   return null;
@@ -412,6 +483,8 @@ export function summarizeTfexPlans(plans = [], quoteMap = {}) {
   let hasLiveMark = false;
   let lockedImThb = 0;
 
+  let grossProfitThb = 0;
+  let grossLossThb = 0;
   for (const plan of plans) {
     if (plan.status === 'planned') plannedCount += 1;
     else if (plan.status === 'open') {
@@ -438,12 +511,23 @@ export function summarizeTfexPlans(plans = [], quoteMap = {}) {
       closedCount += 1;
       const pnl = Number(plan.realizedPnlThb ?? plan.realized_pnl_thb ?? 0) || 0;
       realizedPnlThb += pnl;
-      if (pnl > 0) winCount += 1;
-      else if (pnl < 0) lossCount += 1;
+      if (pnl > 0) {
+        winCount += 1;
+        grossProfitThb += pnl;
+      } else if (pnl < 0) {
+        lossCount += 1;
+        grossLossThb += Math.abs(pnl);
+      }
     }
   }
 
   const winRatePct = closedCount > 0 ? Number(((winCount / closedCount) * 100).toFixed(1)) : null;
+  const profitFactor = grossLossThb > 0
+    ? Number((grossProfitThb / grossLossThb).toFixed(2))
+    : grossProfitThb > 0
+      ? 9.99
+      : null;
+  const expectancyThb = closedCount > 0 ? Number((realizedPnlThb / closedCount).toFixed(0)) : null;
 
   return {
     plannedCount,
@@ -452,6 +536,8 @@ export function summarizeTfexPlans(plans = [], quoteMap = {}) {
     winCount,
     lossCount,
     winRatePct,
+    profitFactor,
+    expectancyThb,
     realizedPnlThb: Number(realizedPnlThb.toFixed(2)),
     unrealizedPnlThb: hasLiveMark ? Number(unrealizedPnlThb.toFixed(2)) : null,
     lockedImThb,

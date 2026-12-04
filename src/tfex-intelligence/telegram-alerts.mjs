@@ -6,6 +6,7 @@ import {
 } from '../notifications/broadcaster.mjs';
 import { ALL_TFEX_ROOTS, loadLiveTfexSnapshot, normalizeTfexRoot, resolveFrontContracts } from './live-feed.mjs';
 import { buildDailyTfexPlaybook } from './daily-playbook.mjs';
+import { syncTfexPlansWithLivePrices } from '../tfex/store.mjs';
 
 export const TFEX_ALERT_ROOTS = Object.freeze([...ALL_TFEX_ROOTS]);
 
@@ -529,7 +530,8 @@ export async function runTfexTelegramMonitorTick({
   const clock = getBangkokClock(nowMs);
   const nowSec = Math.floor(nowMs / 1000);
   const appOrigin = env?.APP_ORIGIN || 'https://nugaom.io';
-  const summary = { checked: 0, briefsSent: 0, zoneAlerts: 0, customAlerts: 0, telegramSent: 0 };
+  const summary = { checked: 0, briefsSent: 0, zoneAlerts: 0, customAlerts: 0, telegramSent: 0, journalTransitions: 0 };
+  const livePriceMap = {};
 
   const isWeekday = clock.dayOfWeek >= 1 && clock.dayOfWeek <= 5;
   const activeBriefSlot = isWeekday
@@ -575,6 +577,8 @@ export async function runTfexTelegramMonitorTick({
     const decimals = snapshot.contract?.decimals ?? (['SVF', 'USD'].includes(root) ? 2 : 1);
     const unit = snapshot.contract?.priceUnit || 'จุด';
     const symbol = snapshot.contract?.symbol || `${root}Z26`;
+    livePriceMap[symbol] = price;
+    livePriceMap[root] = price;
 
     // 1. Scheduled Daily Playbook Briefing (Mon-Fri)
     if (needsBrief && playbook) {
@@ -677,6 +681,14 @@ export async function runTfexTelegramMonitorTick({
       if (res.created) summary.customAlerts++;
       if (res.telegramSent) summary.telegramSent++;
     }
+  }
+
+  // 4. Sync member TFEX Trade Journal plans automatically against live prices
+  if (Object.keys(livePriceMap).length) {
+    try {
+      const synced = await syncTfexPlansWithLivePrices(livePriceMap, { nowIso: new Date(nowMs).toISOString() });
+      summary.journalTransitions = synced.transitions.length;
+    } catch {}
   }
 
   return summary;

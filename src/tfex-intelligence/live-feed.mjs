@@ -550,6 +550,7 @@ export async function loadLiveTfexSnapshot(root = 'S50', { env = process.env, fo
         frames,
         scan,
         dailyPlaybook,
+        marketContext: macroContext,
         engineVersion: ENGINE_VERSION,
         signal: null,
       };

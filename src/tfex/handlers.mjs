@@ -4,8 +4,10 @@ import {
   deleteTfexPlan,
   getTfexWorkspace,
   saveTfexRiskProfile,
+  syncTfexPlansWithLivePrices,
   updateTfexPlan,
 } from './store.mjs';
+import { loadLiveTfexQuotes } from '../tfex-intelligence/live-feed.mjs';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0' };
 
@@ -28,8 +30,23 @@ export function createTfexJournalHandlers({ currentMember, sameOrigin, membershi
         }
         const limited = await rateLimit('tfex-journal-read', member.id, 60);
         if (limited) return limited;
+        const url = new URL(request.url);
+        let syncResult = null;
+        if (url.searchParams.get('sync') === '1') {
+          try {
+            const live = await loadLiveTfexQuotes({ force: false });
+            const priceMap = {};
+            for (const q of live?.quotes || []) {
+              if (Number.isFinite(q?.price) && q.price > 0) {
+                priceMap[q.symbol] = q.price;
+                priceMap[q.root] = q.price;
+              }
+            }
+            syncResult = await syncTfexPlansWithLivePrices(priceMap, { memberId: member.id });
+          } catch {}
+        }
         const workspace = await getTfexWorkspace(member.id);
-        return Response.json({ ok: true, ...workspace }, { headers: NO_STORE });
+        return Response.json({ ok: true, syncResult, ...workspace }, { headers: NO_STORE });
       } catch (error) {
         return requestErrorResponse(error);
       }
@@ -62,6 +79,16 @@ export function createTfexJournalHandlers({ currentMember, sameOrigin, membershi
           result = await deleteTfexPlan(member.id, body.id);
         } else if (action === 'save-risk-profile') {
           result = await saveTfexRiskProfile(member.id, body);
+        } else if (action === 'sync-live') {
+          const live = await loadLiveTfexQuotes({ force: false }).catch(() => null);
+          const priceMap = {};
+          for (const q of live?.quotes || []) {
+            if (Number.isFinite(q?.price) && q.price > 0) {
+              priceMap[q.symbol] = q.price;
+              priceMap[q.root] = q.price;
+            }
+          }
+          result = await syncTfexPlansWithLivePrices(priceMap, { memberId: member.id });
         } else {
           return Response.json({ error: 'INVALID_ACTION' }, { status: 400, headers: NO_STORE });
         }
