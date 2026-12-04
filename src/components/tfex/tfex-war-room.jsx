@@ -248,7 +248,7 @@ export default function TfexWarRoom({
           <div className={styles.colHeader}>
             <div className={styles.colTitle}>
               <Newspaper size={15} />
-              <span>ข่าวภาพรวม &amp; ผลกระทบ</span>
+              <span>ข่าวภาพรวมตลาด</span>
             </div>
             <span className={styles.liveDot}>LIVE</span>
           </div>
@@ -282,7 +282,7 @@ export default function TfexWarRoom({
           <div className={styles.newsFilterRow}>
             {[
               ['all', 'ทั้งหมด'],
-              ['high', '🔴 กระทบสูง'],
+              ['high', '🔴 สูง'],
               ['thai', 'ไทย'],
               ['us', 'โลก'],
             ].map(([key, label]) => (

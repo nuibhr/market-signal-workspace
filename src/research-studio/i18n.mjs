@@ -45,11 +45,11 @@ export const STUDIO_COPY = Object.freeze({
     },
     tabs: {
       overview: 'ภาพรวม',
-      technical: 'กราฟเทคนิค',
+      technical: 'กราฟ',
       financials: 'งบการเงิน',
-      valuation: 'ประเมินมูลค่า',
+      valuation: 'มูลค่า',
       news: 'ข่าว & งบ',
-      peers: 'เทียบคู่แข่ง',
+      peers: 'คู่แข่ง',
       plan: 'แผนเทรด',
     },
     mobileNav: {

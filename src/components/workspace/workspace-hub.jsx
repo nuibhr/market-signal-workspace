@@ -94,6 +94,35 @@ export function WorkspaceSidebar({ marketId, activeNav, onNavigate, rights, acco
         {GROUPS.map((group, index) => <section key={group.id} className="hub-menu-group"><button type="button" className="hub-group-toggle" aria-expanded={expanded.includes(group.id)} onClick={() => toggle(group.id)}><span className="hub-group-index">0{index + 1}</span><span className="hub-nav-glyph"><group.icon size={17} strokeWidth={1.9} /></span><span>{group.label}</span><ChevronDown size={14} className={expanded.includes(group.id) ? 'hub-chevron open' : 'hub-chevron'} /></button>{expanded.includes(group.id) && <div className="hub-group-items">{group.items.map(([id, label, Icon]) => <button type="button" key={id} className={activeNav === id ? 'hub-subnav active' : 'hub-subnav'} onClick={() => onNavigate(id)}><Icon size={15} strokeWidth={1.9} /><span>{label}</span>{id === 'watchlist' && favoriteCount > 0 && <em>{favoriteCount}</em>}</button>)}</div>}</section>)}
       </nav>
       <div className="engine-card"><div className="engine-heading">สถานะข้อมูล <span className={hasRealBars ? 'real-pill' : 'demo-pill'}>{hasRealBars ? 'OHLC จริง' : 'รอฟีด'}</span></div><p>ราคาและผลสัญญาณแสดงเฉพาะข้อมูลที่เชื่อมได้ พร้อมที่มาและเวลา</p></div>
+      <a
+        href="https://lin.ee/u9fWJwK"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="ทักแชท LINE OA @noomnugaom"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          padding: '9px 12px',
+          margin: '0 2px 10px',
+          borderRadius: '11px',
+          background: 'linear-gradient(135deg, rgba(6, 199, 85, 0.16), rgba(5, 150, 105, 0.1))',
+          border: '1px solid rgba(52, 211, 153, 0.32)',
+          color: '#6ee7b7',
+          fontSize: '12px',
+          fontWeight: 700,
+          textDecoration: 'none',
+        }}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="#06C755" aria-hidden="true">
+            <path d="M12 2C6.48 2 2 5.79 2 10.47c0 4.19 3.62 7.69 8.51 8.35.33.07.78.22.89.5.1.26.07.66.03.92l-.14.86c-.04.26-.2 1.02.9.56 1.1-.47 5.93-3.49 8.09-5.98 1.5-1.64 1.72-3.32 1.72-5.21C22 5.79 17.52 2 12 2zm-3.6 11.2H6.1a.6.6 0 0 1-.6-.6V8.4a.6.6 0 0 1 1.2 0v3.6h1.7a.6.6 0 0 1 0 1.2zm2.2-.6a.6.6 0 0 1-1.2 0V8.4a.6.6 0 0 1 1.2 0v4.2zm4.8 0a.6.6 0 0 1-.42.57.58.58 0 0 1-.65-.22l-2.13-2.9v2.55a.6.6 0 0 1-1.2 0V8.4a.6.6 0 0 1 1.07-.37l2.13 2.9V8.4a.6.6 0 0 1 1.2 0v4.2zm3.5-3a.6.6 0 0 1 0 1.2h-1.6v1.2h1.6a.6.6 0 0 1 0 1.2h-2.2a.6.6 0 0 1-.6-.6V8.4a.6.6 0 0 1 .6-.6h2.2a.6.6 0 0 1 0 1.2h-1.6v.6h1.6z" />
+          </svg>
+          <span>LINE @noomnugaom</span>
+        </span>
+        <span style={{ fontSize: '11px', opacity: 0.85 }}>↗</span>
+      </a>
     </div>
     <div className="sidebar-foot">NUGAOM <span>ทุกวัน เริ่มจากข้อมูล</span></div>
   </aside>

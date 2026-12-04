@@ -15,7 +15,7 @@ import styles from './research-studio.module.css';
 const SIMPLE_TABS = [
   { id: 'ALL', labelTh: 'ทั้งหมด', labelEn: 'All' },
   { id: 'TH', labelTh: 'หุ้นไทย', labelEn: 'Thai' },
-  { id: 'FOREIGN', labelTh: 'ต่างประเทศ', labelEn: 'Global' },
+  { id: 'FOREIGN', labelTh: 'ตปท.', labelEn: 'Global' },
   { id: 'ETF', labelTh: 'ETF', labelEn: 'ETF' },
   { id: 'FAV', labelTh: '★ โปรด', labelEn: '★ Fav' },
 ];

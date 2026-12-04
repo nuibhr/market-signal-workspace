@@ -177,54 +177,43 @@ function MarketNavigation({ scanLinks = false }) {
   <nav className="ng-nav-capsule" aria-label="เมนูหลัก">
     {/* Primary Featured Pillars: คอมมู -> หุ้นไทย -> DR -> US */}
     <Link href="/community" className="ng-nav-link is-featured nav-community" style={{ color: '#f9a8d4' }}>
-      <Users size={16} />
+      <Users size={15} />
       <span>ลานคอมมู</span>
       <em className="ng-nav-badge" style={{ background: 'rgba(236, 72, 153, 0.22)', color: '#fbcfe8' }}><i style={{ background: '#ec4899' }} />LIVE</em>
     </Link>
     <Link href={scanLinks ? scanDeskHref('thai') : '/thai'} className="ng-nav-link is-featured nav-thai">
-      <CandlestickChart size={16} />
+      <CandlestickChart size={15} />
       <span>หุ้นไทย</span>
       <em className="ng-nav-badge"><i />ยอดนิยม</em>
     </Link>
     <Link href={scanLinks ? scanDeskHref('dr') : '/dr'} className="ng-nav-link is-featured nav-dr">
-      <Globe2 size={16} />
+      <Globe2 size={15} />
       <span>DR</span>
       <em className="ng-nav-badge"><i />GLOBAL</em>
     </Link>
     <Link href={scanLinks ? scanDeskHref('us') : '/us'} className="ng-nav-link is-featured nav-us" style={{ color: '#7dd3fc' }}>
-      <ChartNoAxesCombined size={16} />
+      <ChartNoAxesCombined size={15} />
       <span>US</span>
       <em className="ng-nav-badge" style={{ background: 'rgba(56, 189, 248, 0.2)', color: '#bae6fd' }}><i style={{ background: '#38bdf8' }} />S&amp;P</em>
     </Link>
 
     <span className="ng-nav-divider" aria-hidden="true" />
 
-    {/* Secondary Markets & Tools */}
+    {/* Secondary Markets & Research */}
     <Link href="/tfex" className="ng-nav-link">
-      <Layers3 size={15} />
+      <Layers3 size={14} />
       <span>TFEX</span>
     </Link>
-    <a href="#hydrogen-studio" className="ng-nav-link nav-pro">
-      <Sparkles size={15} />
-      <span>Hydrogen Lab</span>
-    </a>
-    <Link href="/risk" className="ng-nav-link nav-pro">
-      <Sparkles size={15} />
-      <span>Pro Suite</span>
+    <Link href="/research" className="ng-nav-link nav-pro">
+      <Sparkles size={14} />
+      <span>Research</span>
     </Link>
-    <a href="#products-suite" className="ng-nav-link">
-      <span>ผลิตภัณฑ์</span>
-    </a>
-    <a href="#official-channels" className="ng-nav-link">
-      <Globe size={15} />
-      <span>ติดต่อเรา</span>
-    </a>
 
     <span className="ng-nav-divider" aria-hidden="true" />
 
     {/* VIP Open Account at the end */}
     <Link href="/open-account" className="ng-nav-link is-featured nav-open-account" style={{ color: '#c084fc' }}>
-      <ShieldCheck size={16} />
+      <ShieldCheck size={15} />
       <span>เปิดพอร์ต VIP</span>
       <em className="ng-nav-badge" style={{ background: 'rgba(192, 132, 252, 0.2)', color: '#d8b4fe' }}><i style={{ background: '#c084fc' }} />ฟรี</em>
     </Link>
@@ -253,20 +242,9 @@ export default function HomeLanding() {
         <MobileMenu><MarketNavigation scanLinks /></MobileMenu>
 
         <div className="ng-header-actions">
-          <a
-            href="https://noomnugaom.pages.dev/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ng-portal-pill"
-            title="เว็บไซต์หลัก Noom Nugaom Official"
-          >
-            <Globe size={14} />
-            <span>noomnugaom.pages.dev</span>
-            <ExternalLink size={12} />
-          </a>
           <Link href="/account" className="ng-login">
             <span>เข้าใช้ด้วย LINE</span>
-            <ArrowUpRight size={16} aria-hidden="true" />
+            <ArrowUpRight size={15} aria-hidden="true" />
           </Link>
         </div>
       </header>

@@ -16,31 +16,38 @@
 }
 .landscape, .shade, .people { position: absolute; pointer-events: none; }
 .landscape {
-  inset: -3%;
-  width: 106%;
-  height: 106%;
+  inset: -2%;
+  width: 104%;
+  height: 104%;
   max-width: none;
   object-fit: cover;
-  object-position: 58% 50%;
-  transform: translate(calc(var(--dx, 0) * -14px), calc(var(--dy, 0) * -10px));
+  object-position: 60% 50%;
+  image-rendering: -webkit-optimize-contrast;
+  filter: contrast(1.04) saturate(1.06);
+  transform: translate(calc(var(--dx, 0) * -10px), calc(var(--dy, 0) * -7px));
   transition: transform .24s ease-out;
 }
 .shade {
   inset: 0;
-  background: linear-gradient(90deg, #071622f5 0%, #0b1a26eb 28%, #12202ab8 43%, transparent 70%), linear-gradient(0deg,#101c29ad, transparent 33%);
+  background: linear-gradient(90deg, rgba(7, 22, 34, 0.92) 0%, rgba(11, 26, 38, 0.78) 32%, rgba(18, 32, 42, 0.36) 52%, transparent 74%), linear-gradient(0deg, rgba(16, 28, 41, 0.52), transparent 28%);
 }
 .people {
-  bottom: 13%;
-  right: 10%;
-  width: 39%;
-  height: 56%;
+  bottom: 12%;
+  right: 8%;
+  width: min(34%, 380px);
+  height: min(52%, 220px);
   display: flex;
   align-items: end;
   justify-content: center;
-  transform: translate(calc(var(--dx, 0) * 24px),calc(var(--dy, 0) * 12px));
+  transform: translate(calc(var(--dx, 0) * 16px), calc(var(--dy, 0) * 8px));
   transition: transform .24s ease-out;
 }
-.people img { object-fit: contain; object-position: bottom; filter: drop-shadow(2px 9px 5px #070e1aa6); }
+.people img {
+  object-fit: contain;
+  object-position: bottom;
+  image-rendering: -webkit-optimize-contrast;
+  filter: drop-shadow(0 8px 10px rgba(7, 14, 26, 0.65));
+}
 .knight { width: 36%; height: 78%; }
 .host { width: 42%; height: 96%; margin-left: -5%; }
 .pet { width: 29%; height: 44%; margin-left: -8%; }

@@ -8,7 +8,7 @@ import styles from '../layout/command-dock.module.css';
 export const DR_VIEWS = [
   { id: 'dr-scanner', mobileLabel: 'การ์ดสแกน DR80', hash: '#dr-scanner', emblem: 'decision', label: 'สแกน & การ์ด DR80', note: 'การ์ดเรดาร์ · สูตร SMC · โพยเด่น' },
   { id: 'heatmap', mobileLabel: 'ผังสีกลุ่ม DR', hash: '#dr-heatmap', emblem: 'heatmap', label: 'Global DR Heatmap', note: 'ผังโซนหุ้นโลก (Starter+)', badge: 'ZONE' },
-  { id: 'playbook', mobileLabel: 'ติดตามโพยจริง', hash: '/playbook?market=dr', isRoute: true, emblem: 'radar', label: 'ติดตามโพยจริง', note: 'แท่ง 15m สด & Copy LINE', badge: 'LIVE' },
+  { id: 'playbook', mobileLabel: 'ติดตามโพยจริง', hash: '/playbook?market=dr', isRoute: true, emblem: 'radar', label: 'ติดตามโพยจริง', note: 'แท่ง 15m สด & Telegram', badge: 'LIVE' },
   { id: 'dr-bridge', mobileLabel: 'เทียบราคา DR กับหุ้นแม่', hash: '#dr-bridge', emblem: 'bridge', label: 'เทียบ DR ↔ หุ้นแม่', note: 'ราคาจริง SET vs Fair Value', badge: 'LIVE' },
   { id: 'workflow', mobileLabel: 'ผลงานย้อนหลัง', hash: '#section-results', emblem: 'results', label: 'Backtest & ผลงาน', note: 'ทดสอบ EOD & บันทึกจริง' },
   { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟ & SMC', note: 'แท่งเทียน · OB/FVG · AI' },

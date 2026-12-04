@@ -7,9 +7,16 @@
 .topbar-context small { color: #718da0; font-size: 8px; line-height: 1.4; }
 .topbar-context strong { color: #ebf8f6; font: 700 14px 'DM Mono', monospace; }
 .topbar-context > span { overflow: hidden; max-width: 85px; color: #75b9b1; font-size: 9px; text-overflow: ellipsis; }
-.topbar-search-area { flex: 1; min-width: 130px; max-width: 550px; }
+.topbar-search-area { flex: 1 1 200px; min-width: 185px; max-width: 550px; }
 .topbar-actions { margin-left: auto; gap: 11px; }
 .market-clock { font-size: 9px; white-space: nowrap; }
+@media (max-width: 1380px) and (min-width: 901px) {
+  .topbar { gap: 12px; padding: 0 18px; }
+  .topbar-context { min-width: 120px; padding-right: 8px; }
+  .topbar-search-area { min-width: 230px; }
+  .monitor-workspace .topbar-actions, .topbar-actions { flex-wrap: nowrap; gap: 7px; }
+  .market-clock { display: none; }
+}
 .page-content { padding-top: 20px; }
 .workspace-intro { margin-bottom: 13px; }
 .workspace-intro h1 { font-size: 25px; }

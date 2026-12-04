@@ -379,18 +379,19 @@ export default function ResearchCopilotPanel({
               <span>Score: <strong>{paper.headerMeta.researchScore}/100</strong></span>
             </div>
 
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <button type="button" className={styles.btn} onClick={onSaveDraft}><Save size={13} /> {c.saveDraft}</button>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
+              <button type="button" className={styles.btn} style={{ justifyContent: 'center' }} onClick={onSaveDraft}><Save size={13} /> {c.saveDraft}</button>
               <button
                 type="button"
                 className={styles.btn}
+                style={{ justifyContent: 'center' }}
                 onClick={() => handleCopyText('compact')}
-                title={language === 'th' ? 'คัดลอกสรุปกระชับไม่มี ** / ## พร้อมวาง LINE/FB ทันที' : 'Copy clean concise brief'}
+                title={language === 'th' ? 'คัดลอกสรุปกระชับไม่มี ** / ## พร้อมวาง Telegram/FB ทันที' : 'Copy clean concise brief'}
               >
                 <Copy size={13} /> {language === 'th' ? 'ก๊อปโพสต์' : 'Quick Copy'}
               </button>
-              <button type="button" className={styles.btn} onClick={() => setShowExportModal(true)}><Download size={13} /> {c.exportBtn}</button>
-              <button type="button" className={styles.btnPrimary} onClick={() => { setPublishConfirmed(false); setShowPublishModal(true); }}>
+              <button type="button" className={styles.btn} style={{ justifyContent: 'center' }} onClick={() => setShowExportModal(true)}><Download size={13} /> {c.exportBtn}</button>
+              <button type="button" className={styles.btnPrimary} style={{ justifyContent: 'center' }} onClick={() => { setPublishConfirmed(false); setShowPublishModal(true); }}>
                 <Share2 size={13} /> {c.publishBtn}
               </button>
             </div>

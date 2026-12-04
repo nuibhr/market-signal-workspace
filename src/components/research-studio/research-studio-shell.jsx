@@ -105,8 +105,8 @@ export default function ResearchStudioShell() {
   const [showSourcesModal, setShowSourcesModal] = useState(false);
 
   // Desktop 3-Panel Resizable Split State
-  const [leftPct, setLeftPct] = useState(18);
-  const [rightPct, setRightPct] = useState(31);
+  const [leftPct, setLeftPct] = useState(17);
+  const [rightPct, setRightPct] = useState(29);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const draggingRef = useRef(null);

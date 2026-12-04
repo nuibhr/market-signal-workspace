@@ -8,7 +8,7 @@ import styles from '../layout/command-dock.module.css';
 export const THAI_VIEWS = [
   { id: 'stage2', hash: '#section-auto-pick', emblem: 'screener', label: 'สแกน & โพยเด่น', note: 'SMC · Stage 2 · หมอเช็กหุ้น' },
   { id: 'heatmap', mobileLabel: 'ผังสีกลุ่มหุ้น', hash: '#section-heatmap', emblem: 'heatmap', label: 'Sector Heatmap', note: 'ผังโซน 8 กลุ่ม (Starter+)', badge: 'ZONE' },
-  { id: 'playbook', hash: '/playbook?market=thai', isRoute: true, emblem: 'radar', label: 'ติดตามโพยจริง', note: 'แท่ง 15m สด & Copy LINE', badge: 'LIVE' },
+  { id: 'playbook', hash: '/playbook?market=thai', isRoute: true, emblem: 'radar', label: 'ติดตามโพยจริง', note: 'แท่ง 15m สด & Telegram', badge: 'LIVE' },
   { id: 'results', mobileLabel: 'ผลงานย้อนหลัง', hash: '#section-results', emblem: 'results', label: 'Backtest & ผลงาน', note: 'สถิติ EOD & บันทึกจริง' },
   { id: 'chart', hash: '#chart-panel', emblem: 'chart', label: 'กราฟ & SMC', note: 'แท่งเทียน · OB/FVG · AI' },
 ];

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight, Moon, Sun } from 'lucide-react';
 import styles from './community-showcase.module.css';
@@ -8,25 +8,6 @@ import styles from './community-showcase.module.css';
 export default function CommunityShowcase() {
   const [day, setDay] = useState(false);
   const scene = useRef(null);
-
-  const [animate, setAnimate] = useState(false);
-  useEffect(() => {
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let visible = false;
-    const refresh = () => setAnimate(visible && !document.hidden && !preference.matches);
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      refresh();
-    });
-    observer.observe(scene.current);
-    preference.addEventListener('change', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      observer.disconnect();
-      preference.removeEventListener('change', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, []);
 
   function point(event) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -42,16 +23,18 @@ export default function CommunityShowcase() {
   return (
     <section id="trader-plaza" aria-labelledby="plaza-showcase-title" className={styles.wrap}>
       <div className={styles.panel} ref={scene} onPointerMove={point} onPointerDown={point} onPointerLeave={reset}>
-        <img className={styles.landscape} src={`/community/scenes/plaza-world-${day ? 'day' : 'night'}-v2.webp`} alt="" loading="lazy" />
-        {!day && animate && (
-          <video className={styles.landscape} src="/community/scenes/plaza-night-magnific.mp4"
-            poster="/community/scenes/plaza-world-night-v2.webp" autoPlay muted playsInline loop aria-hidden="true" />
-        )}
+        <img
+          className={styles.landscape}
+          src={`/community/scenes/plaza-world-${day ? 'day' : 'night'}-v2.webp`}
+          alt=""
+          loading="eager"
+          decoding="sync"
+        />
         <div className={styles.shade} />
         <div className={styles.people} aria-hidden="true">
-          <img className={styles.knight} src="/community/costumes/braid-knight-standing.webp" alt="" loading="lazy" />
-          <img className={styles.host} src="/community/costumes/npc-gm-nui.webp" alt="" loading="lazy" />
-          <img className={styles.pet} src="/community/pets/pet-bull.webp" alt="" loading="lazy" />
+          <img className={styles.knight} src="/community/costumes/braid-knight-standing.webp" alt="" loading="eager" />
+          <img className={styles.host} src="/community/costumes/npc-gm-nui.webp" alt="" loading="eager" />
+          <img className={styles.pet} src="/community/pets/pet-bull.webp" alt="" loading="eager" />
         </div>
         <div className={styles.copy}>
           <h2 id="plaza-showcase-title">ลานนักเทรด<br /><span>Nugaom</span></h2>
