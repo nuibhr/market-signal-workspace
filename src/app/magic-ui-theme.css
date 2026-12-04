@@ -3391,18 +3391,18 @@ table td {
   border-radius: 20px !important;
 }
 
-/* Full-frame wide chart surface (zero squeezing by side rails) */
+/* Full-frame wide chart surface (zero squeezing or clipping of KLineChart rail & dropdowns) */
 .chart-panel .chart-surface {
   width: 100% !important;
   max-width: 100% !important;
   aspect-ratio: auto !important;
-  height: 520px !important;
-  min-height: 360px !important;
+  height: auto !important;
+  min-height: 440px !important;
   margin: 12px 0 !important;
   border-radius: 16px !important;
-  overflow: hidden !important;
-  border: 1px solid rgba(56, 189, 248, 0.2) !important;
-  background: #09111d !important;
+  overflow: visible !important;
+  border: none !important;
+  background: transparent !important;
   position: relative !important;
 }
 
@@ -3417,11 +3417,11 @@ table td {
   width: 100% !important;
   max-width: 100% !important;
   aspect-ratio: auto !important;
-  height: min(74vh, 680px) !important;
-  min-height: 360px !important;
+  height: auto !important;
+  min-height: 380px !important;
   margin: 12px 0 !important;
   border-radius: 16px !important;
-  overflow: hidden !important;
+  overflow: visible !important;
   position: relative !important;
 }
 
@@ -4081,7 +4081,7 @@ table td {
 
 @media (max-width: 1024px) {
   .chart-panel .chart-surface {
-    height: 420px !important;
+    height: auto !important;
   }
 
   .ai-deck-grid {
@@ -4091,7 +4091,7 @@ table td {
 
 @media (max-width: 640px) {
   .chart-panel .chart-surface {
-    height: 340px !important;
+    height: auto !important;
   }
 
   .ai-deck-card {
@@ -4831,8 +4831,8 @@ table td {
   }
 
   .chart-panel .chart-surface {
-    height: clamp(270px, 44dvh, 360px) !important;
-    min-height: 250px !important;
+    height: auto !important;
+    min-height: 340px !important;
   }
 
   .chart-panel .chart-canvas,
@@ -4841,8 +4841,8 @@ table td {
   }
 
   .chart-modal .chart-surface {
-    height: clamp(280px, 50dvh, 420px) !important;
-    min-height: 250px !important;
+    height: auto !important;
+    min-height: 340px !important;
   }
 
   .timeframe-bar {

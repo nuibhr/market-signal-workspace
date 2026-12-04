@@ -1119,7 +1119,7 @@ export default function NugaomKLineChart({
 
   const activeSubKeys = useMemo(() => Object.entries(subInds).filter(([, on]) => on).map(([k]) => k), [subInds]);
   const subPaneCount = activeSubKeys.length;
-  const baseH = compact ? Math.max(height, 360) : Math.max(height, 470);
+  const baseH = compact ? Math.max(height, 380) : Math.max(height, 504);
   const computedHeight = fullscreen
     ? 'calc(100vh - 118px)'
     : `${baseH + Math.max(0, subPaneCount - 1) * 90}px`;
@@ -1775,7 +1775,7 @@ export default function NugaomKLineChart({
                       aria-label={`${tool.name} (${tool.en}) — ${tool.meaning}`}
                       aria-pressed={isActive}
                     >
-                      <Icon name={tool.icon} size={17} />
+                      <Icon name={tool.icon} size={15} />
                     </button>
                     {isHovered && (
                       <div
@@ -1796,65 +1796,67 @@ export default function NugaomKLineChart({
             </div>
           ))}
 
-          <span className={styles.railDivider} aria-hidden="true" />
+          <div className={styles.railFooterGroup}>
+            <span className={styles.railDivider} aria-hidden="true" />
 
-          {/* Magnet Toggle with Rich Hover Tooltip */}
-          <div
-            className={styles.railItemWrap}
-            onMouseEnter={() => setHoveredTool('__magnet')}
-            onMouseLeave={() => setHoveredTool((cur) => (cur === '__magnet' ? null : cur))}
-          >
-            <button
-              type="button"
-              className={`${styles.railBtn} ${magnet ? styles.railBtnMagnet : ''}`}
-              onClick={() => setMagnet((v) => !v)}
-              onFocus={() => setHoveredTool('__magnet')}
-              onBlur={() => setHoveredTool((cur) => (cur === '__magnet' ? null : cur))}
-              aria-label="โหมดแม่เหล็ก OHLC"
-              aria-pressed={magnet}
+            {/* Magnet Toggle with Rich Hover Tooltip */}
+            <div
+              className={styles.railItemWrap}
+              onMouseEnter={() => setHoveredTool('__magnet')}
+              onMouseLeave={() => setHoveredTool((cur) => (cur === '__magnet' ? null : cur))}
             >
-              <Icon name="magnet" size={17} />
-            </button>
-            {hoveredTool === '__magnet' && (
-              <div className={`${styles.railTooltip} ${styles.railTooltipUp}`} role="tooltip">
-                <div className={styles.railTooltipHead}>
-                  <strong style={{ color: '#fbbf24' }}>โหมดแม่เหล็ก OHLC</strong>
-                  <span className={styles.railTooltipTag}>{magnet ? 'เปิดอยู่' : 'ปิดอยู่'}</span>
+              <button
+                type="button"
+                className={`${styles.railBtn} ${magnet ? styles.railBtnMagnet : ''}`}
+                onClick={() => setMagnet((v) => !v)}
+                onFocus={() => setHoveredTool('__magnet')}
+                onBlur={() => setHoveredTool((cur) => (cur === '__magnet' ? null : cur))}
+                aria-label="โหมดแม่เหล็ก OHLC"
+                aria-pressed={magnet}
+              >
+                <Icon name="magnet" size={15} />
+              </button>
+              {hoveredTool === '__magnet' && (
+                <div className={`${styles.railTooltip} ${styles.railTooltipUp}`} role="tooltip">
+                  <div className={styles.railTooltipHead}>
+                    <strong style={{ color: '#fbbf24' }}>โหมดแม่เหล็ก OHLC</strong>
+                    <span className={styles.railTooltipTag}>{magnet ? 'เปิดอยู่' : 'ปิดอยู่'}</span>
+                  </div>
+                  <p className={styles.railTooltipMeaning}>ดูดจุดปลายเส้นวาดและฟีโบนัชชีให้เกาะตรง High / Low แท่งเทียนแบบแม่นยำ</p>
+                  <small className={styles.railTooltipUsage}>💡 กดเพื่อเปิด/ปิดได้ตลอดเวลา</small>
                 </div>
-                <p className={styles.railTooltipMeaning}>ดูดจุดปลายเส้นวาดและฟีโบนัชชีให้เกาะตรง High / Low แท่งเทียนแบบแม่นยำ</p>
-                <small className={styles.railTooltipUsage}>💡 กดเพื่อเปิด/ปิดได้ตลอดเวลา</small>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
 
-          {/* Clear Drawings Button with Rich Hover Tooltip */}
-          <div
-            className={styles.railItemWrap}
-            onMouseEnter={() => setHoveredTool('__trash')}
-            onMouseLeave={() => setHoveredTool((cur) => (cur === '__trash' ? null : cur))}
-          >
-            <button
-              type="button"
-              className={`${styles.railBtn} ${drawCount > 0 ? styles.railBtnDanger : ''}`}
-              onClick={clearUserDrawings}
-              disabled={drawCount === 0}
-              onFocus={() => setHoveredTool('__trash')}
-              onBlur={() => setHoveredTool((cur) => (cur === '__trash' ? null : cur))}
-              aria-label={`ล้างเส้นวาดทั้งหมด (${drawCount})`}
+            {/* Clear Drawings Button with Rich Hover Tooltip */}
+            <div
+              className={styles.railItemWrap}
+              onMouseEnter={() => setHoveredTool('__trash')}
+              onMouseLeave={() => setHoveredTool((cur) => (cur === '__trash' ? null : cur))}
             >
-              <Icon name="trash" size={17} />
-              {drawCount > 0 && <span className={styles.railCount}>{drawCount}</span>}
-            </button>
-            {hoveredTool === '__trash' && (
-              <div className={`${styles.railTooltip} ${styles.railTooltipUp}`} role="tooltip">
-                <div className={styles.railTooltipHead}>
-                  <strong style={{ color: '#fb7185' }}>ล้างเส้นที่วาดทั้งหมด</strong>
-                  <span className={styles.railTooltipTag}>{drawCount} เส้น</span>
+              <button
+                type="button"
+                className={`${styles.railBtn} ${drawCount > 0 ? styles.railBtnDanger : ''}`}
+                onClick={clearUserDrawings}
+                disabled={drawCount === 0}
+                onFocus={() => setHoveredTool('__trash')}
+                onBlur={() => setHoveredTool((cur) => (cur === '__trash' ? null : cur))}
+                aria-label={`ล้างเส้นวาดทั้งหมด (${drawCount})`}
+              >
+                <Icon name="trash" size={15} />
+                {drawCount > 0 && <span className={styles.railCount}>{drawCount}</span>}
+              </button>
+              {hoveredTool === '__trash' && (
+                <div className={`${styles.railTooltip} ${styles.railTooltipUp}`} role="tooltip">
+                  <div className={styles.railTooltipHead}>
+                    <strong style={{ color: '#fb7185' }}>ล้างเส้นที่วาดทั้งหมด</strong>
+                    <span className={styles.railTooltipTag}>{drawCount} เส้น</span>
+                  </div>
+                  <p className={styles.railTooltipMeaning}>ลบเฉพาะเส้นและฟีโบนัชชีที่คุณวาดเอง (ไม่ลบ Trade Plan / SMC ของระบบ)</p>
+                  <small className={styles.railTooltipUsage}>💡 ลบทีละเส้นได้โดยคลิกขวาที่เส้นนั้น</small>
                 </div>
-                <p className={styles.railTooltipMeaning}>ลบเฉพาะเส้นและฟีโบนัชชีที่คุณวาดเอง (ไม่ลบ Trade Plan / SMC ของระบบ)</p>
-                <small className={styles.railTooltipUsage}>💡 ลบทีละเส้นได้โดยคลิกขวาที่เส้นนั้น</small>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </aside>
 
