@@ -742,16 +742,20 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
         </div>
       )}
 
-      {/* ─── SECTION 3: SET50 OPTIONS CHAIN & 7-STRATEGY CLICK-TO-TRADE LAB ─── */}
+      {/* ─── SECTION 3: 7-STRATEGY SET50 OPTIONS LAB (Options Chain table shown only when real live option quotes are connected) ─── */}
       {(activeTab === 'intelligence' || activeTab === 'options') && (
         <div id="tfex-options-section" className={styles.optionsDesk}>
           <div className={styles.sectionDividerHead}>
             <div>
-              <h3>◈ SET50 Options Chain &amp; 7 กลยุทธ์ยอดนิยมพร้อมกดเข้าแผน</h3>
+              <h3>
+                {!chainFeed.data?.isTheoretical && OPTIONS_STRIKES_DATA.length > 0
+                  ? '◈ SET50 Options Chain สด & 7 กลยุทธ์ยอดนิยม'
+                  : '◈ 7 กลยุทธ์ SET50 Options ยอดนิยม · Payoff Lab'}
+              </h3>
               <small>
-                {chainFeed.data?.isTheoretical
-                  ? `ราคาพรีเมียมทฤษฎี Black-Scholes จาก SET50 สด (IV ${chainFeed.data?.ivPct ?? '—'}% · คงเหลือ ${chainFeed.data?.dteDays ?? '—'} วัน · กริด 25 จุด)`
-                  : 'ราคาพรีเมียมจากฟีด Options Chain จริง (ตัวคูณ 200 บาท/จุด)'}
+                {!chainFeed.data?.isTheoretical && OPTIONS_STRIKES_DATA.length > 0
+                  ? 'ราคาพรีเมียมจากฟีด Options Chain จริง (ตัวคูณ 200 บาท/จุด)'
+                  : `จำลองขาและโอกาสชนะ (POP%) จาก SET50 สด (IV ${chainFeed.data?.ivPct ?? '—'}% · คงเหลือ ${chainFeed.data?.dteDays ?? '—'} วัน · กริด 25 จุด)`}
               </small>
             </div>
             <div className={styles.underlyingSpot}>
@@ -761,83 +765,81 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
             </div>
           </div>
 
-          <div className={styles.optionsControls}>
-            <div className={styles.optionsFilterGroup}>
-              <label>ฟิลเตอร์ Strike:</label>
-              <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'all' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('all')}>
-                ครบ 7 Strikes (ATM ±75 จุด)
-              </button>
-              <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'atm' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('atm')}>
-                ใกล้ราคาตลาด (ATM ±25 จุด)
-              </button>
-            </div>
-          </div>
+          {!chainFeed.data?.isTheoretical && OPTIONS_STRIKES_DATA.length > 0 && (
+            <>
+              <div className={styles.optionsControls}>
+                <div className={styles.optionsFilterGroup}>
+                  <label>ฟิลเตอร์ Strike:</label>
+                  <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'all' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('all')}>
+                    ครบ 7 Strikes (ATM ±75 จุด)
+                  </button>
+                  <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'atm' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('atm')}>
+                    ใกล้ราคาตลาด (ATM ±25 จุด)
+                  </button>
+                </div>
+              </div>
 
-          <div className={styles.chainTableWrapper}>
-            <table className={styles.chainTable} aria-label="ตาราง Options Chain สัญญา SET50 Index Options">
-              <thead>
-                <tr>
-                  <th colSpan={6} className={styles.thCallGroup}>CALL OPTIONS (สิทธิซื้อ)</th>
-                  <th rowSpan={2} className={styles.thStrikeGroup}>STRIKE (จุด)</th>
-                  <th colSpan={6} className={styles.thPutGroup}>PUT OPTIONS (สิทธิขาย)</th>
-                </tr>
-                <tr>
-                  <th className={styles.thCallGroup}>IV%</th>
-                  <th className={styles.thCallGroup}>Delta Δ</th>
-                  <th className={styles.thCallGroup}>Theta/วัน</th>
-                  <th className={styles.thCallGroup}>Bid / Ask</th>
-                  <th className={styles.thCallGroup}>พรีเมียม (จุด)</th>
-                  <th className={styles.thCallGroup}>เลือกขา</th>
-                  <th className={styles.thPutGroup}>เลือกขา</th>
-                  <th className={styles.thPutGroup}>พรีเมียม (จุด)</th>
-                  <th className={styles.thPutGroup}>Bid / Ask</th>
-                  <th className={styles.thPutGroup}>Theta/วัน</th>
-                  <th className={styles.thPutGroup}>Delta Δ</th>
-                  <th className={styles.thPutGroup}>IV%</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStrikes.length ? filteredStrikes.map(row => {
-                  const isCallItm = row.strike < (underlyingPrice ?? NaN);
-                  const isPutItm = row.strike > (underlyingPrice ?? NaN);
-                  return (
-                    <tr key={row.strike} className={row.isAtm ? styles.atmRow : ''}>
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callIv, 1)}%</td>
-                      <td className={isCallItm ? styles.callItm : ''}>{Number.isFinite(row.callDelta) ? row.callDelta.toFixed(2) : valueText(row.callOi, 0)}</td>
-                      <td className={isCallItm ? styles.callItm : ''}>{Number.isFinite(row.callTheta) ? row.callTheta.toFixed(2) : valueText(row.callVol, 0)}</td>
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callBid, 1)} / {valueText(row.callAsk, 1)}</td>
-                      <td className={isCallItm ? styles.callItm : ''}><strong style={{ color: '#34d399' }}>{valueText(row.callPrice, 1)}</strong></td>
-                      <td className={isCallItm ? styles.callItm : ''}>
-                        <button type="button" className={`${styles.actionBtnMini} ${styles.actionBtnCall}`} onClick={() => addOptionLeg(row.strike, 'CALL', row.callPrice)}>
-                          + Call
-                        </button>
-                      </td>
-                      <td className={styles.strikeCell}>
-                        {row.strike}
-                        {row.isAtm && <span className={styles.atmBadge}>★ ATM</span>}
-                      </td>
-                      <td className={isPutItm ? styles.putItm : ''}>
-                        <button type="button" className={`${styles.actionBtnMini} ${styles.actionBtnPut}`} onClick={() => addOptionLeg(row.strike, 'PUT', row.putPrice)}>
-                          + Put
-                        </button>
-                      </td>
-                      <td className={isPutItm ? styles.putItm : ''}><strong style={{ color: '#fb7185' }}>{valueText(row.putPrice, 1)}</strong></td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putBid, 1)} / {valueText(row.putAsk, 1)}</td>
-                      <td className={isPutItm ? styles.putItm : ''}>{Number.isFinite(row.putTheta) ? row.putTheta.toFixed(2) : valueText(row.putVol, 0)}</td>
-                      <td className={isPutItm ? styles.putItm : ''}>{Number.isFinite(row.putDelta) ? row.putDelta.toFixed(2) : valueText(row.putOi, 0)}</td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putIv, 1)}%</td>
+              <div className={styles.chainTableWrapper}>
+                <table className={styles.chainTable} aria-label="ตาราง Options Chain สัญญา SET50 Index Options">
+                  <thead>
+                    <tr>
+                      <th colSpan={6} className={styles.thCallGroup}>CALL OPTIONS (สิทธิซื้อ)</th>
+                      <th rowSpan={2} className={styles.thStrikeGroup}>STRIKE (จุด)</th>
+                      <th colSpan={6} className={styles.thPutGroup}>PUT OPTIONS (สิทธิขาย)</th>
                     </tr>
-                  );
-                }) : (
-                  <tr>
-                    <td colSpan={13} style={{ textAlign: 'center', padding: '18px', color: '#94a3b8' }}>
-                      {chainFeed.busy ? 'กำลังโหลด Options Chain จาก SET50 สด…' : 'ยังไม่มีข้อมูล Strike จากฟีด'}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                    <tr>
+                      <th className={styles.thCallGroup}>IV%</th>
+                      <th className={styles.thCallGroup}>OI</th>
+                      <th className={styles.thCallGroup}>Vol</th>
+                      <th className={styles.thCallGroup}>Bid / Ask</th>
+                      <th className={styles.thCallGroup}>พรีเมียม (จุด)</th>
+                      <th className={styles.thCallGroup}>เลือกขา</th>
+                      <th className={styles.thPutGroup}>เลือกขา</th>
+                      <th className={styles.thPutGroup}>พรีเมียม (จุด)</th>
+                      <th className={styles.thPutGroup}>Bid / Ask</th>
+                      <th className={styles.thPutGroup}>Vol</th>
+                      <th className={styles.thPutGroup}>OI</th>
+                      <th className={styles.thPutGroup}>IV%</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredStrikes.map(row => {
+                      const isCallItm = row.strike < (underlyingPrice ?? NaN);
+                      const isPutItm = row.strike > (underlyingPrice ?? NaN);
+                      return (
+                        <tr key={row.strike} className={row.isAtm ? styles.atmRow : ''}>
+                          <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callIv, 1)}%</td>
+                          <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callOi, 0)}</td>
+                          <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callVol, 0)}</td>
+                          <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callBid, 1)} / {valueText(row.callAsk, 1)}</td>
+                          <td className={isCallItm ? styles.callItm : ''}><strong style={{ color: '#34d399' }}>{valueText(row.callPrice, 1)}</strong></td>
+                          <td className={isCallItm ? styles.callItm : ''}>
+                            <button type="button" className={`${styles.actionBtnMini} ${styles.actionBtnCall}`} onClick={() => addOptionLeg(row.strike, 'CALL', row.callPrice)}>
+                              + Call
+                            </button>
+                          </td>
+                          <td className={styles.strikeCell}>
+                            {row.strike}
+                            {row.isAtm && <span className={styles.atmBadge}>★ ATM</span>}
+                          </td>
+                          <td className={isPutItm ? styles.putItm : ''}>
+                            <button type="button" className={`${styles.actionBtnMini} ${styles.actionBtnPut}`} onClick={() => addOptionLeg(row.strike, 'PUT', row.putPrice)}>
+                              + Put
+                            </button>
+                          </td>
+                          <td className={isPutItm ? styles.putItm : ''}><strong style={{ color: '#fb7185' }}>{valueText(row.putPrice, 1)}</strong></td>
+                          <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putBid, 1)} / {valueText(row.putAsk, 1)}</td>
+                          <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putVol, 0)}</td>
+                          <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putOi, 0)}</td>
+                          <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putIv, 1)}%</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
 
           {selectedStrategy && (
             <div style={{ background: 'rgba(34, 211, 238, 0.15)', borderRadius: '10px', padding: '10px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
