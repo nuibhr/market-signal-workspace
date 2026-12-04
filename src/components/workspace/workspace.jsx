@@ -74,7 +74,7 @@ const MARKET_VIEW_LISTS = {thai:THAI_VIEWS,dr:DR_VIEWS,us:US_VIEWS};
 const SCAN_VIEWS = {thai:'stage2',dr:'dr-scanner',us:'focus'};
 const MOBILE_MARKET_IDS = ['thai','dr','us','tfex'];
 const canUseMobileDesk = () => window.matchMedia('(max-width: 960px)').matches;
-const defaultChartFrame = market => isStockDesk(market) ? '15m' : '1d';
+const defaultChartFrame = market => market === 'tfex' ? '1h' : '1d';
 
 function formatLatestBar(series) {
   if (!series) return '—';

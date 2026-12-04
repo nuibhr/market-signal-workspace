@@ -603,7 +603,7 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
         </div>
       </div>
 
-      {/* ─── Institutional Command Bar (War Room All-in-One + Quick Section Jump & Labs) ─── */}
+      {/* ─── Institutional Command Bar (4 Distinct Non-Overlapping Tabs) ─── */}
       <nav className={styles.commandBar} aria-label="เมนูระบบเทอร์มินัล TFEX">
         <div className={styles.commandTabsGroup}>
           <button type="button" className={`${styles.commandTab} ${activeTab === 'intelligence' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('intelligence')}>
@@ -611,31 +611,6 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, inte
               <span className={styles.commandTabIcon} style={{ color: '#34d399' }}>●</span>
               <span className={styles.commandTabTitle}>War Room ครบวงจร</span>
               <span className={styles.commandTabBadge}>AI</span>
-            </div>
-          </button>
-
-          <button type="button" className={`${styles.commandTab} ${activeTab === 'futures' ? styles.commandTabActive : ''}`} onClick={() => jumpToSection('tfex-futures-section')}>
-            <div className={styles.commandTabHeader}>
-              <span className={styles.commandTabIcon} style={{ color: '#38bdf8' }}>▲</span>
-              <span className={styles.commandTabTitle}>Futures Matrix</span>
-            </div>
-          </button>
-
-          <button type="button" className={`${styles.commandTab} ${activeTab === 'options' ? styles.commandTabActive : ''}`} onClick={() => jumpToSection('tfex-options-section')}>
-            <div className={styles.commandTabHeader}>
-              <span className={styles.commandTabIcon}>◈</span>
-              <span className={styles.commandTabTitle}>Options Chain</span>
-              <span className={styles.commandTabBadge}>
-                {chainFeed.data?.ivPct ? `IV ${chainFeed.data.ivPct}%` : `PCR ${pcrRatio}`}
-              </span>
-            </div>
-          </button>
-
-          <button type="button" className={`${styles.commandTab} ${activeTab === 'journal' ? styles.commandTabActive : ''}`} onClick={() => jumpToSection('tfex-journal-section')}>
-            <div className={styles.commandTabHeader}>
-              <span className={styles.commandTabIcon} style={{ color: '#c084fc' }}>▤</span>
-              <span className={styles.commandTabTitle}>Trade Journal</span>
-              <span className={styles.commandTabBadge}>{plans.length}</span>
             </div>
           </button>
 

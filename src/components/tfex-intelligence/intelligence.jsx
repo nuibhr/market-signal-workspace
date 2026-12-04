@@ -117,7 +117,7 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
       setProduct(initialProduct);
     }
   }, [embedded, initialProduct]);
-  const [frame, setFrame] = useState('15m');
+  const [frame, setFrame] = useState('60m');
   const [section, choose] = useState('setup');
   const [theme, setTheme] = useState('dark');
   const [activeSession, setActiveSession] = useState('morning');

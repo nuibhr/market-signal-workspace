@@ -79,7 +79,7 @@ export default function TfexWarRoom({
   onSendTelegram = null,
   onJumpToOptionsStrategy = null,
 }) {
-  const [frame, setFrame] = useState('15m');
+  const [frame, setFrame] = useState('60m');
   const [scanning, setScanning] = useState(false);
   const [scanPulse, setScanPulse] = useState(0);
   const [lastScannedAt, setLastScannedAt] = useState(null);
