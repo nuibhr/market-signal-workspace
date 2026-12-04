@@ -641,7 +641,9 @@ export default function Workspace({marketId='thai',initialSymbol=null}) {
     }
     const refresh = () => { if (document.visibilityState==='visible' && slot()!==lastSlot) loadCandles(); };
     function schedule() {
-      timer = window.setTimeout(()=>{refresh();schedule();}, (slot()+1)*interval+45_000-Date.now()+10);
+      const rawDelay = (slot()+1)*interval+45_000-Date.now()+10;
+      const safeDelay = Math.max(5000, Math.min(interval, Number.isFinite(rawDelay) ? rawDelay : interval));
+      timer = window.setTimeout(()=>{refresh();schedule();}, safeDelay);
     }
     loadCandles();
     if (quarterChart || hasSettradeConnection || hasTfexConnection) {

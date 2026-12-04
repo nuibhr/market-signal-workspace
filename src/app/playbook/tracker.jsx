@@ -171,8 +171,9 @@ function Plan({ market, pick }) {
   );
 }
 
-export default function PlaybookTracker({ market, post, initialPosts }) {
+export default function PlaybookTracker({ market, post, initialPosts, initialScorecard = null }) {
   const [posts, setPosts] = useState(initialPosts);
+  const [scorecard, setScorecard] = useState(initialScorecard);
   const [problem, setProblem] = useState('');
   const [copiedPostId, setCopiedPostId] = useState('');
   const [copiedProof, setCopiedProof] = useState(false);
@@ -213,7 +214,10 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
     if (post) query.set('post', post);
     async function refresh() {
       try {
-        const response = await fetch('/api/playbook?' + query, { signal: controller.signal, cache: 'no-store' });
+        const response = await fetch('/api/playbook?' + query, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+          cache: 'no-store',
+        });
         if (response.status === 403) {
           setPosts([]);
           setProblem('สิทธิ์ดูโพยหมดอายุ กรุณาตรวจสิทธิ์สมาชิก');
@@ -222,6 +226,7 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
         if (!response.ok) throw Error('PLAYBOOK_REFRESH_FAILED');
         const data = await response.json();
         setPosts(data.posts);
+        if (data.scorecard) setScorecard(data.scorecard);
         setProblem('');
       } catch (error) {
         if (error.name !== 'AbortError') setProblem('รออัปเดตข้อมูล · แสดงสถานะจากรอบล่าสุดที่อ่านได้');
@@ -256,7 +261,7 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
                   setTimeout(() => setCopiedProof(false), 2200);
                 }}
               >
-                {copiedProof ? '✓ คัดลอกสรุปผลงานส่ง LINE แล้ว!' : '📲 Copy สรุปผลงานส่งกลุ่ม LINE'}
+                {copiedProof ? '✓ คัดลอกสรุปผลงานส่ง Telegram แล้ว!' : '📋 Copy สรุปผลงานส่ง Telegram'}
               </button>
               <button
                 type="button"
@@ -284,6 +289,78 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
           )}
         </div>
       </div>
+
+      {scorecard && scorecard.totalPlans > 0 && (
+        <section className={styles.scorecardBox} aria-label="สถิติสะสมทั้งหมดและรายเดือนของโพยที่ส่งจริง">
+          <div className={styles.scorecardHead}>
+            <div>
+              <span className={styles.scorecardEyebrow}>ALL-TIME &amp; MONTHLY FORWARD SCORECARD</span>
+              <h2>📊 สถิติสะสมทั้งหมดของโพยจริง ({marketPage(market).label})</h2>
+            </div>
+            <span className={styles.scorecardMeta}>
+              ส่งแล้ว {scorecard.totalPosts} รอบ · รวม {scorecard.totalPlans} แผนหุ้น
+            </span>
+          </div>
+
+          <div className={styles.scorecardStats}>
+            <div className={styles.scorecardCell}>
+              <span>Win Rate จริง (ปิดแล้ว {scorecard.resolved})</span>
+              <strong style={{ color: (scorecard.winRatePct ?? 0) >= 55 ? '#34d399' : '#f8fafc' }}>
+                {scorecard.winRatePct == null ? 'รอปิดไม้แรก' : `${scorecard.winRatePct}%`}
+              </strong>
+              <small>TP1 {scorecard.target} · SL {scorecard.stop}</small>
+            </div>
+            <div className={styles.scorecardCell}>
+              <span>ผลตอบแทนเฉลี่ย (ไม้ที่เข้าแผน)</span>
+              <strong style={{ color: (scorecard.avgReturnPct ?? 0) >= 0 ? '#34d399' : '#fb7185' }}>
+                {scorecard.avgReturnPct == null ? '—' : `${scorecard.avgReturnPct >= 0 ? '+' : ''}${scorecard.avgReturnPct}%`}
+              </strong>
+              <small>เทียบราคา Entry จริง</small>
+            </div>
+            <div className={styles.scorecardCell}>
+              <span>กำลังรันตามแผน (Entered)</span>
+              <strong style={{ color: '#38bdf8' }}>{scorecard.entered}</strong>
+              <small>รอแตะโซนเข้า {scorecard.waiting} ตัว</small>
+            </div>
+            <div className={styles.scorecardCell}>
+              <span>หมดอายุ / ครบเวลา</span>
+              <strong>{scorecard.expired + scorecard.ended}</strong>
+              <small>ไม่เข้า {scorecard.expired} · ครบเวลา {scorecard.ended}</small>
+            </div>
+          </div>
+
+          {scorecard.monthly?.length > 0 && (
+            <div className={styles.monthlyWrap}>
+              <table className={styles.monthlyTable} aria-label="สถิติโพยรายเดือน">
+                <thead>
+                  <tr>
+                    <th>เดือน</th>
+                    <th>รอบที่ส่ง</th>
+                    <th>จำนวนแผน</th>
+                    <th>เข้าแผนแล้ว</th>
+                    <th>🎯 ชนะ TP1</th>
+                    <th>🛑 คัท SL</th>
+                    <th>Win Rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scorecard.monthly.map((m) => (
+                    <tr key={m.key}>
+                      <td><b>{m.label}</b></td>
+                      <td>{m.posts} รอบ</td>
+                      <td>{m.plans}</td>
+                      <td style={{ color: '#38bdf8' }}>{m.entered}</td>
+                      <td style={{ color: '#34d399', fontWeight: 700 }}>{m.target}</td>
+                      <td style={{ color: '#fb7185' }}>{m.stop}</td>
+                      <td><b>{m.winRatePct == null ? '—' : `${m.winRatePct}%`}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {stats.total > 0 && (
         <section className={styles.kpiGrid} aria-label="สรุปสถานะโพยที่แสดง">
@@ -388,7 +465,7 @@ export default function PlaybookTracker({ market, post, initialPosts }) {
             </div>
             <div className={styles.postActions}>
               <button type="button" className={styles.copyLineBtn} onClick={() => copyPostToLine(item)}>
-                {copiedPostId === item.id ? '✓ คัดลอกโพยส่ง LINE แล้ว!' : '📲 Copy โพยส่ง LINE'}
+                {copiedPostId === item.id ? '✓ คัดลอกโพยส่ง Telegram แล้ว!' : '📋 Copy โพยส่ง Telegram'}
               </button>
               {!post && (
                 <Link className={styles.openRoundLink} href={playbookHref(market, item.id)}>

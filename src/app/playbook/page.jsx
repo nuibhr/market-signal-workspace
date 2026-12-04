@@ -6,7 +6,7 @@ import { membershipFor } from '../../membership/rights.mjs';
 import { marketPage, scanDeskHref } from '../../markets/market-pages.mjs';
 import { PLAYBOOK_MARKETS, playbookHref, playbookQuery } from '../../playbook/links.mjs';
 import { playbookPickLimit } from '../../playbook/access.mjs';
-import { playbookFeed } from '../../playbook/store.mjs';
+import { playbookFeed, playbookScorecard } from '../../playbook/store.mjs';
 import PlaybookTracker from './tracker.jsx';
 import { NotificationBell, SoundControl } from '../../components/monitor/monitor-provider.jsx';
 import styles from './playbook.module.css';
@@ -95,6 +95,7 @@ export default async function PlaybookPage({ searchParams }) {
           market={market}
           post={post}
           initialPosts={await playbookFeed({ ...query, limit })}
+          initialScorecard={await playbookScorecard({ market })}
         />
       ) : (
         <AccessNotice

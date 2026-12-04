@@ -83,6 +83,104 @@ export async function playbookFeed({ market, post, limit }) {
   }));
 }
 
+export async function playbookScorecard({ market }) {
+  const [postRows, planRows] = await Promise.all([
+    storage.all(
+      `SELECT p.id, p.round, p.published_ms
+       FROM market_playbook_posts p JOIN telegram_delivery_log d ON d.id=p.id
+       WHERE p.market=? AND d.status='SENT' AND p.published_ms IS NOT NULL
+       ORDER BY p.published_ms DESC`,
+      market,
+    ),
+    storage.all(
+      `SELECT pl.id, pl.post_id, pl.symbol, pl.entry, pl.tp1, pl.sl, pl.status, pl.tracking_json, p.published_ms
+       FROM market_playbook_plans pl
+       JOIN market_playbook_posts p ON p.id=pl.post_id
+       JOIN telegram_delivery_log d ON d.id=p.id
+       WHERE pl.market=? AND d.status='SENT' AND p.published_ms IS NOT NULL
+       ORDER BY p.published_ms DESC`,
+      market,
+    ),
+  ]);
+
+  const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  const monthKeyOf = (ms) => {
+    const bkk = new Date(Number(ms) + 7 * 3600_000);
+    const y = bkk.getUTCFullYear();
+    const m = bkk.getUTCMonth();
+    return {
+      key: `${y}-${String(m + 1).padStart(2, '0')}`,
+      label: `${TH_MONTHS[m]} ${y + 543}`,
+    };
+  };
+
+  const monthMap = new Map();
+  const getBucket = (ms) => {
+    const { key, label } = monthKeyOf(ms);
+    if (!monthMap.has(key)) {
+      monthMap.set(key, { key, label, posts: 0, plans: 0, waiting: 0, entered: 0, target: 0, stop: 0, expired: 0, ended: 0 });
+    }
+    return monthMap.get(key);
+  };
+
+  for (const post of postRows) {
+    if (Number.isFinite(Number(post.published_ms))) {
+      getBucket(post.published_ms).posts += 1;
+    }
+  }
+
+  let waiting = 0, entered = 0, target = 0, stop = 0, expired = 0, ended = 0;
+  let pctSum = 0, pctCount = 0;
+
+  for (const row of planRows) {
+    const bucket = Number.isFinite(Number(row.published_ms)) ? getBucket(row.published_ms) : null;
+    if (bucket) bucket.plans += 1;
+    if (row.status === 'WAITING') { waiting += 1; if (bucket) bucket.waiting += 1; }
+    else if (row.status === 'ENTERED') { entered += 1; if (bucket) bucket.entered += 1; }
+    else if (row.status === 'TARGET') { target += 1; if (bucket) bucket.target += 1; }
+    else if (row.status === 'STOP') { stop += 1; if (bucket) bucket.stop += 1; }
+    else if (row.status === 'EXPIRED') { expired += 1; if (bucket) bucket.expired += 1; }
+    else { ended += 1; if (bucket) bucket.ended += 1; }
+
+    try {
+      const progress = JSON.parse(row.tracking_json || '{}');
+      const latest = Number(progress?.latestPrice);
+      const entry = Number(row.entry);
+      if (['ENTERED', 'TARGET', 'STOP', 'ENDED'].includes(row.status) && Number.isFinite(latest) && latest > 0 && Number.isFinite(entry) && entry > 0) {
+        pctSum += ((latest / entry) - 1) * 100;
+        pctCount += 1;
+      }
+    } catch {}
+  }
+
+  const resolved = target + stop;
+  const winRatePct = resolved > 0 ? Number(((target / resolved) * 100).toFixed(1)) : null;
+  const avgReturnPct = pctCount > 0 ? Number((pctSum / pctCount).toFixed(2)) : null;
+
+  const monthly = [...monthMap.values()]
+    .sort((a, b) => b.key.localeCompare(a.key))
+    .slice(0, 6)
+    .map((m) => {
+      const res = m.target + m.stop;
+      return { ...m, winRatePct: res > 0 ? Number(((m.target / res) * 100).toFixed(1)) : null };
+    });
+
+  return {
+    totalPosts: postRows.length,
+    totalPlans: planRows.length,
+    waiting,
+    entered,
+    target,
+    stop,
+    expired,
+    ended,
+    resolved,
+    winRatePct,
+    avgReturnPct,
+    monthly,
+  };
+}
+
 export async function duePlaybookPlans(now) {
   return storage.all(`SELECT p.*,s.published_ms
     FROM market_playbook_plans p JOIN market_playbook_posts s ON s.id=p.post_id

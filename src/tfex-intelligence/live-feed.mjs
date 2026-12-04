@@ -25,13 +25,26 @@ const cache = {
   cards: { data: null, expiresAt: 0, inflight: null },
   macro: { data: null, expiresAt: 0, inflight: null },
   snapshots: new Map(), // root -> { data, expiresAt, inflight }
+  settradeBackoffUntil: 0,
 };
+
+function withTimeout(promise, ms = 4500) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(null), ms);
+      timer.unref?.();
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 async function fetchYahooChart(symbol, range = '5d', interval = '15m') {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}`;
   const res = await fetch(url, {
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NugaomResearch/2.0)' },
     cache: 'no-store',
+    signal: AbortSignal.timeout(7500),
   });
   if (!res.ok) return null;
   const json = await res.json().catch(() => null);
@@ -139,7 +152,7 @@ export async function loadLiveTfexQuotes({ env = process.env, force = false } = 
 
   cache.quotes.inflight = (async () => {
     try {
-      const canSettrade = liveTfexDisplayAllowed(env, nowMs);
+      const canSettrade = liveTfexDisplayAllowed(env, nowMs) && Date.now() >= cache.settradeBackoffUntil;
       const client = canSettrade ? createTfexClient({ env, marketDataJob: true }) : null;
       const front = resolveFrontContracts(nowMs);
       const quotes = [];
@@ -149,9 +162,9 @@ export async function loadLiveTfexQuotes({ env = process.env, force = false } = 
         const contract = front[root];
         if (!contract) continue;
         let gotQuote = false;
-        if (client) {
+        if (client && Date.now() >= cache.settradeBackoffUntil) {
           try {
-            const q = await client.getQuote(contract.symbol).catch(() => null);
+            const q = await withTimeout(client.getQuote(contract.symbol).catch(() => null), 4500);
             if (q && Number.isFinite(q.price) && q.price > 0) {
               quotes.push({
                 root,
@@ -170,8 +183,7 @@ export async function loadLiveTfexQuotes({ env = process.env, force = false } = 
               });
               gotQuote = true;
             } else {
-              await wait(120);
-              const c1d = await client.getCandles(contract.symbol, '1d', 5).catch(() => null);
+              const c1d = await withTimeout(client.getCandles(contract.symbol, '1d', 5).catch(() => null), 4500);
               const bars = normalizeBarList(c1d?.bars);
               const last = bars.at(-1);
               const prev = bars.length >= 2 ? bars.at(-2) : null;
@@ -194,10 +206,14 @@ export async function loadLiveTfexQuotes({ env = process.env, force = false } = 
                   source: 'Settrade TFEX Open API (ปิดล่าสุด)',
                 });
                 gotQuote = true;
+              } else {
+                // Fast circuit-breaker: back off Settrade for 5 min when unreachable/blocked
+                cache.settradeBackoffUntil = Date.now() + 5 * 60_000;
               }
             }
-          } catch {}
-          await wait(100);
+          } catch {
+            cache.settradeBackoffUntil = Date.now() + 5 * 60_000;
+          }
         }
 
         // Reliable live underlying fallback via Yahoo Finance (works cleanly on overseas VPS too)
@@ -357,7 +373,7 @@ export async function loadLiveTfexSnapshot(root = 'S50', { env = process.env, fo
 
   slot.inflight = (async () => {
     try {
-      const canSettrade = liveTfexDisplayAllowed(env, nowMs);
+      const canSettrade = liveTfexDisplayAllowed(env, nowMs) && Date.now() >= cache.settradeBackoffUntil;
       const client = canSettrade ? createTfexClient({ env, marketDataJob: true }) : null;
       const front = resolveFrontContracts(nowMs);
       const baseContract = front[normalizedRoot];
@@ -374,20 +390,21 @@ export async function loadLiveTfexSnapshot(root = 'S50', { env = process.env, fo
       let feedSource = null;
 
       if (client) {
-        quoteRaw = await client.getQuote(symbol).catch(() => null);
-        await wait(120);
-        const c15Raw = await client.getCandles(symbol, '15m', 220).catch(() => null);
-        await wait(120);
-        const c5Raw = await client.getCandles(symbol, '5m', 220).catch(() => null);
-        await wait(120);
-        const c60Raw = await client.getCandles(symbol, '1h', 220).catch(() => null);
-        await wait(120);
-        const c1dRaw = await client.getCandles(symbol, '1d', 15).catch(() => null);
-
-        bars5 = normalizeBarList(c5Raw?.bars);
+        quoteRaw = await withTimeout(client.getQuote(symbol).catch(() => null), 4500);
+        const c15Raw = await withTimeout(client.getCandles(symbol, '15m', 220).catch(() => null), 4500);
         bars15 = normalizeBarList(c15Raw?.bars);
-        bars60 = normalizeBarList(c60Raw?.bars);
-        bars1d = normalizeBarList(c1dRaw?.bars);
+        if (bars15.length) {
+          const [c5Raw, c60Raw, c1dRaw] = await Promise.all([
+            withTimeout(client.getCandles(symbol, '5m', 220).catch(() => null), 4500),
+            withTimeout(client.getCandles(symbol, '1h', 220).catch(() => null), 4500),
+            withTimeout(client.getCandles(symbol, '1d', 15).catch(() => null), 4500),
+          ]);
+          bars5 = normalizeBarList(c5Raw?.bars);
+          bars60 = normalizeBarList(c60Raw?.bars);
+          bars1d = normalizeBarList(c1dRaw?.bars);
+        } else {
+          cache.settradeBackoffUntil = Date.now() + 5 * 60_000;
+        }
       }
 
       // Automatic Yahoo Finance Underlying Live Proxy Fallback (works on Hostinger VPS!)

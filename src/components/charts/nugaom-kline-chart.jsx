@@ -782,10 +782,10 @@ function registerNugaomOverlays(registerOverlay) {
   makeRrOverlay('nugaomLongRR', true);
   makeRrOverlay('nugaomShortRR', false);
 
-  // 7. System Overlay: Active Trade Plan Box (Entry / SL / TP1 / TP2)
+  // 7. System Overlay: Precision Candle-Anchored Trade Plan Box (Entry Zone / SL / TP1 / TP2 + De-Collided Labels)
   registerOverlay({
     name: 'nugaomPlanOverlay',
-    totalStep: 4,
+    totalStep: 5,
     lock: true,
     needDefaultPointFigure: false,
     needDefaultXAxisFigure: false,
@@ -794,58 +794,169 @@ function registerNugaomOverlays(registerOverlay) {
       const points = overlay.points || [];
       if (coordinates.length < 3) return [];
       const pPrec = precision?.price ?? 2;
+      const cfg = overlay.extendData || {};
       const yEntry = coordinates[0].y;
       const yStop = coordinates[1].y;
       const yTp1 = coordinates[2].y;
       const yTp2 = coordinates[3]?.y ?? yTp1;
+      const hasZone = coordinates.length >= 6 && Number.isFinite(coordinates[4]?.y) && Number.isFinite(coordinates[5]?.y);
       const entryVal = points[0]?.value;
       const stopVal = points[1]?.value;
       const tp1Val = points[2]?.value;
       const tp2Val = points[3]?.value ?? tp1Val;
+      const isShort = cfg.side === 'SHORT' || (Number.isFinite(entryVal) && Number.isFinite(stopVal) && stopVal > entryVal);
 
-      const startX = Math.max(40, bounding.width * 0.64);
-      const endX = bounding.width - 4;
-      const boxW = Math.max(80, endX - startX);
+      // Anchor box horizontally to actual recent candles (startAnchor -> latest candle + forward projection)
+      const anchorStartX = coordinates[0].x;
+      const anchorLastX = coordinates[1].x;
+      const rawStartX = Math.min(anchorStartX, anchorLastX - 48);
+      const startX = Math.max(16, Math.min(bounding.width - 156, rawStartX));
+      const desiredEndX = Math.max(anchorLastX + 96, startX + 150);
+      const endX = Math.max(startX + 120, Math.min(bounding.width - 6, desiredEndX));
+      const boxW = Math.max(96, endX - startX);
       const figures = [];
 
+      // 1. Profit Zone (Entry -> TP2) with soft fill + left emerald accent bar
       const pTop = Math.min(yEntry, yTp2);
-      const pH = Math.max(4, Math.abs(yTp2 - yEntry));
+      const pH = Math.max(3, Math.abs(yTp2 - yEntry));
       figures.push({
         type: 'rect',
         ignoreEvent: true,
         attrs: { x: startX, y: pTop, width: boxW, height: pH },
-        styles: { style: 'stroke_fill', color: 'rgba(16, 185, 129, 0.14)', borderColor: 'rgba(16, 185, 129, 0.45)', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: 'rgba(16, 185, 129, 0.13)', borderColor: 'rgba(52, 211, 153, 0.36)', borderSize: 1 },
+      });
+      figures.push({
+        type: 'rect',
+        ignoreEvent: true,
+        attrs: { x: startX, y: pTop, width: 3, height: pH },
+        styles: { style: 'fill', color: '#10b981' },
       });
 
+      // 2. Risk Zone (Entry -> SL) with soft rose fill + left rose accent bar
       const rTop = Math.min(yEntry, yStop);
-      const rH = Math.max(4, Math.abs(yStop - yEntry));
+      const rH = Math.max(3, Math.abs(yStop - yEntry));
       figures.push({
         type: 'rect',
         ignoreEvent: true,
         attrs: { x: startX, y: rTop, width: boxW, height: rH },
-        styles: { style: 'stroke_fill', color: 'rgba(244, 63, 94, 0.15)', borderColor: 'rgba(244, 63, 94, 0.45)', borderSize: 1 },
+        styles: { style: 'stroke_fill', color: 'rgba(244, 63, 94, 0.14)', borderColor: 'rgba(251, 113, 133, 0.38)', borderSize: 1 },
+      });
+      figures.push({
+        type: 'rect',
+        ignoreEvent: true,
+        attrs: { x: startX, y: rTop, width: 3, height: rH },
+        styles: { style: 'fill', color: '#f43f5e' },
       });
 
-      const lines = [
-        { y: yEntry, color: '#38bdf8', label: `Entry ${entryVal?.toFixed(pPrec)}`, style: 'solid', size: 1.8, bg: 'rgba(2, 132, 199, 0.92)' },
-        { y: yStop, color: '#f43f5e', label: `SL ${stopVal?.toFixed(pPrec)}`, style: 'dashed', size: 1.2, bg: 'rgba(190, 18, 60, 0.92)' },
-        { y: yTp1, color: '#10b981', label: `TP1 ${tp1Val?.toFixed(pPrec)}`, style: 'dashed', size: 1.2, bg: 'rgba(4, 120, 87, 0.92)' },
+      // 3. Optional Entry / Pullback Zone cyan highlight band
+      if (hasZone) {
+        const zTop = Math.min(coordinates[4].y, coordinates[5].y);
+        const zH = Math.max(3, Math.abs(coordinates[5].y - coordinates[4].y));
+        figures.push({
+          type: 'rect',
+          ignoreEvent: true,
+          attrs: { x: startX, y: zTop, width: boxW, height: zH },
+          styles: { style: 'stroke_fill', color: 'rgba(56, 189, 248, 0.16)', borderColor: 'rgba(56, 189, 248, 0.5)', borderSize: 1, borderStyle: 'dashed', borderDashedValue: [3, 3] },
+        });
+      }
+
+      // Compute exact R-multiples and % move for crisp institutional tags
+      const risk = Number.isFinite(entryVal) && Number.isFinite(stopVal) ? Math.abs(entryVal - stopVal) : 0;
+      const riskPct = risk > 0 && entryVal > 0 ? ((risk / entryVal) * 100).toFixed(1) : null;
+      const rr1 = risk > 0 && Number.isFinite(tp1Val) ? (Math.abs(tp1Val - entryVal) / risk).toFixed(1) : null;
+      const rr2 = risk > 0 && Number.isFinite(tp2Val) ? (Math.abs(tp2Val - entryVal) / risk).toFixed(1) : null;
+
+      // Subtle side header badge anchored to top-left of the plan box
+      const boxTopY = Math.min(pTop, rTop);
+      figures.push({
+        type: 'text',
+        ignoreEvent: true,
+        attrs: {
+          x: startX + 8,
+          y: Math.max(18, boxTopY - 5),
+          text: isShort ? '▼ SHORT PLAN' : '▲ LONG PLAN',
+          align: 'left',
+          baseline: 'bottom',
+        },
+        styles: {
+          color: '#ffffff',
+          backgroundColor: isShort ? 'rgba(190, 18, 60, 0.92)' : 'rgba(4, 120, 87, 0.92)',
+          borderRadius: 4,
+          paddingLeft: 6,
+          paddingRight: 6,
+          paddingTop: 2,
+          paddingBottom: 2,
+          size: 9.5,
+          weight: 'bold',
+        },
+      });
+
+      const items = [
+        { key: 'entry', y: yEntry, color: '#38bdf8', label: `Entry ${entryVal?.toFixed(pPrec)}`, style: 'solid', size: 1.8, bg: 'rgba(2, 132, 199, 0.95)' },
+        { key: 'sl', y: yStop, color: '#f43f5e', label: `SL ${stopVal?.toFixed(pPrec)}${riskPct ? ` (-${riskPct}%)` : ''}`, style: 'dashed', size: 1.3, bg: 'rgba(190, 18, 60, 0.95)' },
+        { key: 'tp1', y: yTp1, color: '#10b981', label: `TP1 ${tp1Val?.toFixed(pPrec)}${rr1 ? ` (+${rr1}R)` : ''}`, style: 'dashed', size: 1.3, bg: 'rgba(4, 120, 87, 0.95)' },
       ];
       if (Number.isFinite(tp2Val) && Math.abs(tp2Val - tp1Val) > 1e-8) {
-        lines.push({ y: yTp2, color: '#34d399', label: `TP2 ${tp2Val.toFixed(pPrec)}`, style: 'dashed', size: 1, bg: 'rgba(6, 95, 70, 0.92)' });
+        items.push({ key: 'tp2', y: yTp2, color: '#34d399', label: `TP2 ${tp2Val.toFixed(pPrec)}${rr2 ? ` (+${rr2}R)` : ''}`, style: 'solid', size: 1.1, bg: 'rgba(6, 95, 70, 0.95)' });
       }
-      for (const l of lines) {
+
+      // Draw exact horizontal price lines across the box
+      for (const l of items) {
         figures.push({
           type: 'line',
           ignoreEvent: true,
           attrs: { coordinates: [{ x: startX, y: l.y }, { x: endX, y: l.y }] },
           styles: { color: l.color, size: l.size, style: l.style, dashedValue: [5, 3] },
         });
+      }
+
+      // Smart vertical de-collision so tight intraday levels NEVER overlap!
+      const MIN_GAP = 19;
+      const sorted = items.map(it => ({ ...it, labelY: it.y })).sort((a, b) => a.labelY - b.labelY);
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 1; i < sorted.length; i++) {
+          const overlap = MIN_GAP - (sorted[i].labelY - sorted[i - 1].labelY);
+          if (overlap > 0) {
+            sorted[i - 1].labelY -= overlap * 0.5;
+            sorted[i].labelY += overlap * 0.5;
+          }
+        }
+        // Keep all tags comfortably inside canvas vertical bounds
+        if (sorted[0].labelY < 14) {
+          const shift = 14 - sorted[0].labelY;
+          for (const it of sorted) it.labelY += shift;
+        }
+        const maxBottom = bounding.height - 14;
+        if (sorted.at(-1).labelY > maxBottom) {
+          const shift = sorted.at(-1).labelY - maxBottom;
+          for (const it of sorted) it.labelY -= shift;
+        }
+      }
+
+      for (const l of sorted) {
+        if (Math.abs(l.labelY - l.y) >= 4) {
+          figures.push({
+            type: 'line',
+            ignoreEvent: true,
+            attrs: { coordinates: [{ x: endX - 6, y: l.y }, { x: endX - 2, y: l.labelY }] },
+            styles: { color: l.color, size: 1, style: 'solid' },
+          });
+        }
         figures.push({
           type: 'text',
           ignoreEvent: true,
-          attrs: { x: endX - 6, y: l.y - 3, text: l.label, align: 'right', baseline: 'bottom' },
-          styles: { color: '#ffffff', backgroundColor: l.bg, borderRadius: 4, paddingLeft: 6, paddingRight: 6, paddingTop: 2, paddingBottom: 2, size: 10, weight: 'bold' },
+          attrs: { x: endX - 4, y: l.labelY, text: l.label, align: 'right', baseline: 'middle' },
+          styles: {
+            color: '#ffffff',
+            backgroundColor: l.bg,
+            borderRadius: 4,
+            paddingLeft: 6,
+            paddingRight: 6,
+            paddingTop: 2,
+            paddingBottom: 2,
+            size: 10,
+            weight: 'bold',
+          },
         });
       }
       return figures;
@@ -1351,18 +1462,28 @@ export default function NugaomKLineChart({
     const lastTs = dataList.at(-1).timestamp;
     const firstTs = dataList[0].timestamp;
 
-    // 1. Active Trade Plan Box
+    // 1. Active Trade Plan Box (anchored to recent 12 bars -> latest candle + forward projection)
     if (showPlan && plan && Number.isFinite(plan.entry) && Number.isFinite(plan.stop)) {
+      const anchorStartBar = dataList[Math.max(0, dataList.length - 12)];
+      const anchorStartTs = anchorStartBar?.timestamp ?? lastTs;
+      const planPoints = [
+        { timestamp: anchorStartTs, value: plan.entry },
+        { timestamp: lastTs, value: plan.stop },
+        { timestamp: lastTs, value: Number.isFinite(plan.tp1) ? plan.tp1 : plan.entry },
+        { timestamp: lastTs, value: Number.isFinite(plan.tp2) ? plan.tp2 : (plan.tp1 ?? plan.entry) },
+      ];
+      if (Array.isArray(plan.entryZone) && plan.entryZone.length === 2 && plan.entryZone.every(Number.isFinite)) {
+        planPoints.push(
+          { timestamp: anchorStartTs, value: plan.entryZone[0] },
+          { timestamp: lastTs, value: plan.entryZone[1] },
+        );
+      }
       chart.createOverlay({
         name: 'nugaomPlanOverlay',
         groupId: 'nugaom_sys',
         lock: true,
-        points: [
-          { timestamp: lastTs, value: plan.entry },
-          { timestamp: lastTs, value: plan.stop },
-          { timestamp: lastTs, value: Number.isFinite(plan.tp1) ? plan.tp1 : plan.entry },
-          { timestamp: lastTs, value: Number.isFinite(plan.tp2) ? plan.tp2 : (plan.tp1 ?? plan.entry) },
-        ],
+        points: planPoints,
+        extendData: { side: plan.side || (plan.stop > plan.entry ? 'SHORT' : 'LONG') },
       });
     }
 

@@ -174,7 +174,21 @@ export default function MonitorProvider({children}) {
     window.addEventListener('storage',preference);
     const tick=setInterval(()=>setNow(Date.now()),30_000);setNow(Date.now());
     const visible=()=>{adapter.current.visible();if(document.visibilityState==='visible'&&sound.current&&backgroundRef.current)keepAliveRef.current?.start();};document.addEventListener('visibilitychange',visible);
-    return()=>{clearInterval(tick);keepAliveRef.current?.dispose();keepAliveRef.current=null;adapter.current.stop();document.removeEventListener('visibilitychange',visible);document.removeEventListener('pointerdown',unlock);document.removeEventListener('touchend',unlock);document.removeEventListener('click',unlock);document.removeEventListener('keydown',unlock);window.removeEventListener('storage',preference);};
+    // Recover gracefully if an overnight-open tab hits a stale Next.js chunk after a new production deploy
+    const recoverChunkError=(event)=>{
+      const msg=String(event?.message||event?.reason?.message||event?.reason||'');
+      if(!/ChunkLoadError|Loading chunk .* failed|Failed to fetch dynamically imported module/i.test(msg))return;
+      try{
+        const key='nugaom:chunk-reload-at';
+        const last=Number(window.sessionStorage.getItem(key)||0);
+        if(Date.now()-last<120_000)return;
+        window.sessionStorage.setItem(key,String(Date.now()));
+        window.location.reload();
+      }catch{}
+    };
+    window.addEventListener('error',recoverChunkError);
+    window.addEventListener('unhandledrejection',recoverChunkError);
+    return()=>{clearInterval(tick);keepAliveRef.current?.dispose();keepAliveRef.current=null;adapter.current.stop();document.removeEventListener('visibilitychange',visible);window.removeEventListener('error',recoverChunkError);window.removeEventListener('unhandledrejection',recoverChunkError);document.removeEventListener('pointerdown',unlock);document.removeEventListener('touchend',unlock);document.removeEventListener('click',unlock);document.removeEventListener('keydown',unlock);window.removeEventListener('storage',preference);};
   },[]);
   useEffect(()=>{
     if(typeof window==='undefined')return;
