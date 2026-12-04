@@ -31,6 +31,11 @@ const {startPlaybookTracking}=await import('../../src/playbook/monitor.mjs');
 const stopPlaybookTracking=startPlaybookTracking({onError:()=>console.error('playbook tracking failed')});
 const {startTfexIntelligence}=await import('../../src/tfex-intelligence/worker.mjs');
 const stopTfexIntelligence=startTfexIntelligence({onError:()=>console.error('TFEX intelligence scan failed')});
+const {startTfexTelegramMonitor}=await import('../../src/tfex-intelligence/telegram-alerts.mjs');
+const stopTfexTelegramMonitor=startTfexTelegramMonitor({
+ onResult:r=>{if(r.briefsSent||r.zoneAlerts||r.customAlerts)console.log('tfex-telegram-alerts',JSON.stringify(r));},
+ onError:()=>console.error('tfex-telegram-alerts failed'),
+});
 const {startCandleArchiveSync}=await import('../../src/market-data/candle-archive-sync.mjs');
 const stopCandleArchiveSync=startCandleArchiveSync({
  onResult:r=>{if(r.upsertedBars>0)console.log('candle-archive-sync',JSON.stringify(r));},
@@ -44,4 +49,4 @@ async function runRpgArenaTick(){
  if(!rpgArenaStopped)rpgArenaTimer=setTimeout(runRpgArenaTick,30*60_000).unref();
 }
 rpgArenaTimer=setTimeout(runRpgArenaTick,45_000).unref();
-for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{rpgArenaStopped=true;clearTimeout(rpgArenaTimer);stopCandleArchiveSync();stopTfexIntelligence();stopPlaybookTracking();stopWeekly2R?.();server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});
+for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{rpgArenaStopped=true;clearTimeout(rpgArenaTimer);stopCandleArchiveSync();stopTfexTelegramMonitor();stopTfexIntelligence();stopPlaybookTracking();stopWeekly2R?.();server.close(()=>process.exit(0));setTimeout(()=>process.exit(1),85000).unref();});

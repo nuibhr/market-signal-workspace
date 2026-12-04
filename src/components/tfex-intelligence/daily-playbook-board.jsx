@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Copy, Download, RefreshCw } from 'lucide-react';
+import { Copy, Download, RefreshCw, Send } from 'lucide-react';
 import {
   buildDailyTfexPlaybook,
   formatTfexDailyPlaybookForLine,
@@ -218,9 +218,10 @@ function AnnotatedZoneChart({ pb }) {
   );
 }
 
-export default function TfexDailyPlaybookBoard({ snapshot, loading = false, onRefresh }) {
+export default function TfexDailyPlaybookBoard({ snapshot, loading = false, onRefresh, canSendTelegram = false, onSendTelegram = null }) {
   const [copied, setCopied] = useState(false);
   const [savedPng, setSavedPng] = useState(false);
+  const [tgState, setTgState] = useState('idle');
 
   const playbook = useMemo(() => {
     if (snapshot?.dailyPlaybook) return snapshot.dailyPlaybook;
@@ -270,6 +271,18 @@ export default function TfexDailyPlaybookBoard({ snapshot, loading = false, onRe
     setTimeout(() => setSavedPng(false), 2400);
   }
 
+  async function handleSendTelegram() {
+    if (!onSendTelegram || tgState === 'sending') return;
+    setTgState('sending');
+    try {
+      const res = await onSendTelegram();
+      setTgState(res?.throttled ? 'throttled' : 'sent');
+    } catch {
+      setTgState('error');
+    }
+    setTimeout(() => setTgState('idle'), 3000);
+  }
+
   return (
     <section className={styles.board} aria-label={`รายงานแผนการเทรดประจำวัน ${playbook.symbol}`}>
       {/* Header Banner */}
@@ -281,8 +294,29 @@ export default function TfexDailyPlaybookBoard({ snapshot, loading = false, onRe
           <div className={styles.actionBtns}>
             <button type="button" className={styles.copyBtn} onClick={handleCopyLine}>
               <Copy size={13} />
-              <span>{copied ? '✓ คัดลอกแผนส่ง LINE แล้ว!' : '📲 Copy แผนส่ง LINE'}</span>
+              <span>{copied ? '✓ คัดลอกแผนส่ง Telegram แล้ว!' : '📋 Copy แผนส่ง Telegram'}</span>
             </button>
+            {canSendTelegram && onSendTelegram && (
+              <button
+                type="button"
+                className={styles.tgBtn}
+                disabled={tgState === 'sending'}
+                onClick={handleSendTelegram}
+              >
+                <Send size={13} />
+                <span>
+                  {tgState === 'sending'
+                    ? 'กำลังส่ง…'
+                    : tgState === 'sent'
+                      ? '✓ ส่งเข้า Telegram แล้ว!'
+                      : tgState === 'throttled'
+                        ? 'รอ 45 วิ ก่อนส่งซ้ำ'
+                        : tgState === 'error'
+                          ? 'ส่งไม่สำเร็จ ลองใหม่'
+                          : '📨 ส่งเข้า Telegram'}
+                </span>
+              </button>
+            )}
             <button type="button" className={styles.pngBtn} onClick={handleDownloadPng}>
               <Download size={13} />
               <span>{savedPng ? '✓ โหลดการ์ด PNG แล้ว!' : '🖼️ โหลดการ์ดแผน PNG'}</span>

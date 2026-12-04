@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Bell, Check, Copy, Timer, Volume2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Bell, Check, Copy, Plus, Send, Timer, Trash2, Volume2 } from 'lucide-react';
 import { contractSize } from '../../tfex-intelligence/risk.mjs';
 import { createSignalSpeaker } from '../../auto-pick/speech.mjs';
 import styles from './intelligence.module.css';
@@ -109,7 +109,7 @@ export function SetupPanel({ snapshot, setup, decision, canCopy, quoteHint }) {
       <p className={styles.small}>{quoteHint ?? 'ใช้ปลายโซนที่เสียเปรียบและต้นทุนต่อสัญญาในการคำนวณ'}</p>
       <button className={styles.primary} type="button" disabled={!canCopy} onClick={copyPlan}>
         {state.text && !state.manual ? <Check size={17}/> : <Copy size={17}/>}
-        {decision === 'WAIT' ? 'คัดลอกแผนรอ' : 'คัดลอกแผนส่ง LINE'}
+        {decision === 'WAIT' ? 'คัดลอกแผนรอ' : 'คัดลอกแผนส่ง Telegram'}
       </button>
       <button className={styles.voiceBtn} type="button" onClick={speakSetup}>
         <Volume2 size={16}/> {speaking ? '⏹ หยุดเสียงน้องนักออม' : '🔊 ฟังเสียงแผน TFEX'}
@@ -174,33 +174,310 @@ export function RiskPanel({ snapshot, setup }) {
   </section>;
 }
 
-const events = { ENTRY_TOUCHED:'แตะโซน', CONFIRMED:'แท่งยืนยัน', TP1:'เป้าแรก', TP2:'เป้าที่สอง', STOP_LOSS:'ตัดขาดทุน' };
-export function AlertsPanel({ demo, allowed, payload, save, login, loading, error }) {
+const alertRoots = [
+  { key: 'S50', label: 'SET50' },
+  { key: 'GO', label: 'ทองคำ' },
+  { key: 'SVF', label: 'เงิน' },
+  { key: 'USD', label: 'ดอลลาร์' },
+];
+const alertEvents = {
+  DAILY_BRIEF: 'แผนประจำรอบ',
+  PULLBACK_ZONE: 'แตะโซนย่อรับ',
+  RESISTANCE_TEST: 'ชนแนวต้าน',
+  BREAKOUT_UP: 'ทะลุแนวต้าน',
+  BREAKDOWN_CUT: 'หลุดแนวรับ/Cut',
+  CUSTOM_PRICE: 'เป้าที่ตั้งเอง',
+};
+const defaultAlertPrefs = {
+  web: true,
+  telegram: true,
+  roots: ['S50', 'GO', 'SVF', 'USD'],
+  events: Object.keys(alertEvents),
+};
+
+export function AlertsPanel({
+  demo,
+  allowed,
+  payload,
+  activeProduct = 'S50',
+  currentPrice = null,
+  save,
+  addPriceAlert,
+  deletePriceAlert,
+  sendTelegramNow,
+  login,
+  loading,
+  error,
+}) {
   const [draft, setDraft] = useState(null);
   const [state, setState] = useState('');
-  const current = draft ?? payload?.preferences ?? { web: true, line: false, roots: ['S50', 'GO'], events: Object.keys(events) };
-  return <section id="tfex-alerts" className={styles.panel}>
-    <ModuleTitle demo={demo}>ศูนย์แจ้งเตือน</ModuleTitle>
-    {!allowed && !demo ? <p className={styles.small}>ใช้สิทธิ์ PRO หรือสิทธิ์พันธมิตร <a href={login}>ตรวจสิทธิ์และเข้าสู่ระบบ</a></p> : <>
-      <div className={styles.prefs}>
-        <label><input type="checkbox" checked={current.web} onChange={e => setDraft({ ...current, web: e.target.checked })}/> แจ้งบนเว็บ</label>
-        <label><input type="checkbox" checked={current.line} disabled={!demo && !payload?.lineAvailable && !current.line}
-          onChange={e => setDraft({ ...current, line: e.target.checked })}/> แจ้งผ่าน LINE</label>
-        {['S50', 'GO'].map(root => <label key={root}><input type="checkbox" checked={current.roots.includes(root)} onChange={e =>
-          setDraft({ ...current, roots: e.target.checked ? [...current.roots, root] : current.roots.filter(value => value !== root) })}/> {root === 'S50' ? 'SET50' : 'ทองคำ'}</label>)}
-        {Object.entries(events).map(([name, label]) => <label key={name}><input type="checkbox" checked={current.events.includes(name)}
-          onChange={e => setDraft({ ...current, events: e.target.checked ? [...current.events, name] : current.events.filter(event => event !== name) })}/> {label}</label>)}
+  const [sendState, setSendState] = useState('');
+  const [sendingTg, setSendingTg] = useState(false);
+  const [paRoot, setPaRoot] = useState(activeProduct || 'S50');
+  const [paDir, setPaDir] = useState('ABOVE');
+  const [paPrice, setPaPrice] = useState('');
+  const [paNote, setPaNote] = useState('');
+  const [paBusy, setPaBusy] = useState(false);
+
+  useEffect(() => {
+    if (activeProduct) setPaRoot(activeProduct);
+  }, [activeProduct]);
+
+  const effectiveAllowed = demo || Boolean(payload?.allowed ?? allowed);
+  const telegramReady = Boolean(payload?.telegramConfigured);
+  const canSendNow = !demo && Boolean(payload?.canSendTelegramNow && telegramReady);
+  const current = draft ?? payload?.preferences ?? defaultAlertPrefs;
+  const priceAlerts = Array.isArray(payload?.priceAlerts) ? payload.priceAlerts : [];
+  const eventRows = Array.isArray(payload?.events) ? payload.events : [];
+
+  async function handleSavePrefs() {
+    if (!draft) return;
+    setState('กำลังบันทึก…');
+    try {
+      await save(draft);
+      setDraft(null);
+      setState(demo ? 'บันทึกการตั้งค่าทดลองแล้ว' : 'บันทึกการแจ้งเตือนแล้ว ✓');
+    } catch {
+      setState('บันทึกไม่สำเร็จ กรุณาลองใหม่');
+    }
+  }
+
+  async function handleAddPriceAlert(e) {
+    e.preventDefault();
+    const num = Number(paPrice);
+    if (!Number.isFinite(num) || num <= 0) {
+      setState('กรุณากรอกราคาเป้าหมายให้ถูกต้อง');
+      return;
+    }
+    setPaBusy(true);
+    setState('');
+    try {
+      await addPriceAlert?.({ root: paRoot, direction: paDir, targetPrice: num, note: paNote.trim() });
+      setPaPrice('');
+      setPaNote('');
+      setState(`ตั้งเตือน ${paRoot} ${paDir === 'ABOVE' ? '≥' : '≤'} ${num} แล้ว ✓`);
+    } catch (err) {
+      setState(err?.message === 'ALERT_LIMIT_REACHED' ? 'ตั้งเตือนครบสูงสุด 12 รายการแล้ว' : 'ตั้งเตือนราคาไม่สำเร็จ');
+    } finally {
+      setPaBusy(false);
+    }
+  }
+
+  async function handleSendTelegramNow() {
+    if (!sendTelegramNow || sendingTg) return;
+    setSendingTg(true);
+    setSendState('กำลังส่งแผนเข้า Telegram…');
+    try {
+      const res = await sendTelegramNow(activeProduct);
+      if (res?.throttled) {
+        setSendState('เพิ่งส่งแผนนี้ไปเมื่อครู่ รอ 45 วินาทีก่อนส่งซ้ำ');
+      } else {
+        setSendState(`ส่งแผน ${res?.symbol || activeProduct} เข้า Telegram แล้ว ✓`);
+      }
+    } catch {
+      setSendState('ส่งเข้า Telegram ไม่สำเร็จ กรุณาลองใหม่');
+    } finally {
+      setSendingTg(false);
+    }
+  }
+
+  return (
+    <section id="tfex-alerts" className={styles.panel}>
+      <div className={styles.alertHeaderRow}>
+        <ModuleTitle demo={demo}>ศูนย์แจ้งเตือน · Telegram</ModuleTitle>
+        <span className={telegramReady ? styles.tgPillLive : styles.tgPillMuted}>
+          {telegramReady ? '● Telegram ฟรี · พร้อมส่ง' : demo ? 'โหมด DEMO' : 'Telegram รอเชื่อมต่อ'}
+        </span>
       </div>
-      <button className={styles.outline} type="button" disabled={!draft || loading} onClick={async () => {
-        setState('กำลังบันทึก…');
-        try { await save(draft); setDraft(null); setState(demo ? 'บันทึกการตั้งค่าทดลองแล้ว' : 'บันทึกแล้ว'); }
-        catch { setState('บันทึกไม่สำเร็จ กรุณาลองใหม่'); }
-      }}><Bell size={16}/> บันทึกการแจ้งเตือน</button>
-      <p className={styles.small} role="status">{state || error || (demo ? 'การตั้งค่านี้เก็บในเบราว์เซอร์เพื่อทดลอง' : !payload?.lineAvailable ? 'การส่งผ่าน LINE ยังไม่เปิดใช้งาน' : '')}</p>
-      <ul className={styles.alerts}>{payload?.events?.map(event => <li key={event.id}><b>{event.symbol} · {events[event.kind]}</b><span>{stamp(event.at)}</span></li>)}</ul>
-      {!payload?.events?.length && <p className={styles.emptyState}>{loading ? 'กำลังอ่านการแจ้งเตือน…' : 'ยังไม่มีเหตุการณ์ในรายการ'}</p>}
-    </>}
-  </section>;
+
+      <div className={styles.tgBanner}>
+        <span>ส่งแจ้งเตือนทุกอย่างผ่าน <b>Telegram ฟรี 100%</b> (ไม่ใช้ LINE Broadcast)</span>
+        <a href="/account" className={styles.tgRoomLink}>เข้าห้อง Telegram VIP ↗</a>
+      </div>
+
+      {!effectiveAllowed ? (
+        <div className={styles.alertGateBox}>
+          <p className={styles.small}>
+            เข้าสู่ระบบเพื่อบันทึกตัวกรองและตั้งเตือนราคาส่วนตัวบนเว็บ + รับแผนสดทาง Telegram{' '}
+            <a href={login} className={styles.tgRoomLink}>เข้าสู่ระบบ / ตรวจสิทธิ์ ↗</a>
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className={styles.prefGroup}>
+            <span className={styles.prefGroupLabel}>ช่องทาง</span>
+            <div className={styles.prefs}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={Boolean(current.web)}
+                  onChange={e => setDraft({ ...current, web: e.target.checked })}
+                />{' '}
+                แจ้งบนเว็บ
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={Boolean(current.telegram)}
+                  onChange={e => setDraft({ ...current, telegram: e.target.checked })}
+                />{' '}
+                แจ้งผ่าน Telegram
+              </label>
+            </div>
+          </div>
+
+          <div className={styles.prefGroup}>
+            <span className={styles.prefGroupLabel}>สินค้า TFEX</span>
+            <div className={styles.prefs}>
+              {alertRoots.map(item => (
+                <label key={item.key}>
+                  <input
+                    type="checkbox"
+                    checked={current.roots.includes(item.key)}
+                    onChange={e =>
+                      setDraft({
+                        ...current,
+                        roots: e.target.checked
+                          ? [...current.roots, item.key]
+                          : current.roots.filter(value => value !== item.key),
+                      })
+                    }
+                  />{' '}
+                  {item.label}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.prefGroup}>
+            <span className={styles.prefGroupLabel}>เหตุการณ์แจ้งเตือน</span>
+            <div className={styles.prefs}>
+              {Object.entries(alertEvents).map(([name, label]) => (
+                <label key={name}>
+                  <input
+                    type="checkbox"
+                    checked={current.events.includes(name)}
+                    onChange={e =>
+                      setDraft({
+                        ...current,
+                        events: e.target.checked
+                          ? [...current.events, name]
+                          : current.events.filter(event => event !== name),
+                      })
+                    }
+                  />{' '}
+                  {label}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className={styles.alertActionsRow}>
+            <button
+              className={styles.outline}
+              type="button"
+              disabled={!draft || loading}
+              onClick={handleSavePrefs}
+            >
+              <Bell size={15} /> บันทึกการแจ้งเตือน
+            </button>
+            {canSendNow && (
+              <button
+                className={styles.tgSendBtn}
+                type="button"
+                disabled={sendingTg}
+                onClick={handleSendTelegramNow}
+              >
+                <Send size={14} /> {sendingTg ? 'กำลังส่ง…' : `ส่งแผน ${activeProduct} เข้า Telegram`}
+              </button>
+            )}
+          </div>
+
+          {/* Custom Price Alert Builder */}
+          <form className={styles.priceAlertForm} onSubmit={handleAddPriceAlert}>
+            <div className={styles.priceAlertTitle}>ตั้งเตือนราคาเอง (แจ้งเว็บ + Telegram)</div>
+            <div className={styles.priceAlertGrid}>
+              <div className={styles.priceAlertRow}>
+                <select value={paRoot} onChange={e => setPaRoot(e.target.value)} aria-label="สินค้า TFEX">
+                  {alertRoots.map(r => (
+                    <option key={r.key} value={r.key}>{r.key} · {r.label}</option>
+                  ))}
+                </select>
+                <select value={paDir} onChange={e => setPaDir(e.target.value)} aria-label="เงื่อนไขราคา">
+                  <option value="ABOVE">ราคา ≥</option>
+                  <option value="BELOW">ราคา ≤</option>
+                </select>
+              </div>
+              <div className={styles.priceAlertRowAction}>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  placeholder={Number.isFinite(currentPrice) && paRoot === activeProduct ? `เช่น ${currentPrice}` : 'กรอกราคาเป้าหมาย'}
+                  value={paPrice}
+                  onChange={e => setPaPrice(e.target.value)}
+                  aria-label="ราคาเป้าหมาย"
+                />
+                <button type="submit" className={styles.priceAlertAddBtn} disabled={paBusy || !paPrice}>
+                  <Plus size={14} /> เพิ่ม
+                </button>
+              </div>
+            </div>
+            {priceAlerts.length > 0 && (
+              <ul className={styles.priceAlertList}>
+                {priceAlerts.map(item => (
+                  <li key={item.id} data-status={item.status}>
+                    <span>
+                      <b>{item.symbol}</b> {item.direction === 'ABOVE' ? '≥' : '≤'}{' '}
+                      <code>{fmt(item.targetPrice)}</code>
+                      {item.status === 'TRIGGERED' && <em className={styles.triggeredTag}>ถึงเป้าแล้ว</em>}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.priceAlertDel}
+                      title="ลบการแจ้งเตือนนี้"
+                      onClick={async () => {
+                        await deletePriceAlert?.(item.id);
+                        setState('ลบรายการเตือนราคาแล้ว');
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </form>
+        </>
+      )}
+
+      {(state || sendState || error) && (
+        <p className={styles.small} role="status">{sendState || state || error}</p>
+      )}
+
+      <p className={styles.scheduleNote}>
+        รอบส่งอัตโนมัติ Telegram: เช้า 09:30 (S50/GO) · บ่าย 14:05 (S50/USD) · ค่ำ 18:45 (GO/SVF) + แจ้งเมื่อแตะโซนสำคัญ
+      </p>
+
+      <ul className={styles.alerts}>
+        {eventRows.map(event => (
+          <li key={event.id}>
+            <div className={styles.alertEventTop}>
+              <b>{event.title || `${event.symbol} · ${alertEvents[event.kind] || event.kind}`}</b>
+              {event.telegramSent && <span className={styles.tgSentTag}>✓ Telegram</span>}
+            </div>
+            {event.detail && <p className={styles.alertEventDetail}>{event.detail}</p>}
+            <span>{stamp(event.at)}</span>
+          </li>
+        ))}
+      </ul>
+      {!eventRows.length && (
+        <p className={styles.emptyState}>
+          {loading ? 'กำลังโหลดประวัติแจ้งเตือน…' : 'ยังไม่มีเหตุการณ์แจ้งเตือนใน 7 วันล่าสุด — ระบบเฝ้าโซนและรอบส่ง Telegram อัตโนมัติทำงานอยู่'}
+        </p>
+      )}
+    </section>
+  );
 }
 
 export function BacktestPanel({ demo, report, entitled, login, error }) {

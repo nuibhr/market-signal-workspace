@@ -168,26 +168,36 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
   }, [demo]);
 
   useEffect(() => {
-    if (demo || !rights.alerts || section !== 'alerts') return;
+    if (demo) return;
     const controller = new AbortController();
     let timer;
     async function poll() {
       setAlertLoading(true);
       try {
-        const data = await fetchJSON(api(mode, product, 'alerts'), { signal:controller.signal });
-        if (!controller.signal.aborted) { setPrefs(data); setAlertError(''); }
-      } catch { if (!controller.signal.aborted) setAlertError('โหลดการแจ้งเตือนไม่สำเร็จ'); }
-      if (!controller.signal.aborted) { setAlertLoading(false); timer = setTimeout(poll, 35_000); }
+        const data = await fetchJSON('/api/tfex/alerts', { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setPrefs(data);
+          setAlertError('');
+        }
+      } catch {
+        if (!controller.signal.aborted) setAlertError('โหลดการแจ้งเตือนไม่สำเร็จ');
+      }
+      if (!controller.signal.aborted) {
+        setAlertLoading(false);
+        timer = setTimeout(() => {
+          if (document.visibilityState === 'visible') poll();
+        }, 45_000);
+      }
     }
     poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [demo, rights.alerts, section, mode, product]);
+  }, [demo, mode]);
 
   useEffect(() => {
     if (demo || !rights.backtest || section !== 'backtest') return;
     const controller = new AbortController();
-    fetchJSON(api(mode, product, 'backtest'), { signal:controller.signal }).then(data => {
-      if (!controller.signal.aborted) { setReplay({ product, report:data.report }); setBacktestError(''); }
+    fetchJSON(api(mode === 'live' ? 'market' : mode, product === 'GO' ? 'GO' : 'S50', 'backtest'), { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) { setReplay({ product, report: data.report }); setBacktestError(''); }
     }).catch(() => { if (!controller.signal.aborted) setBacktestError('ตรวจรายงานไม่สำเร็จ กรุณาลองใหม่'); });
     return () => controller.abort();
   }, [demo, rights.backtest, section, mode, product]);
@@ -195,11 +205,67 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
   async function saveAlerts(draft) {
     if (demo) {
       localStorage.setItem(previewPrefs, JSON.stringify(draft));
-      setPrefs({ preferences: draft, events: [] });
+      setPrefs(previous => ({ ...previous, preferences: draft, events: previous?.events ?? [] }));
       return;
     }
-    const data = await fetchJSON(api(mode, product, 'alerts'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(draft) });
-    setPrefs(previous => ({ ...previous, preferences: data.preferences, events: [] }));
+    const data = await fetchJSON('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'save_prefs', preferences: draft }),
+    });
+    setPrefs(previous => ({ ...previous, preferences: data.preferences, events: data.events ?? previous?.events ?? [] }));
+  }
+
+  async function addPriceAlert(input) {
+    if (demo) {
+      const item = {
+        id: 'demo-' + Date.now(),
+        root: input.root,
+        symbol: `${input.root}Z26`,
+        direction: input.direction,
+        targetPrice: input.targetPrice,
+        note: input.note || '',
+        status: 'ACTIVE',
+      };
+      setPrefs(previous => ({ ...previous, priceAlerts: [item, ...(previous?.priceAlerts ?? [])] }));
+      return;
+    }
+    const response = await fetch('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'add_price_alert', ...input }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || 'ADD_ALERT_FAILED');
+    setPrefs(previous => ({ ...previous, priceAlerts: data.priceAlerts ?? previous?.priceAlerts ?? [] }));
+  }
+
+  async function deletePriceAlert(id) {
+    if (demo) {
+      setPrefs(previous => ({
+        ...previous,
+        priceAlerts: (previous?.priceAlerts ?? []).filter(item => item.id !== id),
+      }));
+      return;
+    }
+    const data = await fetchJSON('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_price_alert', id }),
+    });
+    setPrefs(previous => ({ ...previous, priceAlerts: data.priceAlerts ?? [] }));
+  }
+
+  async function sendTelegramNow(targetRoot) {
+    const data = await fetchJSON('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'send_telegram_now', root: targetRoot || product }),
+    });
+    if (data.events) {
+      setPrefs(previous => ({ ...previous, events: data.events }));
+    }
+    return data;
   }
 
   const content = (
@@ -323,8 +389,14 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
         })}
       </section>
 
-      {/* ─── Daily Tactical Playbook Board (Always Actionable Every Day + Copy LINE + PNG Poster) ─── */}
-      <TfexDailyPlaybookBoard snapshot={snapshot} loading={feed.loading} onRefresh={feed.retry} />
+      {/* ─── Daily Tactical Playbook Board (Always Actionable Every Day + Telegram + PNG Poster) ─── */}
+      <TfexDailyPlaybookBoard
+        snapshot={snapshot}
+        loading={feed.loading}
+        onRefresh={feed.retry}
+        canSendTelegram={!demo && Boolean(prefs?.canSendTelegramNow && prefs?.telegramConfigured)}
+        onSendTelegram={() => sendTelegramNow(product)}
+      />
 
       <div className={styles.topGrid} aria-busy={feed.loading}>
         <SetupPanel snapshot={snapshot} setup={setup} decision={decision} canCopy={canCopy} quoteHint={quoteHint}/>
@@ -373,7 +445,20 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
       </div>
       <div className={styles.toolGrid}>
         <RiskPanel snapshot={snapshot} setup={setup}/>
-        <AlertsPanel demo={demo} allowed={rights.alerts} payload={prefs} save={saveAlerts} login={login} loading={alertLoading} error={alertError}/>
+        <AlertsPanel
+          demo={demo}
+          allowed={rights.alerts}
+          payload={prefs}
+          activeProduct={product}
+          currentPrice={quote?.price ?? null}
+          save={saveAlerts}
+          addPriceAlert={addPriceAlert}
+          deletePriceAlert={deletePriceAlert}
+          sendTelegramNow={sendTelegramNow}
+          login={login}
+          loading={alertLoading}
+          error={alertError}
+        />
         <BacktestPanel demo={demo} report={replay?.product === product ? replay.report : null} entitled={rights.backtest} login={login} error={backtestError || null}/>
       </div>
       {!embedded && <footer className={styles.footer}><a href="/tfex"><ArrowLeft size={16}/> เปิด Workspace เต็ม · Options, Journal และพอร์ต</a></footer>}
