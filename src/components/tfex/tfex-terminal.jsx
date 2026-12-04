@@ -1,362 +1,599 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { useDeskResource } from '../use-desk-resource.jsx';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import Link from 'next/link';
+import { useDeskResource } from '../workspace/use-desk-resource.jsx';
 import { buildTfexContracts } from '../../markets/tfex-contracts.mjs';
-const valueText=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('th-TH',{maximumFractionDigits:d}):'—';
+import TfexWarRoom from './tfex-war-room.jsx';
+import { AlertsPanel } from '../tfex-intelligence/panels.jsx';
+import { lineLoginHref } from '../../membership/return-path.mjs';
+import {
+  TFEX_PRODUCT_SPECS,
+  buildOptionsStrategyPayoff,
+  buildPlaybookLegs,
+  calculateTfex2RSizing,
+  calculateTfexPlanPnl,
+  evaluateTfexPortfolioStress,
+  summarizeTfexPlans,
+} from '../../tfex/engine.mjs';
 import styles from './tfex-terminal.module.css';
 
-// ─── TFEX PRODUCT MASTER DATA ───
+const valueText = (v, d = 2) => (Number.isFinite(v) ? v.toLocaleString('th-TH', { maximumFractionDigits: d }) : '—');
+const thbText = v => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString('en-US')} ฿` : '—');
+
 export const TFEX_SPECS = {
-  S50: {
-    symbol: 'S50Z26',
-    root: 'S50',
-    name: 'SET50 Index Futures',
-    multiplier: 200,
-    unit: 'จุดดัชนี',
-    tickSize: 0.1,
-    tickValueTHB: 20,
-    im: 10850,
-    mm: 7595,
-    fm: 3255,
-    spotPrice: 892.8,
-    futuresPrice: 894.2,
-    basis: 1.4,
-    change: '+3.40',
-    changePercent: '+0.38%',
-    isUp: true,
-  },
-  GO: {
-    symbol: 'GOZ26',
-    root: 'GO',
-    name: 'Gold Online Futures',
-    multiplier: 300,
-    unit: 'USD / oz',
-    tickSize: 0.1,
-    tickValueTHB: 30,
-    im: 31500,
-    mm: 22050,
-    fm: 9450,
-    spotPrice: 2652.8,
-    futuresPrice: 2654.5,
-    basis: 1.7,
-    change: '+12.50',
-    changePercent: '+0.47%',
-    isUp: true,
-  },
-  SVF: {
-    symbol: 'SVFZ26',
-    root: 'SVF',
-    name: 'Silver Online Futures',
-    multiplier: 3000,
-    unit: 'USD / oz',
-    tickSize: 0.01,
-    tickValueTHB: 30,
-    im: 26250,
-    mm: 18375,
-    fm: 7875,
-    spotPrice: 31.78,
-    futuresPrice: 31.85,
-    basis: 0.07,
-    change: '-0.24',
-    changePercent: '-0.75%',
-    isUp: false,
-  },
-  USD: {
-    symbol: 'USDZ26',
-    root: 'USD',
-    name: 'USD Futures',
-    multiplier: 1000,
-    unit: 'THB / USD',
-    tickSize: 0.01,
-    tickValueTHB: 10,
-    im: 1050,
-    mm: 735,
-    fm: 315,
-    spotPrice: 33.60,
-    futuresPrice: 33.62,
-    basis: 0.02,
-    change: '-0.05',
-    changePercent: '-0.15%',
-    isUp: false,
-  },
+  S50: { ...TFEX_PRODUCT_SPECS.S50, symbol: 'S50Z26', futuresPrice: NaN, spotPrice: NaN, basis: NaN, change: '—', changePercent: '—', isUp: true },
+  GO: { ...TFEX_PRODUCT_SPECS.GO, symbol: 'GOZ26', futuresPrice: NaN, spotPrice: NaN, basis: NaN, change: '—', changePercent: '—', isUp: true },
+  SVF: { ...TFEX_PRODUCT_SPECS.SVF, symbol: 'SVFZ26', futuresPrice: NaN, spotPrice: NaN, basis: NaN, change: '—', changePercent: '—', isUp: false },
+  USD: { ...TFEX_PRODUCT_SPECS.USD, symbol: 'USDZ26', futuresPrice: NaN, spotPrice: NaN, basis: NaN, change: '—', changePercent: '—', isUp: false },
 };
 
-// ─── OPTIONS CHAIN STRIKES DATA (ATM ~ 890 - 900) ───
-const OPTIONS_STRIKES_DATA = [
-  { strike: 840, callPrice: 54.8, callBid: 54.2, callAsk: 55.4, callOi: 2450, callVol: 310, callIv: 13.5, putPrice: 1.2, putBid: 1.1, putAsk: 1.3, putOi: 8900, putVol: 1420, putIv: 18.2 },
-  { strike: 850, callPrice: 45.2, callBid: 44.8, callAsk: 45.6, callOi: 3120, callVol: 450, callIv: 13.8, putPrice: 1.8, putBid: 1.7, putAsk: 1.9, putOi: 7850, putVol: 1200, putIv: 17.5 },
-  { strike: 860, callPrice: 36.1, callBid: 35.7, callAsk: 36.5, callOi: 4200, callVol: 680, callIv: 14.0, putPrice: 2.7, putBid: 2.6, putAsk: 2.8, putOi: 6920, putVol: 980, putIv: 16.9 },
-  { strike: 870, callPrice: 27.5, callBid: 27.2, callAsk: 27.8, callOi: 5400, callVol: 920, callIv: 14.2, putPrice: 4.1, putBid: 4.0, putAsk: 4.2, putOi: 6410, putVol: 1150, putIv: 16.2 },
-  { strike: 880, callPrice: 19.8, callBid: 19.5, callAsk: 20.1, callOi: 6800, callVol: 1240, callIv: 14.5, putPrice: 6.4, putBid: 6.2, putAsk: 6.6, putOi: 5890, putVol: 1380, putIv: 15.6 },
-  { strike: 890, callPrice: 13.2, callBid: 13.0, callAsk: 13.4, callOi: 8250, callVol: 2450, callIv: 14.8, putPrice: 9.8, putBid: 9.6, putAsk: 10.0, putOi: 7120, putVol: 2100, putIv: 15.1, isAtm: true },
-  { strike: 900, callPrice: 7.9, callBid: 7.7, callAsk: 8.1, callOi: 9600, callVol: 2890, callIv: 15.2, putPrice: 14.5, putBid: 14.2, putAsk: 14.8, putOi: 5210, putVol: 1450, putIv: 14.7, isMaxPain: true },
-  { strike: 910, callPrice: 4.2, callBid: 4.0, callAsk: 4.4, callOi: 7420, callVol: 1820, callIv: 15.7, putPrice: 20.8, putBid: 20.5, putAsk: 21.1, putOi: 3840, putVol: 820, putIv: 14.3 },
-  { strike: 920, callPrice: 2.1, callBid: 2.0, callAsk: 2.2, callOi: 5800, callVol: 940, callIv: 16.3, putPrice: 28.7, putBid: 28.3, putAsk: 29.1, putOi: 2450, putVol: 410, putIv: 14.0 },
-  { strike: 930, callPrice: 1.1, callBid: 1.0, callAsk: 1.2, callOi: 4200, callVol: 460, callIv: 17.1, putPrice: 37.9, putBid: 37.4, putAsk: 38.4, putOi: 1680, putVol: 220, putIv: 13.7 },
-  { strike: 940, callPrice: 0.6, callBid: 0.5, callAsk: 0.7, callOi: 3100, callVol: 210, callIv: 18.0, putPrice: 47.4, putBid: 46.8, putAsk: 48.0, putOi: 1120, putVol: 110, putIv: 13.5 },
+const PLAYBOOK_PRESETS = [
+  { id: 'bull-put-credit', title: '🛡️ Bull Put Credit', badge: 'POP ~74%', tone: 'credit', desc: 'ขาย Put ใต้แนวรับ + ซื้อ Put กันเจ๊ง · ขึ้น/นิ่งได้พรีเมียม' },
+  { id: 'bear-call-credit', title: '🛡️ Bear Call Credit', badge: 'POP ~74%', tone: 'credit', desc: 'ขาย Call เหนือแนวต้าน + ซื้อ Call กันเจ๊ง · ลง/นิ่งได้พรีเมียม' },
+  { id: 'iron-condor', title: '🦅 Iron Condor', badge: 'POP ~72%', tone: 'credit', desc: 'ขายกรอบบน+ล่างพร้อมปีกกันความเสี่ยง · เก็บเงินไซด์เวย์' },
+  { id: 'bull-call', title: '🐂 Bull Call Debit', badge: 'ฝั่งขึ้น', tone: 'debit', desc: 'ซื้อ Call ATM + ขาย Call OTM (+25 จุด) คุมต้นทุน' },
+  { id: 'bear-put', title: '🐻 Bear Put Debit', badge: 'ฝั่งลง', tone: 'debit', desc: 'ซื้อ Put ATM + ขาย Put OTM (-25 จุด) ดักหลุดแนวรับ' },
+  { id: 'long-straddle', title: '⚡ Long Straddle', badge: 'ดักข่าวแรง', tone: 'debit', desc: 'ซื้อ Call + Put ATM ดักระเบิดความผันผวนสองทิศทาง' },
+  { id: 'protective-put', title: '🛟 Protective Put', badge: 'กันพอร์ตหุ้น', tone: 'hedge', desc: 'ซื้อ Put OTM (-25 จุด) ประกันพอร์ตหุ้นไทยเวลาตลาดลงแรง' },
 ];
 
-export const BROKER_OPTIONS = [
-  { id: '022', name: 'Trinity Securities', thaiName: 'บล.ทรีนีตี้', popular: true, tag: 'RECOMMENDED' },
-  { id: '003', name: 'Pi Securities', thaiName: 'บล.พาย (มหาชน)', popular: true, tag: 'POPULAR' },
-  { id: '032', name: 'InnovestX Securities', thaiName: 'บล.อินโนเวสท์ เอกซ์', popular: true, tag: 'POPULAR' },
-  { id: '011', name: 'Maybank Securities', thaiName: 'บล.เมย์แบงก์ (ไทย)', popular: true, tag: 'POPULAR' },
-  { id: '025', name: 'CGS International', thaiName: 'บล.ซีจีเอส อินเตอร์เนชั่นแนล', popular: true, tag: 'ACTIVE' },
-  { id: '001', name: 'Bualuang Securities', thaiName: 'บล.บัวหลวง', popular: false, tag: 'SUPPORTED' },
-  { id: '006', name: 'Kiatnakin Phatra', thaiName: 'บล.เกียรตินาคินภัทร', popular: false, tag: 'SUPPORTED' },
-  { id: '028', name: 'Globlex Securities', thaiName: 'บล.โกลเบล็ก', popular: false, tag: 'SUPPORTED' },
-  { id: '098', name: 'Settrade Sandbox', thaiName: 'ระบบทดสอบ Sandbox', popular: false, tag: 'TESTNET' },
-];
+const STRATEGY_LABELS = {
+  'VWAP_PULLBACK': 'VWAP + EMA20 Pullback',
+  'ORB_RETEST': 'ORB 30m + Retest',
+  'LIQUIDITY_SWEEP': 'Liquidity Sweep Reversal',
+  'BB_SQUEEZE': 'Bollinger Squeeze',
+  'BULL_PUT_CREDIT': 'Bull Put Credit Spread',
+  'BEAR_CALL_CREDIT': 'Bear Call Credit Spread',
+  'IRON_CONDOR': 'Iron Condor',
+  '2R_PLAN': '2R Swing/Daily',
+  'OPTIONS_SPREAD': 'Options Spread',
+  'HEDGE': 'Portfolio Hedge',
+};
 
-const PRODUCT_DEFAULTS=TFEX_SPECS;
-export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
-  const contracts=useMemo(()=>buildTfexContracts(),[]);
-  const quoteSymbols=Object.keys(PRODUCT_DEFAULTS).map(root=>contracts.find(c=>c.root===root&&c.symbol===selectedSymbol)?.symbol||contracts.find(c=>c.root===root)?.symbol).filter(Boolean);
-  const quoteFeed=useDeskResource('/api/tfex/quotes?symbols='+quoteSymbols.join(','),{interval:45000});
-  const optionSeries=contracts.find(c=>c.root==='S50'&&c.symbol===selectedSymbol)?.symbol||contracts.find(c=>c.root==='S50')?.symbol;
-  const chainFeed=useDeskResource('/api/tfex/options?series='+optionSeries);
-  const TFEX_SPECS=Object.fromEntries(Object.entries(PRODUCT_DEFAULTS).map(([root,spec])=>{
-    const symbol=quoteSymbols.find(symbol=>symbol.startsWith(root)),quote=quoteFeed.data?.quotes?.find(q=>q.symbol===symbol);
-    return [root,{...spec,symbol:symbol||spec.symbol,futuresPrice:quote?.price??NaN,spotPrice:root==='S50'?(quoteFeed.data?.underlying?.price??NaN):NaN,basis:root==='S50'&&quote?.price>0&&quoteFeed.data?.underlying?.price>0?quote.price-quoteFeed.data.underlying.price:NaN,volume:quote?.volume??null,openInterest:quote?.openInterest??null,
-      change:quote?.change===null||!quote? '—':(quote.change>=0?'+':'')+valueText(quote.change),
-      changePercent:quote?.changePercent===null||!quote?'—':valueText(quote.changePercent)+'%',isUp:quote?.change>=0}];
-  }));
-  const OPTIONS_STRIKES_DATA=chainFeed.data?.rows||[];
+function OptionsPayoffSvg({ payoff, spotPrice }) {
+  if (!payoff?.points?.length) return null;
+  const width = 560;
+  const height = 150;
+  const padX = 28;
+  const padY = 18;
+  const values = payoff.points.map(p => p.payoffThb);
+  const minVal = Math.min(0, ...values);
+  const maxVal = Math.max(0, ...values);
+  const spanY = Math.max(1000, maxVal - minVal);
+  const minStrike = payoff.points[0].strike;
+  const maxStrike = payoff.points[payoff.points.length - 1].strike;
+  const spanX = Math.max(1, maxStrike - minStrike);
 
-  const [activeTab, setActiveTab] = useState('options'); // 'options' | 'futures' | 'margin' | 'sizing'
-  const [optionsFilter, setOptionsFilter] = useState('atm'); // 'atm' | 'all' | 'highOi'
+  const toX = strike => padX + ((strike - minStrike) / spanX) * (width - padX * 2);
+  const toY = val => padY + ((maxVal - val) / spanY) * (height - padY * 2);
+  const zeroY = toY(0);
+  const polyline = payoff.points.map(p => `${toX(p.strike).toFixed(1)},${toY(p.payoffThb).toFixed(1)}`).join(' ');
+  const spotX = Number.isFinite(spotPrice) && spotPrice >= minStrike && spotPrice <= maxStrike ? toX(spotPrice) : null;
+
+  return (
+    <div className={styles.payoffChartWrap}>
+      <svg className={styles.payoffSvg} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="กราฟผลตอบแทน Options เมื่อหมดอายุ">
+        <line x1={padX} y1={zeroY} x2={width - padX} y2={zeroY} stroke="rgba(148,163,184,0.45)" strokeDasharray="4 4" strokeWidth="1" />
+        {spotX !== null && (
+          <line x1={spotX} y1={padY} x2={spotX} y2={height - padY} stroke="rgba(251,191,36,0.65)" strokeDasharray="3 3" strokeWidth="1.2" />
+        )}
+        <polyline fill="none" stroke="#22d3ee" strokeWidth="2.5" points={polyline} />
+        <text x={padX} y={height - 4} fill="#94a3b8" fontSize="10">{minStrike}</text>
+        <text x={width - padX} y={height - 4} fill="#94a3b8" fontSize="10" textAnchor="end">{maxStrike}</text>
+        <text x={padX} y={12} fill="#34d399" fontSize="10">+{Math.round(maxVal).toLocaleString('en-US')}฿</text>
+        <text x={width - padX} y={12} fill="#fb7185" fontSize="10" textAnchor="end">{Math.round(minVal).toLocaleString('en-US')}฿</text>
+      </svg>
+    </div>
+  );
+}
+
+export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect, intelligenceRights = null, initialTab = 'options', externalTab = null, onTabChange = null, marketLocked = false, loginHref = '/account', onLiveStatusChange = null }) {
+  const contracts = useMemo(() => buildTfexContracts(), []);
+  const quoteSymbols = useMemo(() => Object.keys(TFEX_SPECS)
+    .map(root => contracts.find(c => c.root === root && c.symbol === selectedSymbol)?.symbol || contracts.find(c => c.root === root)?.symbol)
+    .filter(Boolean), [contracts, selectedSymbol]);
+
+  const intelProduct = selectedSymbol?.startsWith('GO')
+    ? 'GO'
+    : selectedSymbol?.startsWith('SVF')
+      ? 'SVF'
+      : selectedSymbol?.startsWith('USD')
+        ? 'USD'
+        : 'S50';
+
+  const liveSnapshotQuotes = useDeskResource('/api/tfex/live-snapshot?snapshot=0', { interval: 90_000, enabled: true });
+  const activeSnapshotFeed = useDeskResource('/api/tfex/live-snapshot?product=' + intelProduct, { interval: 90_000, enabled: true });
+  const alertsFeed = useDeskResource('/api/tfex/alerts', { interval: 60_000, enabled: true });
+  const quoteFeed = useDeskResource('/api/tfex/quotes?symbols=' + quoteSymbols.join(','), { interval: 90_000, enabled: !marketLocked });
+  const optionSeries = contracts.find(c => c.root === 'S50' && c.symbol === selectedSymbol)?.symbol
+    || contracts.find(c => c.root === 'S50')?.symbol
+    || 'S50Z26';
+  const chainFeed = useDeskResource('/api/tfex/options?series=' + optionSeries, { interval: 90_000, enabled: true });
+  const journalFeed = useDeskResource('/api/tfex/journal?sync=1', { enabled: !marketLocked });
+
+  const mergedQuotes = useMemo(() => {
+    const bySymbol = new Map();
+    for (const q of liveSnapshotQuotes.data?.quotes || []) {
+      if (q?.symbol) bySymbol.set(q.symbol, q);
+    }
+    for (const q of quoteFeed.data?.quotes || []) {
+      if (q?.symbol && Number.isFinite(q?.price)) bySymbol.set(q.symbol, q);
+    }
+    return [...bySymbol.values()];
+  }, [liveSnapshotQuotes.data, quoteFeed.data]);
+
+  const hasLiveQuotes = mergedQuotes.some(q => Number.isFinite(q?.price) && q.price > 0);
+  useEffect(() => {
+    if (hasLiveQuotes) onLiveStatusChange?.(true);
+  }, [hasLiveQuotes, onLiveStatusChange]);
+
+  const specsMap = useMemo(() => Object.fromEntries(
+    Object.entries(TFEX_SPECS).map(([root, spec]) => {
+      const symbol = quoteSymbols.find(s => s.startsWith(root)) || spec.symbol;
+      const quote = mergedQuotes.find(q => q.symbol === symbol || q.root === root);
+      const underlyingPrice = root === 'S50' ? (quoteFeed.data?.underlying?.price ?? NaN) : NaN;
+      const futuresPrice = quote?.price ?? NaN;
+      return [
+        root,
+        {
+          ...spec,
+          symbol,
+          futuresPrice,
+          spotPrice: underlyingPrice,
+          basis: root === 'S50' && Number.isFinite(futuresPrice) && Number.isFinite(underlyingPrice)
+            ? futuresPrice - underlyingPrice
+            : NaN,
+          volume: quote?.volume ?? null,
+          openInterest: quote?.openInterest ?? null,
+          marketStatus: quote?.marketStatus ?? null,
+          change: quote?.change == null ? '—' : `${quote.change >= 0 ? '+' : ''}${valueText(quote.change)}`,
+          changePercent: quote?.changePercent == null ? '—' : `${quote.changePercent >= 0 ? '+' : ''}${valueText(quote.changePercent)}%`,
+          isUp: (quote?.change ?? 0) >= 0,
+        },
+      ];
+    })
+  ), [quoteSymbols, mergedQuotes, quoteFeed.data]);
+
+  const quotePriceMap = useMemo(() => {
+    const map = {};
+    for (const q of mergedQuotes) {
+      if (Number.isFinite(q?.price) && q.price > 0) map[q.symbol] = q.price;
+    }
+    return map;
+  }, [mergedQuotes]);
+
+  const OPTIONS_STRIKES_DATA = chainFeed.data?.rows || [];
+  const underlyingPrice = chainFeed.data?.underlyingPrice ?? specsMap.S50?.futuresPrice ?? NaN;
+
+  const [internalTab, setInternalTab] = useState(initialTab); // 'intelligence' | 'options' | 'margin' | 'futures' | 'sizing' | 'journal' | 'alerts'
+  const activeTab = externalTab || internalTab;
+  const setActiveTab = (nextTab) => {
+    setInternalTab(nextTab);
+    onTabChange?.(nextTab);
+  };
+  const [optionsFilter, setOptionsFilter] = useState('all'); // 'all' | 'atm' | 'highOi'
   const [selectedStrategy, setSelectedStrategy] = useState(null);
+  const [playbookId, setPlaybookId] = useState('bull-put-credit');
+  const [customLegs, setCustomLegs] = useState([]);
+  const [syncBusy, setSyncBusy] = useState(false);
 
-  // Margin Shield State (Single Asset)
+  // Single Contract Margin Shield State
   const [marginEquity, setMarginEquity] = useState(200000);
   const [marginProduct, setMarginProduct] = useState('S50');
   const [marginContracts, setMarginContracts] = useState(5);
   const [marginSide, setMarginSide] = useState('LONG');
   const [marginEntry, setMarginEntry] = useState(894.2);
+  const syncedMarginRef = useRef({ product: null, price: null });
+  const liveMarginPrice = specsMap[marginProduct]?.futuresPrice;
 
-  // ─── TFEX WHAT-IF SIMULATOR STATE (Multi-Asset Portfolio Stress Testing) ───
+  useEffect(() => {
+    if (!Number.isFinite(liveMarginPrice) || liveMarginPrice <= 0) return;
+    const rounded = Number(liveMarginPrice.toFixed(2));
+    if (syncedMarginRef.current.product === marginProduct && syncedMarginRef.current.price === rounded) return;
+    syncedMarginRef.current = { product: marginProduct, price: rounded };
+    setMarginEntry(rounded);
+  }, [marginProduct, liveMarginPrice]);
+
+  // Multi-Asset What-If Simulator State
   const [riskSubMode, setRiskSubMode] = useState('whatif'); // 'whatif' | 'single'
   const [whatIfEquity, setWhatIfEquity] = useState(300000);
   const [whatIfS50Side, setWhatIfS50Side] = useState('LONG');
   const [whatIfS50Contracts, setWhatIfS50Contracts] = useState(5);
   const [whatIfGoSide, setWhatIfGoSide] = useState('LONG');
   const [whatIfGoContracts, setWhatIfGoContracts] = useState(2);
-  const [whatIfS50Shock, setWhatIfS50Shock] = useState(-15); // -15 points shock
-  const [whatIfGoShock, setWhatIfGoShock] = useState(-20); // -20 USD shock
+  const [whatIfSvfSide, setWhatIfSvfSide] = useState('LONG');
+  const [whatIfSvfContracts, setWhatIfSvfContracts] = useState(0);
+  const [whatIfUsdSide, setWhatIfUsdSide] = useState('LONG');
+  const [whatIfUsdContracts, setWhatIfUsdContracts] = useState(0);
+  const [whatIfS50Shock, setWhatIfS50Shock] = useState(-15);
+  const [whatIfGoShock, setWhatIfGoShock] = useState(-20);
+  const [whatIfSvfShock, setWhatIfSvfShock] = useState(0);
+  const [whatIfUsdShock, setWhatIfUsdShock] = useState(0);
 
   // 2R Sizing State
   const [sizingCapital, setSizingCapital] = useState(300000);
   const [sizingRiskPct, setSizingRiskPct] = useState(2);
   const [sizingSlPoints, setSizingSlPoints] = useState(5.0);
+  const [sizingSide, setSizingSide] = useState('LONG');
 
-  // ─── SETTRADE OPEN API (BYOK) STATE ───
-  const [showSettradeModal, setShowSettradeModal] = useState(false);
-  const [settradeBrokerId, setSettradeBrokerId] = useState('022'); // Default to Trinity Securities (022)
-  const [settradeAppId, setSettradeAppId] = useState('');
-  const [settradeAppSecret, setSettradeAppSecret] = useState('');
-  const [settradeAppCode, setSettradeAppCode] = useState('');
-  const [settradeAccountNo,setSettradeAccountNo]=useState('');
-  const [settradeIsSandbox, setSettradeIsSandbox] = useState(false);
-  const [settradeConnected, setSettradeConnected] = useState(false);
-  const [settradeLoading, setSettradeLoading] = useState(false);
-  const [settradeAccount, setSettradeAccount] = useState(null);
-  const [settradeError, setSettradeError] = useState(null);
-  const [syncToast, setSyncToast] = useState(null);
+  // Journal State & Feedback
+  const [journalForm, setJournalForm] = useState({
+    symbol: specsMap.S50.symbol,
+    side: 'LONG',
+    contracts: 2,
+    entryPrice: '',
+    stopLoss: '',
+    targetPrice: '',
+    status: 'planned',
+    strategyTag: '2R_PLAN',
+    notes: '',
+  });
+  const [journalBusy, setJournalBusy] = useState(false);
+  const [journalNotice, setJournalNotice] = useState('');
+  const [journalError, setJournalError] = useState('');
+  const [closeDrafts, setCloseDrafts] = useState({});
+  const [profileHydrated, setProfileHydrated] = useState(false);
 
-  const syncSettradePortfolio = async (isDemo = false, demoBrokerId = null) => {
-    setSettradeLoading(true);
-    setSettradeError(null);
-    const targetBrokerId = demoBrokerId || settradeBrokerId;
-    if (demoBrokerId) {
-      setSettradeBrokerId(demoBrokerId);
+  // Hydrate persisted Risk Profile once from /api/tfex/journal
+  useEffect(() => {
+    const profile = journalFeed.data?.riskProfile;
+    if (!profile || profileHydrated) return;
+    setProfileHydrated(true);
+    setSizingCapital(profile.equityThb || 300000);
+    setSizingRiskPct(profile.riskPct || 2);
+    setMarginProduct(profile.defaultProduct || 'S50');
+    setSizingSlPoints(profile.slPoints || 5);
+    if (profile.whatIf) {
+      setWhatIfEquity(profile.whatIf.equityThb ?? 300000);
+      setWhatIfS50Side(profile.whatIf.s50Side ?? 'LONG');
+      setWhatIfS50Contracts(profile.whatIf.s50Contracts ?? 5);
+      setWhatIfGoSide(profile.whatIf.goSide ?? 'LONG');
+      setWhatIfGoContracts(profile.whatIf.goContracts ?? 2);
+      setWhatIfSvfSide(profile.whatIf.svfSide ?? 'LONG');
+      setWhatIfSvfContracts(profile.whatIf.svfContracts ?? 0);
+      setWhatIfUsdSide(profile.whatIf.usdSide ?? 'LONG');
+      setWhatIfUsdContracts(profile.whatIf.usdContracts ?? 0);
+      setWhatIfS50Shock(profile.whatIf.s50Shock ?? -15);
+      setWhatIfGoShock(profile.whatIf.goShock ?? -20);
+      setWhatIfSvfShock(profile.whatIf.svfShock ?? 0);
+      setWhatIfUsdShock(profile.whatIf.usdShock ?? 0);
     }
-    try {
-      const payload = isDemo
-        ? { brokerId: targetBrokerId, isDemo: true }
-        : {
-            brokerId: targetBrokerId,
-            appId: settradeAppId,
-            appSecret: settradeAppSecret,
-            appCode: settradeAppCode,
-            accountNo: settradeAccountNo,
-            isSandbox: settradeIsSandbox,
-          };
+  }, [journalFeed.data, profileHydrated]);
 
-      const res = await fetch('/api/tfex/portfolio', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
+  const currentSpec = specsMap[marginProduct] || specsMap.S50;
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || 'ไม่สามารถเชื่อมต่อ Settrade API ได้');
-      }
-
-      setSettradeConnected(true);
-      setSettradeAccount(data);
-      setShowSettradeModal(false);
-
-      // Auto-populate What-If Simulator with Real/Demo Holdings
-      if (data.equity) {
-        setWhatIfEquity(data.equity);
-      }
-      const s50Pos = data.positions?.find(p => p.product === 'S50');
-      if (s50Pos) {
-        setWhatIfS50Contracts(s50Pos.contracts);
-        setWhatIfS50Side(s50Pos.side);
-      }
-      const goPos = data.positions?.find(p => p.product === 'GO');
-      if (goPos) {
-        setWhatIfGoContracts(goPos.contracts);
-        setWhatIfGoSide(goPos.side);
-      }
-
-      setSyncToast(`⚡ ซิงค์พอร์ต TFEX จาก ${data.brokerName} สำเร็จ! อัปเดตสถานะเข้า What-If Simulator ทันที`);
-      setTimeout(() => setSyncToast(null), 6000);
-    } catch (err) {
-      setSettradeError(err.message);
-    } finally {
-      setSettradeLoading(false);
-    }
-  };
-
-  const disconnectSettrade = () => {
-    setSettradeConnected(false);
-    setSettradeAccount(null);
-    setSyncToast('ตัดการเชื่อมต่อพอร์ต Settrade แล้ว (กลับสู่โหมดจำลองพอร์ตทั่วไป)');
-    setTimeout(() => setSyncToast(null), 4000);
-  };
-
-
-
-  // Current product spec for single margin desk
-  const currentSpec = TFEX_SPECS[marginProduct] || TFEX_SPECS.S50;
-
-  // Single margin calculations
+  // Single margin shield calculations
   const totalIm = marginContracts * currentSpec.im;
   const totalMm = marginContracts * currentSpec.mm;
   const totalFm = marginContracts * currentSpec.fm;
-  const marginUsagePct = ((totalIm / marginEquity) * 100).toFixed(1);
-
-  // Buffer in points
-  const pointsToCall = marginContracts > 0
-    ? Math.max(0, (marginEquity - totalMm) / (marginContracts * currentSpec.multiplier))
-    : 0;
-
-  const pointsToForce = marginContracts > 0
-    ? Math.max(0, (marginEquity - totalFm) / (marginContracts * currentSpec.multiplier))
-    : 0;
-
-  const callPriceTrigger = marginSide === 'LONG'
-    ? (marginEntry - pointsToCall).toFixed(2)
-    : (marginEntry + pointsToCall).toFixed(2);
-
-  const forcePriceTrigger = marginSide === 'LONG'
-    ? (marginEntry - pointsToForce).toFixed(2)
-    : (marginEntry + pointsToForce).toFixed(2);
-
+  const marginUsagePct = marginEquity > 0 ? ((totalIm / marginEquity) * 100).toFixed(1) : '0.0';
+  const pointsToCall = marginContracts > 0 ? Math.max(0, (marginEquity - totalMm) / (marginContracts * currentSpec.multiplier)) : 0;
+  const pointsToForce = marginContracts > 0 ? Math.max(0, (marginEquity - totalFm) / (marginContracts * currentSpec.multiplier)) : 0;
+  const callPriceTrigger = marginSide === 'LONG' ? (marginEntry - pointsToCall).toFixed(2) : (marginEntry + pointsToCall).toFixed(2);
+  const forcePriceTrigger = marginSide === 'LONG' ? (marginEntry - pointsToForce).toFixed(2) : (marginEntry + pointsToForce).toFixed(2);
   const isDangerousLeverage = pointsToCall < 30 || Number(marginUsagePct) > 75;
   const isModerateLeverage = pointsToCall >= 30 && pointsToCall < 70;
 
-  // ─── What-If Multi-Asset Stress Calculations ───
-  const simS50PointDiff = whatIfS50Side === 'LONG' ? whatIfS50Shock : -whatIfS50Shock;
-  const simS50Pl = simS50PointDiff * whatIfS50Contracts * TFEX_SPECS.S50.multiplier;
+  // Multi-asset What-If stress calculation
+  const stressReport = useMemo(() => evaluateTfexPortfolioStress({
+    equityThb: whatIfEquity,
+    positions: [
+      { product: 'S50', symbol: specsMap.S50.symbol, side: whatIfS50Side, contracts: whatIfS50Contracts },
+      { product: 'GO', symbol: specsMap.GO.symbol, side: whatIfGoSide, contracts: whatIfGoContracts },
+      { product: 'SVF', symbol: specsMap.SVF.symbol, side: whatIfSvfSide, contracts: whatIfSvfContracts },
+      { product: 'USD', symbol: specsMap.USD.symbol, side: whatIfUsdSide, contracts: whatIfUsdContracts },
+    ],
+    shocks: { S50: whatIfS50Shock, GO: whatIfGoShock, SVF: whatIfSvfShock, USD: whatIfUsdShock },
+  }), [
+    whatIfEquity, specsMap,
+    whatIfS50Side, whatIfS50Contracts, whatIfS50Shock,
+    whatIfGoSide, whatIfGoContracts, whatIfGoShock,
+    whatIfSvfSide, whatIfSvfContracts, whatIfSvfShock,
+    whatIfUsdSide, whatIfUsdContracts, whatIfUsdShock,
+  ]);
 
-  const simGoPointDiff = whatIfGoSide === 'LONG' ? whatIfGoShock : -whatIfGoShock;
-  const simGoPl = simGoPointDiff * whatIfGoContracts * TFEX_SPECS.GO.multiplier;
+  // 2R Sizing calculations
+  const sizingResult = useMemo(() => calculateTfex2RSizing({
+    capitalThb: sizingCapital,
+    riskPct: sizingRiskPct,
+    slPoints: sizingSlPoints,
+    product: marginProduct,
+    entryPrice: Number.isFinite(currentSpec.futuresPrice) ? currentSpec.futuresPrice : null,
+    side: sizingSide,
+  }), [sizingCapital, sizingRiskPct, sizingSlPoints, marginProduct, currentSpec.futuresPrice, sizingSide]);
 
-  const simTotalPl = simS50Pl + simGoPl;
-  const simNewEquity = Math.max(0, whatIfEquity + simTotalPl);
-
-  const whatIfTotalIm = (whatIfS50Contracts * TFEX_SPECS.S50.im) + (whatIfGoContracts * TFEX_SPECS.GO.im);
-  const whatIfTotalMm = (whatIfS50Contracts * TFEX_SPECS.S50.mm) + (whatIfGoContracts * TFEX_SPECS.GO.mm);
-  const whatIfTotalFm = (whatIfS50Contracts * TFEX_SPECS.S50.fm) + (whatIfGoContracts * TFEX_SPECS.GO.fm);
-
-  const whatIfMarginUsagePct = simNewEquity > 0 ? ((whatIfTotalIm / simNewEquity) * 100).toFixed(1) : '999';
-  const whatIfBufferToCall = simNewEquity - whatIfTotalMm;
-  const whatIfBufferToForce = simNewEquity - whatIfTotalFm;
-  const isWhatIfCallTriggered = simNewEquity < whatIfTotalMm;
-  const isWhatIfForceTriggered = simNewEquity < whatIfTotalFm;
-
-  let deRiskAdvice = '';
-  if (isWhatIfCallTriggered) {
-    const deficit = Math.abs(whatIfBufferToCall);
-    const s50ToTrim = Math.min(whatIfS50Contracts, Math.ceil(deficit / (TFEX_SPECS.S50.im * 0.7)));
-    deRiskAdvice = `🚨 วิกฤต! พอร์ตจะโดน MARGIN CALL ทันที (เงินประกันขาด ${deficit.toLocaleString()} บาท) แนะนำปิด Long S50 ลงอย่างน้อย ${s50ToTrim} สัญญา หรือปิด GO 1 สัญญา เพื่อหยุดการขาดทุนและหลุดพ้นจากระดับ Margin Call ทันที!`;
-  } else if (Number(whatIfMarginUsagePct) > 65) {
-    deRiskAdvice = `⚠️ ความเสี่ยงเริ่มตึงตัว (Margin Usage ${whatIfMarginUsagePct}%): หากตลาดกระแทกตามสมมติฐานนี้ แนะนำ 'ลดสถานะ S50 ลง 2 สัญญา' (คืนเงินประกัน 21,700฿) หรือ 'ปิด GO 1 สัญญา' (คืนเงินประกัน 31,500฿) เพื่อดึง Margin Usage กลับมาต่ำกว่า 50% ให้ปลอดภัยต่อการเปิดกระโดด Gap ข้ามคืน!`;
-  } else {
-    deRiskAdvice = `✓ พอร์ตมีความปลอดภัยสูง: เงินทุนสำรองคงเหลือ ${Math.max(0, simNewEquity - whatIfTotalIm).toLocaleString()} บาท ยังรองรับการย่อตัวของ SET50 (${whatIfS50Shock >= 0 ? '+' : ''}${whatIfS50Shock} จุด) และทองคำ (${whatIfGoShock >= 0 ? '+' : ''}${whatIfGoShock}$) ได้โดยไม่โดน Margin Call`;
-  }
-
-  // Sizing calculations
-  const maxRiskTHB = (sizingCapital * (sizingRiskPct / 100));
-  const riskPerContractTHB = sizingSlPoints * currentSpec.multiplier;
-  const calculatedContracts = riskPerContractTHB > 0 ? Math.floor(maxRiskTHB / riskPerContractTHB) : 0;
-  const sizingImRequired = calculatedContracts * currentSpec.im;
-  const sizingImOk = sizingImRequired <= sizingCapital;
-
-  // Filtered options strikes
+  // Options Chain filters & dynamic metrics
   const filteredStrikes = useMemo(() => {
     if (optionsFilter === 'atm') {
-      return OPTIONS_STRIKES_DATA.filter(s => Math.abs(s.strike-(chainFeed.data?.underlyingPrice??NaN))<=25);
+      return OPTIONS_STRIKES_DATA.filter(s => Math.abs(s.strike - (chainFeed.data?.underlyingPrice ?? underlyingPrice ?? NaN)) <= 25);
     }
     if (optionsFilter === 'highOi') {
       return OPTIONS_STRIKES_DATA.filter(s => s.callOi >= 6000 || s.putOi >= 6000);
     }
     return OPTIONS_STRIKES_DATA;
-  }, [optionsFilter, chainFeed.data]);
+  }, [optionsFilter, OPTIONS_STRIKES_DATA, chainFeed.data, underlyingPrice]);
 
-  // Options sentiment metrics
-  const totalCallOi = chainFeed.data?.summary?.totalCallOi??NaN;
-  const totalPutOi = chainFeed.data?.summary?.totalPutOi??NaN;
+  const totalCallOi = chainFeed.data?.summary?.totalCallOi ?? NaN;
+  const totalPutOi = chainFeed.data?.summary?.totalPutOi ?? NaN;
+  const oiSum = Number.isFinite(totalCallOi) && Number.isFinite(totalPutOi) ? totalCallOi + totalPutOi : 0;
+  const callPct = oiSum > 0 ? Math.round((totalCallOi / oiSum) * 100) : 50;
+  const putPct = oiSum > 0 ? 100 - callPct : 50;
   const pcrRatio = valueText(chainFeed.data?.summary?.pcr);
-  const maxPainStrike = chainFeed.data?.summary?.maxPain??NaN;
-  const spotDistanceToMaxPain = valueText(maxPainStrike-(chainFeed.data?.underlyingPrice??NaN),1);
+  const maxPainStrike = chainFeed.data?.summary?.maxPain ?? NaN;
+  const spotDistanceToMaxPain = Number.isFinite(maxPainStrike) && Number.isFinite(underlyingPrice)
+    ? `${maxPainStrike - underlyingPrice >= 0 ? '+' : ''}${(maxPainStrike - underlyingPrice).toFixed(1)}`
+    : '—';
+
+  // Options Payoff Lab
+  const activePlaybook = useMemo(() => {
+    if (customLegs.length) {
+      return { id: 'custom', title: '🎯 กลยุทธ์ที่เลือกจาก Chain', subtitle: `${customLegs.length} ขาสัญญา (${optionSeries})`, legs: customLegs };
+    }
+    return buildPlaybookLegs(playbookId, OPTIONS_STRIKES_DATA, underlyingPrice);
+  }, [customLegs, playbookId, OPTIONS_STRIKES_DATA, underlyingPrice, optionSeries]);
+
+  const payoffModel = useMemo(
+    () => buildOptionsStrategyPayoff({
+      spotPrice: Number.isFinite(underlyingPrice) ? underlyingPrice : 1000,
+      legs: activePlaybook?.legs || [],
+      sigma: chainFeed.data?.sigma ?? 0.18,
+      dteDays: chainFeed.data?.dteDays ?? 30,
+    }),
+    [activePlaybook, underlyingPrice, chainFeed.data?.sigma, chainFeed.data?.dteDays]
+  );
+
+  async function saveAlertPrefs(draft) {
+    const res = await fetch('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'save_prefs', preferences: draft }),
+    });
+    if (!res.ok) throw new Error('SAVE_ALERTS_FAILED');
+    alertsFeed.reload();
+  }
+
+  async function addCustomPriceAlert(input) {
+    const res = await fetch('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'add_price_alert', ...input }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'ADD_ALERT_FAILED');
+    alertsFeed.reload();
+  }
+
+  async function deleteCustomPriceAlert(id) {
+    const res = await fetch('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_price_alert', id }),
+    });
+    if (!res.ok) throw new Error('DELETE_ALERT_FAILED');
+    alertsFeed.reload();
+  }
+
+  async function sendPlaybookTelegramNow(targetRoot) {
+    const res = await fetch('/api/tfex/alerts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'send_telegram_now', root: targetRoot || intelProduct }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'SEND_TG_FAILED');
+    alertsFeed.reload();
+    return data;
+  }
+
+  function jumpToSection(sectionId) {
+    if (activeTab !== 'intelligence') {
+      setActiveTab('intelligence');
+      setTimeout(() => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+    } else {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function handleJumpToOptionsStrategy(strategyId) {
+    setCustomLegs([]);
+    setPlaybookId(strategyId || 'bull-put-credit');
+    jumpToSection('tfex-options-section');
+  }
+
+  async function handleSyncJournalLive() {
+    setSyncBusy(true);
+    try {
+      await postJournal({ action: 'sync-live' }, 'ซิงก์ราคาสดกับแผนใน Trade Journal เรียบร้อยแล้ว ✓');
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  // Journal plans & live mark-to-market summary
+  const plans = journalFeed.data?.plans || [];
+  const journalSummary = useMemo(() => summarizeTfexPlans(plans, quotePriceMap), [plans, quotePriceMap]);
+
+  async function postJournal(body, successMsg) {
+    setJournalBusy(true);
+    setJournalError('');
+    setJournalNotice('');
+    try {
+      const response = await fetch('/api/tfex/journal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        const msgMap = {
+          LOGIN_REQUIRED: 'กรุณาเข้าสู่ระบบด้วย LINE ก่อนบันทึกข้อมูล',
+          MEMBERSHIP_REQUIRED: 'สิทธิ PRO VIP เท่านั้นที่บันทึก Trade Journal และ Risk Profile บนคลาวด์ได้',
+          DEMO_READ_ONLY: 'โหมด Demo อ่านได้อย่างเดียว ไม่สามารถบันทึกลงฐานข้อมูล',
+          INVALID_TFEX_SYMBOL: 'รหัสสัญญา TFEX ไม่ถูกต้อง',
+          INVALID_ENTRY_PRICE: 'กรุณาระบุราคาเข้าที่มากกว่า 0',
+          EXIT_PRICE_REQUIRED: 'กรุณาระบุราคาปิดสถานะเพื่อคำนวณกำไร/ขาดทุน',
+        };
+        setJournalError(msgMap[payload.error] || payload.error || 'บันทึกไม่สำเร็จ');
+        return false;
+      }
+      setJournalNotice(successMsg);
+      journalFeed.reload();
+      return true;
+    } catch {
+      setJournalError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่');
+      return false;
+    } finally {
+      setJournalBusy(false);
+    }
+  }
+
+  async function saveRiskProfileToCloud() {
+    await postJournal(
+      {
+        action: 'save-risk-profile',
+        equityThb: sizingCapital,
+        riskPct: sizingRiskPct,
+        defaultProduct: marginProduct,
+        slPoints: sizingSlPoints,
+        whatIf: {
+          equityThb: whatIfEquity,
+          s50Side: whatIfS50Side,
+          s50Contracts: whatIfS50Contracts,
+          goSide: whatIfGoSide,
+          goContracts: whatIfGoContracts,
+          svfSide: whatIfSvfSide,
+          svfContracts: whatIfSvfContracts,
+          usdSide: whatIfUsdSide,
+          usdContracts: whatIfUsdContracts,
+          s50Shock: whatIfS50Shock,
+          goShock: whatIfGoShock,
+          svfShock: whatIfSvfShock,
+          usdShock: whatIfUsdShock,
+        },
+      },
+      'บันทึกโปรไฟล์ความเสี่ยงและพอร์ต What-If ลงคลาวด์แล้ว ✓'
+    );
+  }
+
+  async function quickSaveFuturesPlan(spec, side = 'LONG', strategyTag = '2R_PLAN') {
+    const entry = Number.isFinite(spec.futuresPrice) && spec.futuresPrice > 0 ? Number(spec.futuresPrice.toFixed(2)) : null;
+    if (!entry) {
+      setJournalForm(prev => ({ ...prev, symbol: spec.symbol, side, strategyTag }));
+      setActiveTab('journal');
+      setJournalNotice(`เลือก ${spec.symbol} แล้ว กรอกราคาเข้าเพื่อบันทึกแผนลง Journal`);
+      return;
+    }
+    const slDist = spec.root === 'S50' ? 5 : spec.root === 'GO' ? 8 : spec.root === 'SVF' ? 0.4 : 0.2;
+    const dir = side === 'SHORT' ? -1 : 1;
+    const ok = await postJournal(
+      {
+        action: 'create-plan',
+        symbol: spec.symbol,
+        side,
+        contracts: 1,
+        entryPrice: entry,
+        stopLoss: Number((entry - dir * slDist).toFixed(2)),
+        targetPrice: Number((entry + dir * slDist * 2).toFixed(2)),
+        status: 'planned',
+        strategyTag,
+        notes: `บันทึกจาก Futures Matrix (${spec.name})`,
+      },
+      `บันทึกแผน ${side} ${spec.symbol} ลง Trade Journal แล้ว ✓`
+    );
+    if (ok) setActiveTab('journal');
+  }
+
+  function addOptionLeg(strike, type, price) {
+    const cleanPrice = Number.isFinite(price) && price >= 0 ? price : 5;
+    const legLabel = `${type === 'CALL' ? 'C' : 'P'}${strike}`;
+    setSelectedStrategy(`Long ${type === 'CALL' ? 'Call' : 'Put'} ${optionSeries}${legLabel} @ ${valueText(cleanPrice, 1)} จุด`);
+    setCustomLegs(prev => [
+      ...prev.slice(-3),
+      { type, action: 'BUY', strike, premium: cleanPrice, qty: 1, fromLiveChain: Number.isFinite(price) },
+    ]);
+  }
+
+  function loadOpenPlansToWhatIf() {
+    const openPlans = plans.filter(p => p.status === 'open');
+    if (!openPlans.length) {
+      setJournalError('ยังไม่มีรายการสถานะ OPEN ใน Trade Journal');
+      return;
+    }
+    const sumSide = root => {
+      const matched = openPlans.filter(p => p.product === root);
+      const net = matched.reduce((acc, p) => acc + (p.side === 'SHORT' ? -p.contracts : p.contracts), 0);
+      return { side: net < 0 ? 'SHORT' : 'LONG', contracts: Math.abs(net) };
+    };
+    const s50 = sumSide('S50');
+    const go = sumSide('GO');
+    const svf = sumSide('SVF');
+    const usd = sumSide('USD');
+    setWhatIfS50Side(s50.side); setWhatIfS50Contracts(s50.contracts);
+    setWhatIfGoSide(go.side); setWhatIfGoContracts(go.contracts);
+    setWhatIfSvfSide(svf.side); setWhatIfSvfContracts(svf.contracts);
+    setWhatIfUsdSide(usd.side); setWhatIfUsdContracts(usd.contracts);
+    setJournalNotice(`ซิงค์สถานะ OPEN ${openPlans.length} รายการจาก Journal เข้า Simulator แล้ว ✓`);
+  }
 
   return (
     <section className={styles.terminal} aria-label="TFEX and SET50 Options Terminal">
       <div role="status" className={styles.optionsToolbar}>
-        <span>{quoteFeed.busy?'กำลังโหลดราคา TFEX…':quoteFeed.error?'โหลดราคาไม่ได้: '+quoteFeed.error:'TFEX Open API · ได้รับ '+(quoteFeed.data?.receivedAt||'รอข้อมูล')+' · ดูเวลาอ้างอิงจากผู้ให้บริการ'}</span>
-        <button type="button" onClick={()=>{quoteFeed.reload();chainFeed.reload();}}>โหลดราคาล่าสุด</button>
+        <span>
+          {quoteFeed.busy
+            ? 'กำลังโหลดราคา TFEX…'
+            : quoteFeed.error
+              ? 'โหลดราคาไม่ได้: ' + quoteFeed.error
+              : 'TFEX Open API · ได้รับ ' + (quoteFeed.data?.receivedAt || 'รอข้อมูล') + ' · ดูเวลาอ้างอิงจากผู้ให้บริการ'}
+        </span>
+        <button type="button" onClick={() => { quoteFeed.reload(); chainFeed.reload(); journalFeed.reload(); }}>
+          โหลดราคาล่าสุด
+        </button>
       </div>
-      {chainFeed.error&&<p role="alert">Options Chain: {chainFeed.error}</p>}
+      {chainFeed.error && <p role="alert">Options Chain: {chainFeed.error}</p>}
+      {journalNotice && (
+        <div className={styles.toastBanner} role="status">
+          <span>{journalNotice}</span>
+          <button type="button" onClick={() => setJournalNotice('')} style={{ marginLeft: 'auto', background: 'transparent', border: 0, color: '#ecfdf5', cursor: 'pointer', fontWeight: 700 }}>✕</button>
+        </div>
+      )}
+      {journalError && (
+        <div className={styles.toastBanner} role="alert" style={{ background: 'linear-gradient(135deg, #7f1d1d, #991b1b)' }}>
+          <span>{journalError}</span>
+          <button type="button" onClick={() => setJournalError('')} style={{ marginLeft: 'auto', background: 'transparent', border: 0, color: '#fee2e2', cursor: 'pointer', fontWeight: 700 }}>✕</button>
+        </div>
+      )}
+
       {/* ─── Header & Contract Selector ─── */}
       <div className={styles.header}>
         <div className={styles.brand}>
           <div className={styles.eyebrow}>
             <span className={styles.eyebrowDot} />
-            TFEX &amp; SET50 OPTIONS PRO TERMINAL
+            NUGAOM DERIVATIVES DESK · SET50 &amp; GOLD ONLINE
           </div>
           <h2 className={styles.title}>
-            <span>⚡ ศูนย์บัญชาการอนุพันธ์และออปชัน</span>
-            <span className={styles.titleBadge}>Real API Feed</span>
+            <span>ศูนย์บัญชาการ TFEX &amp; Options</span>
+            <span className={styles.titleBadge}>{hasLiveQuotes ? 'SETTRADE LIVE' : marketLocked ? 'PREVIEW' : 'INSTITUTIONAL DESK'}</span>
           </h2>
-          <div className={styles.headerMetricsRow}>
-            <span className={styles.headerMetricPill}>Options Chain</span>
-            <span className={styles.headerMetricPill}>PCR {pcrRatio}</span>
-            <span className={styles.headerMetricPill}>Max Pain {valueText(maxPainStrike,0)} · {chainFeed.data?.summary?.covered??0} strikes</span>
-            <span className={styles.headerMetricPill}>Margin Shield</span>
-            <span className={styles.headerMetricPill}>2R Sizing</span>
-          </div>
         </div>
 
         {/* Contract Ticker Strip */}
         <div className={styles.contractChips} role="group" aria-label="เลือกสัญญาซื้อขาย TFEX">
-          {Object.values(TFEX_SPECS).map(item => {
+          {Object.values(specsMap).map(item => {
             const isActive = selectedSymbol === item.symbol;
             return (
               <button
                 key={item.symbol}
                 type="button"
                 className={`${styles.contractChip} ${isActive ? styles.contractChipActive : ''}`}
-                onClick={() => onSelect && onSelect({ symbol: item.symbol, name: item.name, id: 'tfex' })}
-                title={`เปิดดูกราฟและข้อมูลสัญญา ${item.symbol}`}
+                onClick={() => {
+                  onSelect?.({ symbol: item.symbol, name: item.name, id: 'tfex' });
+                }}
+                title={`เปิดดูกราฟและราคาจริงสัญญา ${item.symbol}`}
               >
                 <span className={styles.chipSymbol}>{item.symbol}</span>
-                <span className={styles.chipPrice}>{valueText(item.futuresPrice)}</span>
+                <span className={styles.chipPrice}>{valueText(item.futuresPrice, item.root === 'USD' || item.root === 'SVF' ? 2 : 1)}</span>
                 <span className={item.isUp ? styles.chipChangeUp : styles.chipChangeDown}>
                   {item.changePercent}
                 </span>
@@ -366,350 +603,416 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
         </div>
       </div>
 
-      {/* ─── Cyber Command Bar (Navigation Tabs) ─── */}
+      {/* ─── Institutional Command Bar (4 Distinct Non-Overlapping Tabs) ─── */}
       <nav className={styles.commandBar} aria-label="เมนูระบบเทอร์มินัล TFEX">
         <div className={styles.commandTabsGroup}>
-          <button
-            type="button"
-            className={`${styles.commandTab} ${activeTab === 'options' ? styles.commandTabActive : ''}`}
-            onClick={() => setActiveTab('options')}
-          >
+          <button type="button" className={`${styles.commandTab} ${activeTab === 'intelligence' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('intelligence')}>
             <div className={styles.commandTabHeader}>
-              <span className={styles.commandTabIcon}>◈</span>
-              <span className={styles.commandTabTitle}>Options Chain</span>
-              <span className={styles.commandTabBadge}>PCR {pcrRatio}</span>
+              <span className={styles.commandTabIcon} style={{ color: '#34d399' }}>●</span>
+              <span className={styles.commandTabTitle}>War Room ครบวงจร</span>
+              <span className={styles.commandTabBadge}>AI</span>
             </div>
           </button>
 
-          <button
-            type="button"
-            className={`${styles.commandTab} ${activeTab === 'margin' ? styles.commandTabActive : ''}`}
-            onClick={() => setActiveTab('margin')}
-          >
+          <button type="button" className={`${styles.commandTab} ${activeTab === 'alerts' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('alerts')}>
+            <div className={styles.commandTabHeader}>
+              <span className={styles.commandTabIcon} style={{ color: '#38bdf8' }}>🔔</span>
+              <span className={styles.commandTabTitle}>แจ้งเตือน Telegram</span>
+            </div>
+          </button>
+
+          <button type="button" className={`${styles.commandTab} ${activeTab === 'margin' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('margin')}>
             <div className={styles.commandTabHeader}>
               <span className={styles.commandTabIcon} style={{ color: '#22d3ee' }}>⚡</span>
-              <span className={styles.commandTabTitle}>What-If Simulator</span>
-              <span className={styles.commandTabBadge}>
-                <span className={styles.livePulseDot} />
-                Live Lab
-              </span>
+              <span className={styles.commandTabTitle}>What-If Lab</span>
             </div>
           </button>
 
-          <button
-            type="button"
-            className={`${styles.commandTab} ${activeTab === 'futures' ? styles.commandTabActive : ''}`}
-            onClick={() => setActiveTab('futures')}
-          >
-            <div className={styles.commandTabHeader}>
-              <span className={styles.commandTabIcon} style={{ color: '#38bdf8' }}>▲</span>
-              <span className={styles.commandTabTitle}>Futures Matrix</span>
-              <span className={styles.commandTabBadge}>ราคาจาก TFEX</span>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            className={`${styles.commandTab} ${activeTab === 'sizing' ? styles.commandTabActive : ''}`}
-            onClick={() => setActiveTab('sizing')}
-          >
+          <button type="button" className={`${styles.commandTab} ${activeTab === 'sizing' ? styles.commandTabActive : ''}`} onClick={() => setActiveTab('sizing')}>
             <div className={styles.commandTabHeader}>
               <span className={styles.commandTabIcon} style={{ color: '#10b981' }}>⌖</span>
-              <span className={styles.commandTabTitle}>2R Sizing Desk</span>
-              <span className={styles.commandTabBadge}>{calculatedContracts} สัญญา</span>
+              <span className={styles.commandTabTitle}>2R Sizing</span>
+              <span className={styles.commandTabBadge}>{sizingResult.safeContracts}</span>
             </div>
           </button>
-        </div>
-
-        {/* Right side quick action indicator in Command Bar */}
-        <div className={styles.commandBarGatewayPill}>
-          {settradeConnected ? (
-            <div className={styles.gatewayConnectedPill} onClick={() => setShowSettradeModal(true)}>
-              <span className={styles.livePulseDotGreen} />
-              <div className={styles.gatewayPillText}>
-                <b>{settradeAccount?.brokerName?.split(' ')[0] || 'TRINITY'}</b>
-                <span>{settradeAccount?.accountNo || 'ACTIVE'}</span>
-              </div>
-              <span className={styles.gatewayEquityChip}>{settradeAccount?.equity?.toLocaleString()} ฿</span>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className={styles.gatewayConnectBtn}
-              onClick={() => setShowSettradeModal(true)}
-            >
-              <span>🔑</span>
-              <span>ต่อโบรค (BYOK)</span>
-              <span className={styles.gatewayBadge022}>022 / 003 / 032</span>
-            </button>
-          )}
         </div>
       </nav>
 
-      {/* ─── TAB 1: SET50 OPTIONS CHAIN & VOLATILITY DESK ─── */}
-      {activeTab === 'options' && (
-        <div className={styles.optionsDesk}>
-          {/* Sentiment Barometers Row */}
-          <div className={styles.barometerGrid}>
-            <div className={styles.barometerCard}>
-              <div className={styles.barometerHeader}>
-                <span className={styles.barometerTitle}>Put/Call Ratio (PCR)</span>
-                <span className={`${styles.barometerTag} ${styles.barometerTagBull}`}>Bullish Hedging</span>
-              </div>
-              <div className={styles.barometerValue}>{pcrRatio}</div>
-              <div className={styles.pcrMeter}>
-                <div className={styles.pcrSegmentCall} style={{ width: '46%' }} title="Call OI (46%)" />
-                <div className={styles.pcrSegmentPut} style={{ width: '54%' }} title="Put OI (54%)" />
-              </div>
-              <p className={styles.barometerDesc}>
-                Put {valueText(totalPutOi)} / Call {valueText(totalCallOi)} · สถาบันตั้งรับแนวรับ
-              </p>
-            </div>
+      {/* ─── SECTION 1: 3-COLUMN LIVE WAR ROOM (News Left · Real KLineChart Pro Center + AI Scan · AI Plan Right) ─── */}
+      {activeTab === 'intelligence' && (
+        <TfexWarRoom
+          product={intelProduct}
+          snapshot={activeSnapshotFeed.data?.snapshot || null}
+          loading={activeSnapshotFeed.busy && !activeSnapshotFeed.data?.snapshot}
+          onRefresh={() => activeSnapshotFeed.reload()}
+          journalBusy={journalBusy}
+          canSendTelegram={Boolean(alertsFeed.data?.canSendTelegramNow && alertsFeed.data?.telegramConfigured)}
+          onSendTelegram={sendPlaybookTelegramNow}
+          onJumpToOptionsStrategy={handleJumpToOptionsStrategy}
+          onSavePlanToJournal={async (planInput) => {
+            const ok = await postJournal(
+              { action: 'create-plan', ...planInput },
+              `ส่งแผน AI (${planInput.side} ${planInput.symbol} @ ${planInput.entryPrice}) ลง Journal แล้ว ✓ ระบบจะตามผลแตะโซนอัตโนมัติ`,
+            );
+            if (ok) {
+              setTimeout(() => document.getElementById('tfex-journal-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+            }
+          }}
+        />
+      )}
 
-            <div className={styles.barometerCard}>
-              <div className={styles.barometerHeader}>
-                <span className={styles.barometerTitle}>Max Pain Strike</span>
-                <span className={`${styles.barometerTag} ${styles.barometerTagNeutral}`}>Pin Magnet</span>
-              </div>
-              <div className={styles.barometerValue}>{valueText(maxPainStrike,1)} <small style={{ fontSize: '13px', color: '#94a3b8' }}>จุด</small></div>
-              <p className={styles.barometerDesc}>
-                จุดดึงดูดฝั่ง Option Sellers (ห่างจากดัชนีปัจจุบัน +{spotDistanceToMaxPain} จุด)
-              </p>
-            </div>
-
-            <div className={styles.barometerCard}>
-              <div className={styles.barometerHeader}>
-                <span className={styles.barometerTitle}>Underlying Index Spread</span>
-                <span className={`${styles.barometerTag} ${styles.barometerTagNeutral}`}>Contango</span>
-              </div>
-              <div className={styles.barometerValue}>+1.40 <small style={{ fontSize: '13px', color: '#94a3b8' }}>จุด</small></div>
-              <p className={styles.barometerDesc}>
-                S50Z26 vs Cash (892.80) · สภาพคล่อง Contango ปกติ
-              </p>
+      {/* ─── SECTION 2: FUTURES MATRIX (Directly below War Room) ─── */}
+      {(activeTab === 'intelligence' || activeTab === 'futures') && (
+        <div id="tfex-futures-section" className={styles.futuresDesk}>
+          <div className={styles.sectionDividerHead}>
+            <div>
+              <h3>▲ Futures Matrix · 4 สินค้าหลัก TFEX (S50 · ทองคำ · เงิน · ดอลลาร์)</h3>
+              <small>คลิกเปิดกราฟด้านบน หรือกด &ldquo;บันทึกแผน&rdquo; เพื่อเชื่อมเข้า Trade Journal &amp; เก็บสถิติอัตโนมัติ</small>
             </div>
           </div>
 
-          {/* Options Filter Controls */}
-          <div className={styles.optionsControls}>
-            <div className={styles.optionsFilterGroup}>
-              <label>ฟิลเตอร์ Strike:</label>
-              <button
-                type="button"
-                className={`${styles.filterPillBtn} ${optionsFilter === 'atm' ? styles.filterPillBtnActive : ''}`}
-                onClick={() => setOptionsFilter('atm')}
-              >
-                ใกล้ราคาตลาด (ATM ±20 จุด)
-              </button>
-              <button
-                type="button"
-                className={`${styles.filterPillBtn} ${optionsFilter === 'highOi' ? styles.filterPillBtnActive : ''}`}
-                onClick={() => setOptionsFilter('highOi')}
-              >
-                เน้นสภาพคล่อง (High OI)
-              </button>
-              <button
-                type="button"
-                className={`${styles.filterPillBtn} ${optionsFilter === 'all' ? styles.filterPillBtnActive : ''}`}
-                onClick={() => setOptionsFilter('all')}
-              >
-                แสดง Strike ที่โหลด
-              </button>
-            </div>
+          <div className={styles.futuresGrid}>
+            {[
+              { key: 'S50', slDist: 5, slLabel: '-5.0 pt (-1,000฿)', tp1Label: '+10.0 pt (+2,000฿)', tp2Label: '+15.0 pt (+3,000฿)', side: 'LONG' },
+              { key: 'GO', slDist: 8, slLabel: '-8.0$ (-2,400฿)', tp1Label: '+16.0$ (+4,800฿)', tp2Label: '+24.0$ (+7,200฿)', side: 'LONG' },
+              { key: 'SVF', slDist: 0.4, slLabel: '-0.40$ (-1,200฿)', tp1Label: '+0.80$ (+2,400฿)', tp2Label: '+1.20$ (+3,600฿)', side: 'LONG' },
+              { key: 'USD', slDist: 0.2, slLabel: '-0.20 pt (-200฿)', tp1Label: '+0.40 pt (+400฿)', tp2Label: '+0.60 pt (+600฿)', side: 'SHORT' },
+            ].map(({ key, slDist, slLabel, tp1Label, tp2Label, side }) => {
+              const spec = specsMap[key];
+              const price = spec.futuresPrice;
+              const dir = side === 'SHORT' ? -1 : 1;
+              return (
+                <div key={key} className={styles.futuresCard}>
+                  <div className={styles.futuresCardHeader}>
+                    <div className={styles.futuresTitleGroup}>
+                      <strong>{spec.symbol} · {spec.name}</strong>
+                      <small>ตัวคูณ {spec.multiplier.toLocaleString('en-US')} บาท · Tick {spec.tickSize} ({spec.tickValueTHB}฿) · IM {spec.im.toLocaleString('en-US')}฿</small>
+                    </div>
+                    <span className={`${styles.biasPill} ${spec.isUp ? styles.biasPillBull : styles.biasPillBear}`}>
+                      {spec.changePercent}
+                    </span>
+                  </div>
 
+                  <div className={styles.planLevelsGrid}>
+                    <div className={styles.planCol}>
+                      <span className={styles.planLabel}>ราคาล่าสุด (ENTRY)</span>
+                      <span className={styles.planPrice}>{valueText(price)}</span>
+                      <span className={styles.planBaht}>{spec.unit}</span>
+                    </div>
+                    <div className={styles.planCol}>
+                      <span className={styles.planLabel}>STOP LOSS (1R)</span>
+                      <span className={`${styles.planPrice} ${styles.planRisk}`}>{valueText(price - dir * slDist)}</span>
+                      <span className={styles.planBaht}>{slLabel}</span>
+                    </div>
+                    <div className={styles.planCol}>
+                      <span className={styles.planLabel}>TARGET 1 (2R)</span>
+                      <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(price + dir * slDist * 2)}</span>
+                      <span className={styles.planBaht}>{tp1Label}</span>
+                    </div>
+                    <div className={styles.planCol}>
+                      <span className={styles.planLabel}>TARGET 2 (3R)</span>
+                      <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(price + dir * slDist * 3)}</span>
+                      <span className={styles.planBaht}>{tp2Label}</span>
+                    </div>
+                  </div>
+
+                  <div className={styles.futuresCardFooter}>
+                    <span>Vol: <b>{valueText(spec.volume, 0)}</b></span>
+                    <span>OI: <b>{valueText(spec.openInterest, 0)}</b></span>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button type="button" className={styles.actionBtnGhost} onClick={() => quickSaveFuturesPlan(spec, side)}>
+                        📒 บันทึกแผนลง Journal
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.filterPillBtn}
+                        onClick={() => {
+                          onSelect?.({ symbol: spec.symbol, name: spec.name, id: 'tfex' });
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                      >
+                        เปิดบนกราฟกลาง ↑
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ─── SECTION 3: 7-STRATEGY SET50 OPTIONS LAB (Options Chain table shown only when real live option quotes are connected) ─── */}
+      {(activeTab === 'intelligence' || activeTab === 'options') && (
+        <div id="tfex-options-section" className={styles.optionsDesk}>
+          <div className={styles.sectionDividerHead}>
+            <div>
+              <h3>
+                {!chainFeed.data?.isTheoretical && OPTIONS_STRIKES_DATA.length > 0
+                  ? '◈ SET50 Options Chain สด & 7 กลยุทธ์ยอดนิยม'
+                  : '◈ 7 กลยุทธ์ SET50 Options ยอดนิยม · Payoff Lab'}
+              </h3>
+              <small>
+                {!chainFeed.data?.isTheoretical && OPTIONS_STRIKES_DATA.length > 0
+                  ? 'ราคาพรีเมียมจากฟีด Options Chain จริง (ตัวคูณ 200 บาท/จุด)'
+                  : `จำลองขาและโอกาสชนะ (POP%) จาก SET50 สด (IV ${chainFeed.data?.ivPct ?? '—'}% · คงเหลือ ${chainFeed.data?.dteDays ?? '—'} วัน · กริด 25 จุด)`}
+              </small>
+            </div>
             <div className={styles.underlyingSpot}>
-              <span>ราคา Futures อ้างอิง:</span>
-              <span className={styles.spotPill}>{valueText(chainFeed.data?.underlyingPrice)} จุด</span>
+              <span>SET50 อ้างอิง:</span>
+              <span className={styles.spotPill}>{valueText(underlyingPrice, 1)} จุด</span>
               <span>ซีรีส์: <b>{optionSeries}</b></span>
             </div>
           </div>
 
-          {/* Options Chain Matrix */}
-          <div className={styles.chainTableWrapper}>
-            <table className={styles.chainTable} aria-label="ตาราง Options Chain สัญญา SET50 Index Options">
-              <thead>
-                <tr>
-                  <th colSpan={6} className={styles.thCallGroup}>CALL OPTIONS (สิทธิซื้อ)</th>
-                  <th rowSpan={2} className={styles.thStrikeGroup}>STRIKE (จุด)</th>
-                  <th colSpan={6} className={styles.thPutGroup}>PUT OPTIONS (สิทธิขาย)</th>
-                </tr>
-                <tr>
-                  <th className={styles.thCallGroup}>IV%</th>
-                  <th className={styles.thCallGroup}>OI</th>
-                  <th className={styles.thCallGroup}>Vol</th>
-                  <th className={styles.thCallGroup}>Bid / Ask</th>
-                  <th className={styles.thCallGroup}>ราคา (จุด)</th>
-                  <th className={styles.thCallGroup}>คำสั่ง</th>
+          {!chainFeed.data?.isTheoretical && OPTIONS_STRIKES_DATA.length > 0 && (
+            <>
+              <div className={styles.optionsControls}>
+                <div className={styles.optionsFilterGroup}>
+                  <label>ฟิลเตอร์ Strike:</label>
+                  <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'all' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('all')}>
+                    ครบ 7 Strikes (ATM ±75 จุด)
+                  </button>
+                  <button type="button" className={`${styles.filterPillBtn} ${optionsFilter === 'atm' ? styles.filterPillBtnActive : ''}`} onClick={() => setOptionsFilter('atm')}>
+                    ใกล้ราคาตลาด (ATM ±25 จุด)
+                  </button>
+                </div>
+              </div>
 
-                  <th className={styles.thPutGroup}>คำสั่ง</th>
-                  <th className={styles.thPutGroup}>ราคา (จุด)</th>
-                  <th className={styles.thPutGroup}>Bid / Ask</th>
-                  <th className={styles.thPutGroup}>Vol</th>
-                  <th className={styles.thPutGroup}>OI</th>
-                  <th className={styles.thPutGroup}>IV%</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredStrikes.map(row => {
-                  const isCallItm = row.strike < (chainFeed.data?.underlyingPrice??NaN);
-                  const isPutItm = row.strike > (chainFeed.data?.underlyingPrice??NaN);
-                  return (
-                    <tr key={row.strike} className={row.isAtm ? styles.atmRow : ''}>
-                      {/* CALL SIDE */}
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callIv)}%</td>
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callOi)}</td>
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callVol)}</td>
-                      <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callBid)} / {valueText(row.callAsk)}</td>
-                      <td className={isCallItm ? styles.callItm : ''}>
-                        <strong style={{ color: '#34d399' }}>{valueText(row.callPrice,1)}</strong>
-                      </td>
-                      <td className={isCallItm ? styles.callItm : ''}>
-                        <button
-                          type="button"
-                          className={`${styles.actionBtnMini} ${styles.actionBtnCall}`}
-                          onClick={() => setSelectedStrategy(`Long Call S50Z26C${row.strike} @ ${row.callPrice} จุด`)}
-                        >
-                          Long C
-                        </button>
-                      </td>
-
-                      {/* STRIKE PRICE */}
-                      <td className={styles.strikeCell}>
-                        {row.strike}
-                        {row.isAtm && <span className={styles.atmBadge}>★ ATM</span>}
-                        {row.isMaxPain && <span className={styles.atmBadge} style={{ color: '#ec4899' }}>● MAX PAIN</span>}
-                      </td>
-
-                      {/* PUT SIDE */}
-                      <td className={isPutItm ? styles.putItm : ''}>
-                        <button
-                          type="button"
-                          className={`${styles.actionBtnMini} ${styles.actionBtnPut}`}
-                          onClick={() => setSelectedStrategy(`Long Put S50Z26P${row.strike} @ ${row.putPrice} จุด`)}
-                        >
-                          Long P
-                        </button>
-                      </td>
-                      <td className={isPutItm ? styles.putItm : ''}>
-                        <strong style={{ color: '#fb7185' }}>{valueText(row.putPrice,1)}</strong>
-                      </td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putBid)} / {valueText(row.putAsk)}</td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putVol)}</td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putOi)}</td>
-                      <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putIv)}%</td>
+              <div className={styles.chainTableWrapper}>
+                <table className={styles.chainTable} aria-label="ตาราง Options Chain สัญญา SET50 Index Options">
+                  <thead>
+                    <tr>
+                      <th colSpan={6} className={styles.thCallGroup}>CALL OPTIONS (สิทธิซื้อ)</th>
+                      <th rowSpan={2} className={styles.thStrikeGroup}>STRIKE (จุด)</th>
+                      <th colSpan={6} className={styles.thPutGroup}>PUT OPTIONS (สิทธิขาย)</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                    <tr>
+                      <th className={styles.thCallGroup}>IV%</th>
+                      <th className={styles.thCallGroup}>OI</th>
+                      <th className={styles.thCallGroup}>Vol</th>
+                      <th className={styles.thCallGroup}>Bid / Ask</th>
+                      <th className={styles.thCallGroup}>พรีเมียม (จุด)</th>
+                      <th className={styles.thCallGroup}>เลือกขา</th>
+                      <th className={styles.thPutGroup}>เลือกขา</th>
+                      <th className={styles.thPutGroup}>พรีเมียม (จุด)</th>
+                      <th className={styles.thPutGroup}>Bid / Ask</th>
+                      <th className={styles.thPutGroup}>Vol</th>
+                      <th className={styles.thPutGroup}>OI</th>
+                      <th className={styles.thPutGroup}>IV%</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredStrikes.map(row => {
+                      const isCallItm = row.strike < (underlyingPrice ?? NaN);
+                      const isPutItm = row.strike > (underlyingPrice ?? NaN);
+                      return (
+                        <tr key={row.strike} className={row.isAtm ? styles.atmRow : ''}>
+                          <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callIv, 1)}%</td>
+                          <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callOi, 0)}</td>
+                          <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callVol, 0)}</td>
+                          <td className={isCallItm ? styles.callItm : ''}>{valueText(row.callBid, 1)} / {valueText(row.callAsk, 1)}</td>
+                          <td className={isCallItm ? styles.callItm : ''}><strong style={{ color: '#34d399' }}>{valueText(row.callPrice, 1)}</strong></td>
+                          <td className={isCallItm ? styles.callItm : ''}>
+                            <button type="button" className={`${styles.actionBtnMini} ${styles.actionBtnCall}`} onClick={() => addOptionLeg(row.strike, 'CALL', row.callPrice)}>
+                              + Call
+                            </button>
+                          </td>
+                          <td className={styles.strikeCell}>
+                            {row.strike}
+                            {row.isAtm && <span className={styles.atmBadge}>★ ATM</span>}
+                          </td>
+                          <td className={isPutItm ? styles.putItm : ''}>
+                            <button type="button" className={`${styles.actionBtnMini} ${styles.actionBtnPut}`} onClick={() => addOptionLeg(row.strike, 'PUT', row.putPrice)}>
+                              + Put
+                            </button>
+                          </td>
+                          <td className={isPutItm ? styles.putItm : ''}><strong style={{ color: '#fb7185' }}>{valueText(row.putPrice, 1)}</strong></td>
+                          <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putBid, 1)} / {valueText(row.putAsk, 1)}</td>
+                          <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putVol, 0)}</td>
+                          <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putOi, 0)}</td>
+                          <td className={isPutItm ? styles.putItm : ''}>{valueText(row.putIv, 1)}%</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
 
-          {/* Strategy Selection Toast if clicked */}
           {selectedStrategy && (
-            <div style={{
-              background: 'rgba(34, 211, 238, 0.15)',
-              border: '1px solid #22d3ee',
-              borderRadius: '10px',
-              padding: '10px 16px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontSize: '12px'
-            }}>
-              <span>📌 เลือกกลยุทธ์: <b>{selectedStrategy}</b> (ตัวคูณ 200 บาท/จุด)</span>
-              <button
-                type="button"
-                onClick={() => setSelectedStrategy(null)}
-                style={{ background: 'transparent', border: 0, color: '#22d3ee', cursor: 'pointer', fontWeight: 800 }}
-              >
-                ✕ ปิด
+            <div style={{ background: 'rgba(34, 211, 238, 0.15)', borderRadius: '10px', padding: '10px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
+              <span>📌 เลือกขาเอง: <b>{selectedStrategy}</b> (ตัวคูณ 200 บาท/จุด)</span>
+              <button type="button" onClick={() => { setSelectedStrategy(null); setCustomLegs([]); }} style={{ background: 'transparent', border: 0, color: '#22d3ee', cursor: 'pointer', fontWeight: 800 }}>
+                ✕ ล้างขาที่เลือก
               </button>
             </div>
           )}
 
-          {/* Options Strategy Playbook */}
+          {/* 7 Institutional Options Strategies + Exact Legs & Premium Breakdown */}
           <div className={styles.playbookSection}>
             <div className={styles.playbookHeader}>
-              <h3>💡 Options Playbook · กลยุทธ์ยอดนิยม</h3>
-              <small style={{ color: '#94a3b8' }}>200 บาท/จุด</small>
+              <h3>💡 เลือกกลยุทธ์ Options ยอดนิยม (กดแล้วเห็นขาที่เข้า + พรีเมียม + โอกาสชนะ POP% ทันที)</h3>
+              <small style={{ color: '#94a3b8' }}>กลุ่ม Credit Spread &amp; Iron Condor ได้เปรียบ Time Decay มีโอกาสชนะเชิงสถิติ 68–78%</small>
             </div>
 
             <div className={styles.playbookGrid}>
-              <div className={styles.playbookCard}>
-                <div>
-                  <h4 className={styles.playbookCardTitle}>🐂 Bull Call Spread</h4>
-                  <p className={styles.playbookCardDesc}>
-                    ซื้อ Call 890 + ขาย Call 910 · ดักทะลุ 900 จุด
-                  </p>
-                </div>
-                <div className={styles.playbookRiskProfile}>
-                  <span className={styles.riskLimited}>จำกัด: 1,880 ฿</span>
-                  <span className={styles.riskDefined}>เป้าหมาย: 2,120 ฿</span>
-                </div>
-              </div>
-
-              <div className={styles.playbookCard}>
-                <div>
-                  <h4 className={styles.playbookCardTitle}>🐻 Bear Put Spread</h4>
-                  <p className={styles.playbookCardDesc}>
-                    ซื้อ Put 890 + ขาย Put 870 · ดักหลุดแนวรับ
-                  </p>
-                </div>
-                <div className={styles.playbookRiskProfile}>
-                  <span className={styles.riskLimited}>จำกัด: 1,560 ฿</span>
-                  <span className={styles.riskDefined}>เป้าหมาย: 2,440 ฿</span>
-                </div>
-              </div>
-
-              <div className={styles.playbookCard}>
-                <div>
-                  <h4 className={styles.playbookCardTitle}>⚡ Long Straddle</h4>
-                  <p className={styles.playbookCardDesc}>
-                    ซื้อ Call 900 + Put 880 · ดักรับคลื่นผันผวน
-                  </p>
-                </div>
-                <div className={styles.playbookRiskProfile}>
-                  <span className={styles.riskLimited}>ต้นทุน: 2,860 ฿</span>
-                  <span className={styles.riskDefined}>กำไร: ไม่จำกัด</span>
-                </div>
-              </div>
-
-              <div className={styles.playbookCard}>
-                <div>
-                  <h4 className={styles.playbookCardTitle}>🛡️ Iron Condor</h4>
-                  <p className={styles.playbookCardDesc}>
-                    ขาย Call/Put OTM + ซื้อปีก · กินพรีเมียม 870-920
-                  </p>
-                </div>
-                <div className={styles.playbookRiskProfile}>
-                  <span className={styles.riskLimited}>กรอบ: 870-920</span>
-                  <span className={styles.riskDefined}>รับพรีเมียม: 1,040 ฿</span>
-                </div>
-              </div>
+              {PLAYBOOK_PRESETS.map(preset => {
+                const isSelected = !customLegs.length && playbookId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => { setCustomLegs([]); setPlaybookId(preset.id); }}
+                    className={`${styles.playbookCard} ${isSelected ? styles.playbookCardActive : ''}`}
+                    style={{ textAlign: 'left', border: 'none', cursor: 'pointer' }}
+                  >
+                    <div className={styles.playbookCardTopRow}>
+                      <h4 className={styles.playbookCardTitle}>{preset.title}</h4>
+                      <span className={styles.presetToneBadge} data-tone={preset.tone}>{preset.badge}</span>
+                    </div>
+                    <p className={styles.playbookCardDesc}>{preset.desc}</p>
+                  </button>
+                );
+              })}
             </div>
+
+            {activePlaybook && (
+              <div className={styles.payoffLabCard}>
+                <div className={styles.payoffLabHeader}>
+                  <div>
+                    <strong style={{ color: '#22d3ee', fontSize: '15px' }}>{activePlaybook.title}</strong>
+                    <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#94a3b8' }}>
+                      {activePlaybook.subtitle} · {chainFeed.data?.isTheoretical ? 'ราคาทฤษฎี Black-Scholes จาก SET50 สด' : 'ราคาพรีเมียมจาก Options Chain จริง'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.actionBtnPrimary}
+                    disabled={journalBusy}
+                    onClick={async () => {
+                      const primaryLeg = activePlaybook.legs[0];
+                      const optSym = `${optionSeries}${primaryLeg.type === 'CALL' ? 'C' : 'P'}${primaryLeg.strike}`;
+                      const tagMap = {
+                        'bull-put-credit': 'BULL_PUT_CREDIT',
+                        'bear-call-credit': 'BEAR_CALL_CREDIT',
+                        'iron-condor': 'IRON_CONDOR',
+                        'protective-put': 'HEDGE',
+                      };
+                      const legsDesc = activePlaybook.legs
+                        .map(l => `${l.action} ${optionSeries}${l.type === 'CALL' ? 'C' : 'P'}${l.strike}@${l.premium}`)
+                        .join(' + ');
+                      const ok = await postJournal(
+                        {
+                          action: 'create-plan',
+                          symbol: optSym,
+                          side: primaryLeg.action === 'BUY' ? 'LONG' : 'SHORT',
+                          contracts: 1,
+                          entryPrice: Math.max(0.1, Number(primaryLeg.premium) || 1),
+                          status: 'planned',
+                          strategyTag: tagMap[activePlaybook.id] || 'OPTIONS_SPREAD',
+                          notes: `${activePlaybook.title} [${legsDesc}] · Net ${payoffModel.netPremiumPts >= 0 ? '+' : ''}${payoffModel.netPremiumPts} pt (${thbText(payoffModel.netPremiumThb)}) · POP ${payoffModel.popPct ?? '—'}%`,
+                        },
+                        `บันทึกกลยุทธ์ ${activePlaybook.title} ลง Trade Journal ด้านล่างแล้ว ✓`
+                      );
+                      if (ok) {
+                        setTimeout(() => document.getElementById('tfex-journal-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+                      }
+                    }}
+                  >
+                    📒 บันทึกกลยุทธ์นี้ลง Journal
+                  </button>
+                </div>
+
+                {/* Explicit Leg-by-Leg Action Cards */}
+                <div className={styles.legsBreakdownRow}>
+                  {activePlaybook.legs.map((leg, idx) => {
+                    const code = `${optionSeries}${leg.type === 'CALL' ? 'C' : 'P'}${leg.strike}`;
+                    const cashThb = (leg.action === 'SELL' ? 1 : -1) * leg.premium * 200;
+                    return (
+                      <div key={`${code}-${idx}`} className={styles.legPill} data-action={leg.action}>
+                        <span className={styles.legActionTag} data-action={leg.action}>
+                          {leg.action === 'SELL' ? 'SELL (ขายรับ)' : 'BUY (ซื้อจ่าย)'}
+                        </span>
+                        <strong>{code}</strong>
+                        <span>@{leg.premium} จุด ({thbText(cashThb)})</span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className={styles.payoffStatsGrid}>
+                  <div className={styles.payoffStatBox}>
+                    <small>โอกาสชนะเชิงสถิติ (POP%)</small>
+                    <strong style={{ color: (payoffModel.popPct ?? 0) >= 65 ? '#34d399' : '#38bdf8' }}>
+                      {payoffModel.popPct != null ? `${payoffModel.popPct}%` : '—'}
+                    </strong>
+                  </div>
+                  <div className={styles.payoffStatBox}>
+                    <small>{payoffModel.netPremiumThb >= 0 ? 'รับพรีเมียมสุทธิ (Credit)' : 'จ่ายพรีเมียมสุทธิ (Debit)'}</small>
+                    <strong style={{ color: payoffModel.netPremiumThb >= 0 ? '#34d399' : '#fbbf24' }}>
+                      {payoffModel.netPremiumPts >= 0 ? '+' : ''}{payoffModel.netPremiumPts} จุด ({thbText(payoffModel.netPremiumThb)})
+                    </strong>
+                  </div>
+                  <div className={styles.payoffStatBox}>
+                    <small>กำไรสูงสุด (Max Profit)</small>
+                    <strong style={{ color: '#34d399' }}>
+                      {payoffModel.unlimitedProfit ? 'ไม่จำกัด (Unlimited)' : thbText(payoffModel.maxProfitThb)}
+                    </strong>
+                  </div>
+                  <div className={styles.payoffStatBox}>
+                    <small>ขาดทุนสูงสุด (Max Loss)</small>
+                    <strong style={{ color: '#fb7185' }}>
+                      {payoffModel.unlimitedLoss ? 'ไม่จำกัด (Unlimited)' : thbText(payoffModel.maxLossThb)}
+                    </strong>
+                  </div>
+                  <div className={styles.payoffStatBox}>
+                    <small>จุดคุ้มทุน (Breakeven)</small>
+                    <strong style={{ color: '#e2e8f0' }}>
+                      {payoffModel.breakevens.length ? payoffModel.breakevens.join(' / ') : '—'}
+                    </strong>
+                  </div>
+                </div>
+
+                <OptionsPayoffSvg payoff={payoffModel} spotPrice={underlyingPrice} />
+              </div>
+            )}
           </div>
+        </div>
+      )}
+
+      {/* ─── DEDICATED TAB: TELEGRAM ALERT CENTER ─── */}
+      {activeTab === 'alerts' && (
+        <div style={{ maxWidth: '720px' }}>
+          <AlertsPanel
+            demo={false}
+            allowed={Boolean(alertsFeed.data?.allowed ?? intelligenceRights?.alerts)}
+            payload={alertsFeed.data}
+            activeProduct={intelProduct}
+            currentPrice={specsMap[intelProduct]?.futuresPrice ?? null}
+            save={saveAlertPrefs}
+            addPriceAlert={addCustomPriceAlert}
+            deletePriceAlert={deleteCustomPriceAlert}
+            sendTelegramNow={sendPlaybookTelegramNow}
+            login={lineLoginHref('/tfex')}
+            loading={alertsFeed.busy}
+            error={alertsFeed.error ? 'โหลดการแจ้งเตือนไม่สำเร็จ' : ''}
+          />
         </div>
       )}
 
       {/* ─── TAB 2: PORTFOLIO RISK & WHAT-IF SIMULATOR ─── */}
       {activeTab === 'margin' && (
         <div className={styles.marginDesk}>
-          {/* Segmented Submode Control */}
           <div className={styles.segmentedSubmodeContainer}>
             <div className={styles.segmentedSubmodeTrack} role="tablist" aria-label="โหมดการวิเคราะห์ความเสี่ยง">
-              <button
-                type="button"
-                className={`${styles.segmentedSubmodeItem} ${riskSubMode === 'whatif' ? styles.segmentedSubmodeItemActive : ''}`}
-                onClick={() => setRiskSubMode('whatif')}
-              >
+              <button type="button" className={`${styles.segmentedSubmodeItem} ${riskSubMode === 'whatif' ? styles.segmentedSubmodeItemActive : ''}`} onClick={() => setRiskSubMode('whatif')}>
                 <span className={styles.segmentedIcon}>⚡</span>
                 <span className={styles.segmentedLabel}>TFEX What-If Simulator</span>
                 <span className={styles.segmentedChip}>Multi-Asset Lab</span>
               </button>
-              <button
-                type="button"
-                className={`${styles.segmentedSubmodeItem} ${riskSubMode === 'single' ? styles.segmentedSubmodeItemActive : ''}`}
-                onClick={() => setRiskSubMode('single')}
-              >
+              <button type="button" className={`${styles.segmentedSubmodeItem} ${riskSubMode === 'single' ? styles.segmentedSubmodeItemActive : ''}`} onClick={() => setRiskSubMode('single')}>
                 <span className={styles.segmentedIcon}>🛡️</span>
                 <span className={styles.segmentedLabel}>Single Contract Margin Shield</span>
                 <span className={styles.segmentedChip}>Individual Risk</span>
@@ -717,263 +1020,101 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
             </div>
           </div>
 
-          {/* ── SUBMODE 1: WHAT-IF SIMULATOR ── */}
           {riskSubMode === 'whatif' && (
             <div>
-              {/* Toast Notification */}
-              {syncToast && (
-                <div className={styles.toastBanner}>
-                  <span>🔔</span>
-                  <span>{syncToast}</span>
-                </div>
-              )}
-
-              {/* Settrade Open API BYOK Status & Sync Bar (HUD Style) */}
-              <div className={styles.byokHudBar}>
-                <div className={styles.byokHudGlow} />
-                <div className={styles.byokHudContent}>
-                  <div className={styles.byokHudLeft}>
-                    <div className={styles.byokHudBadgeRow}>
-                      <span className={styles.byokHudTag}>
-                        <span className={styles.livePulseDot} />
-                        SETTRADE OPEN API GATEWAY
-                      </span>
-                      <span className={styles.byokEnclaveBadge}>
-                        🔒 ZERO-CUSTODY CLIENT ENCLAVE
-                      </span>
-                      {settradeConnected && (
-                        <span className={styles.byokPingBadge}>⚡ 38ms</span>
-                      )}
-                    </div>
-                    <h4 className={styles.byokHudTitle}>
-                      {settradeConnected
-                        ? `${settradeAccount?.brokerName} · บัญชี ${settradeAccount?.accountNo}`
-                        : 'Bring Your Own Key (BYOK) · เชื่อมพอร์ตผ่าน Settrade Open API'}
-                    </h4>
-                    <p className={styles.byokHudDesc}>
-                      {settradeConnected
-                        ? `ซิงค์สัญญาจริงและระดับ Margin เข้า What-If Simulator เรียบร้อยแล้ว`
-                        : 'ซิงค์สถานะพอร์ตและเงินประกันจริง คำนวณความเสี่ยงอัตโนมัติ (Zero-Custody ไร้การบันทึก Key)'}
-                    </p>
-
-                    {settradeConnected && settradeAccount && (
-                      <div className={styles.byokHudStats}>
-                        <div className={styles.byokHudStatCard}>
-                          <span className={styles.byokHudStatLabel}>Equity จริง</span>
-                          <span className={styles.byokHudStatVal} style={{ color: '#22d3ee' }}>
-                            {settradeAccount.equity?.toLocaleString()} ฿
-                          </span>
-                        </div>
-                        <div className={styles.byokHudStatCard}>
-                          <span className={styles.byokHudStatLabel}>Excess Equity (EE)</span>
-                          <span className={styles.byokHudStatVal} style={{ color: '#34d399' }}>
-                            {settradeAccount.excessEquity?.toLocaleString()} ฿
-                          </span>
-                        </div>
-                        <div className={styles.byokHudStatCard}>
-                          <span className={styles.byokHudStatLabel}>Margin ที่ใช้ (IM)</span>
-                          <span className={styles.byokHudStatVal} style={{ color: '#fbbf24' }}>
-                            {settradeAccount.totalIm?.toLocaleString()} ฿ ({settradeAccount.marginUsagePct}%)
-                          </span>
-                        </div>
-                        <div className={styles.byokHudStatCard}>
-                          <span className={styles.byokHudStatLabel}>สัญญาในพอร์ต</span>
-                          <span className={styles.byokHudStatVal} style={{ color: '#a78bfa' }}>
-                            S50 ({whatIfS50Contracts} สัญญา) · GO ({whatIfGoContracts} สัญญา)
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className={styles.byokHudActions}>
-                    {settradeConnected ? (
-                      <>
-                        <button
-                          type="button"
-                          className={styles.byokHudBtnPrimary}
-                          onClick={() => syncSettradePortfolio(settradeAccount?.mode === 'DEMO')}
-                          disabled={settradeLoading}
-                        >
-                          {settradeLoading ? 'กำลังซิงค์...' : '🔄 รีเฟรชพอร์ต'}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.byokHudBtnSecondary}
-                          onClick={() => setShowSettradeModal(true)}
-                        >
-                          ⚙️ สลับโบรค / แก้ Key
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.byokHudBtnDanger}
-                          onClick={disconnectSettrade}
-                        >
-                          ตัดการเชื่อมต่อ
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          className={styles.byokHudBtnPrimary}
-                          onClick={() => setShowSettradeModal(true)}
-                        >
-                          ⚡ เชื่อมต่อ Settrade Open API
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.byokHudBtnSecondary}
-                          onClick={() => syncSettradePortfolio(true, '022')}
-                          disabled={settradeLoading}
-                        >
-                          {settradeLoading ? 'กำลังโหลด...' : '🌟 ทดลองด้วย Trinity 022'}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.byokHudBtnSecondary}
-                          onClick={() => syncSettradePortfolio(true, '032')}
-                          disabled={settradeLoading}
-                        >
-                          {settradeLoading ? 'กำลังโหลด...' : '⚡ InnovestX 032'}
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.byokHudBtnSecondary}
-                          onClick={() => syncSettradePortfolio(true, '003')}
-                          disabled={settradeLoading}
-                        >
-                          {settradeLoading ? 'กำลังโหลด...' : '🥧 ทดลองด้วย Pi 003'}
-                        </button>
-                      </>
-                    )}
-                  </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                <p className={styles.note} style={{ margin: 0 }}>จำลองความเสี่ยงพอร์ต 4 สินค้า (S50, GO, SVF, USD) และซิงค์กับ Trade Journal บนคลาวด์</p>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button type="button" className={styles.actionBtnGhost} onClick={loadOpenPlansToWhatIf}>
+                    🔄 โหลดสถานะ OPEN จาก Journal
+                  </button>
+                  <button type="button" className={styles.actionBtnPrimary} disabled={journalBusy} onClick={saveRiskProfileToCloud}>
+                    {journalBusy ? 'กำลังบันทึก…' : '☁️ บันทึกโปรไฟล์ลงคลาวด์'}
+                  </button>
                 </div>
               </div>
 
-              {/* What-If Hero Banner */}
               <div className={styles.whatIfHero}>
                 <div className={styles.whatIfHeroInfo}>
                   <span className={styles.whatIfHeroTag}>PORTFOLIO STRESS TESTING</span>
                   <h3>⚡ What-If Simulator · Stress Testing</h3>
                   <p>
-                    S50 ({whatIfS50Contracts} สัญญา) + Gold ({whatIfGoContracts} สัญญา) · จำลอง SET50 {whatIfS50Shock >= 0 ? `+${whatIfS50Shock}` : whatIfS50Shock} จุด, ทอง {whatIfGoShock >= 0 ? `+${whatIfGoShock}` : whatIfGoShock}$
+                    S50 ({whatIfS50Contracts}) · GO ({whatIfGoContracts}) · SVF ({whatIfSvfContracts}) · USD ({whatIfUsdContracts})
                   </p>
                 </div>
                 <div className={styles.whatIfPlTotal}>
                   <div className={styles.whatIfPlLabel}>กำไร/ขาดทุนจำลองสุทธิ (SIMULATED P/L)</div>
-                  <div className={`${styles.whatIfPlValue} ${simTotalPl >= 0 ? styles.whatIfPlPositive : styles.whatIfPlNegative}`}>
-                    {simTotalPl >= 0 ? `+${simTotalPl.toLocaleString()}` : simTotalPl.toLocaleString()} <small style={{ fontSize: '13px' }}>บาท</small>
+                  <div className={`${styles.whatIfPlValue} ${stressReport.totalPlThb >= 0 ? styles.whatIfPlPositive : styles.whatIfPlNegative}`}>
+                    {thbText(stressReport.totalPlThb)}
                   </div>
                   <small style={{ color: '#94a3b8' }}>
-                    Equity ใหม่: <b style={{ color: '#ffffff' }}>{simNewEquity.toLocaleString()} บาท</b>
+                    Equity ใหม่: <b style={{ color: '#ffffff' }}>{stressReport.newEquityThb.toLocaleString('en-US')} บาท</b>
                   </small>
                 </div>
               </div>
 
               <div className={styles.whatIfGrid}>
-                {/* Left Column: Holdings & Shocks */}
                 <div className={styles.formCard}>
-                  <h3 className={styles.formCardTitle}>📦 สถานะพอร์ตและปัจจัยกระแทก (Holdings & Shocks)</h3>
-
+                  <h3 className={styles.formCardTitle}>📦 สถานะพอร์ตและปัจจัยกระแทก (Holdings &amp; Shocks)</h3>
                   <div className={styles.formRow}>
-                    <label>เงินสดในพอร์ต (Starting Equity): {whatIfEquity.toLocaleString()} บาท</label>
+                    <label>เงินสดในพอร์ต (Starting Equity): {whatIfEquity.toLocaleString('en-US')} บาท</label>
                     <div className={styles.presetGroup}>
                       {[150000, 200000, 300000, 500000, 1000000].map(amt => (
-                        <button
-                          key={amt}
-                          type="button"
-                          className={styles.presetBtn}
-                          onClick={() => setWhatIfEquity(amt)}
-                        >
-                          {(amt / 1000).toLocaleString()}k
+                        <button key={amt} type="button" className={styles.presetBtn} onClick={() => setWhatIfEquity(amt)}>
+                          {(amt / 1000).toLocaleString('en-US')}k
                         </button>
                       ))}
                     </div>
                   </div>
 
-                  {/* Position 1: S50 Index Futures */}
-                  <div style={{ background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', padding: '12px' }}>
+                  {/* S50 */}
+                  <div style={{ background: 'rgba(15, 23, 42, 0.7)', borderRadius: '10px', padding: '12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <strong style={{ fontSize: '12px', color: '#22d3ee' }}>1. SET50 Futures (S50Z26)</strong>
-                      <span style={{ fontSize: '10px', color: '#94a3b8' }}>IM: {(whatIfS50Contracts * TFEX_SPECS.S50.im).toLocaleString()} ฿</span>
+                      <strong style={{ fontSize: '12px', color: '#22d3ee' }}>1. SET50 Futures ({specsMap.S50.symbol})</strong>
+                      <span style={{ fontSize: '10px', color: '#94a3b8' }}>IM: {(whatIfS50Contracts * specsMap.S50.im).toLocaleString('en-US')} ฿</span>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                      <div>
-                        <label style={{ fontSize: '10px', color: '#94a3b8' }}>ทิศทางสถานะ:</label>
-                        <div className={styles.sideToggle}>
-                          <button
-                            type="button"
-                            className={`${styles.sideBtn} ${whatIfS50Side === 'LONG' ? styles.sideBtnLongActive : ''}`}
-                            onClick={() => setWhatIfS50Side('LONG')}
-                            style={{ padding: '6px' }}
-                          >
-                            LONG 🟢
-                          </button>
-                          <button
-                            type="button"
-                            className={`${styles.sideBtn} ${whatIfS50Side === 'SHORT' ? styles.sideBtnShortActive : ''}`}
-                            onClick={() => setWhatIfS50Side('SHORT')}
-                            style={{ padding: '6px' }}
-                          >
-                            SHORT 🔴
-                          </button>
-                        </div>
+                      <div className={styles.sideToggle}>
+                        <button type="button" className={`${styles.sideBtn} ${whatIfS50Side === 'LONG' ? styles.sideBtnLongActive : ''}`} onClick={() => setWhatIfS50Side('LONG')} style={{ padding: '6px' }}>LONG</button>
+                        <button type="button" className={`${styles.sideBtn} ${whatIfS50Side === 'SHORT' ? styles.sideBtnShortActive : ''}`} onClick={() => setWhatIfS50Side('SHORT')} style={{ padding: '6px' }}>SHORT</button>
                       </div>
-                      <div>
-                        <label style={{ fontSize: '10px', color: '#94a3b8' }}>จำนวนสัญญา (S50):</label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={30}
-                          className={styles.formInput}
-                          value={whatIfS50Contracts}
-                          onChange={e => setWhatIfS50Contracts(Math.max(1, Number(e.target.value)))}
-                          style={{ padding: '6px 10px' }}
-                        />
-                      </div>
+                      <input type="number" min={0} max={100} className={styles.formInput} value={whatIfS50Contracts} onChange={e => setWhatIfS50Contracts(Math.max(0, Number(e.target.value)))} style={{ padding: '6px 10px' }} />
                     </div>
                   </div>
 
-                  {/* Position 2: Gold Online Futures */}
-                  <div style={{ background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', padding: '12px' }}>
+                  {/* GO */}
+                  <div style={{ background: 'rgba(15, 23, 42, 0.7)', borderRadius: '10px', padding: '12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <strong style={{ fontSize: '12px', color: '#fbbf24' }}>2. Gold Online Futures (GOZ26)</strong>
-                      <span style={{ fontSize: '10px', color: '#94a3b8' }}>IM: {(whatIfGoContracts * TFEX_SPECS.GO.im).toLocaleString()} ฿</span>
+                      <strong style={{ fontSize: '12px', color: '#fbbf24' }}>2. Gold Online ({specsMap.GO.symbol})</strong>
+                      <span style={{ fontSize: '10px', color: '#94a3b8' }}>IM: {(whatIfGoContracts * specsMap.GO.im).toLocaleString('en-US')} ฿</span>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                      <div>
-                        <label style={{ fontSize: '10px', color: '#94a3b8' }}>ทิศทางสถานะ:</label>
-                        <div className={styles.sideToggle}>
-                          <button
-                            type="button"
-                            className={`${styles.sideBtn} ${whatIfGoSide === 'LONG' ? styles.sideBtnLongActive : ''}`}
-                            onClick={() => setWhatIfGoSide('LONG')}
-                            style={{ padding: '6px' }}
-                          >
-                            LONG 🟢
-                          </button>
-                          <button
-                            type="button"
-                            className={`${styles.sideBtn} ${whatIfGoSide === 'SHORT' ? styles.sideBtnShortActive : ''}`}
-                            onClick={() => setWhatIfGoSide('SHORT')}
-                            style={{ padding: '6px' }}
-                          >
-                            SHORT 🔴
-                          </button>
-                        </div>
+                      <div className={styles.sideToggle}>
+                        <button type="button" className={`${styles.sideBtn} ${whatIfGoSide === 'LONG' ? styles.sideBtnLongActive : ''}`} onClick={() => setWhatIfGoSide('LONG')} style={{ padding: '6px' }}>LONG</button>
+                        <button type="button" className={`${styles.sideBtn} ${whatIfGoSide === 'SHORT' ? styles.sideBtnShortActive : ''}`} onClick={() => setWhatIfGoSide('SHORT')} style={{ padding: '6px' }}>SHORT</button>
                       </div>
-                      <div>
-                        <label style={{ fontSize: '10px', color: '#94a3b8' }}>จำนวนสัญญา (GO):</label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={20}
-                          className={styles.formInput}
-                          value={whatIfGoContracts}
-                          onChange={e => setWhatIfGoContracts(Math.max(1, Number(e.target.value)))}
-                          style={{ padding: '6px 10px' }}
-                        />
+                      <input type="number" min={0} max={100} className={styles.formInput} value={whatIfGoContracts} onChange={e => setWhatIfGoContracts(Math.max(0, Number(e.target.value)))} style={{ padding: '6px 10px' }} />
+                    </div>
+                  </div>
+
+                  {/* SVF & USD compact legs */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                    <div style={{ background: 'rgba(15, 23, 42, 0.7)', borderRadius: '10px', padding: '10px' }}>
+                      <strong style={{ fontSize: '11px', color: '#cbd5e1', display: 'block', marginBottom: '6px' }}>3. Silver ({specsMap.SVF.symbol})</strong>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <select className={styles.formInput} value={whatIfSvfSide} onChange={e => setWhatIfSvfSide(e.target.value)} style={{ padding: '5px' }}>
+                          <option value="LONG">LONG</option><option value="SHORT">SHORT</option>
+                        </select>
+                        <input type="number" min={0} max={50} className={styles.formInput} value={whatIfSvfContracts} onChange={e => setWhatIfSvfContracts(Math.max(0, Number(e.target.value)))} style={{ padding: '5px' }} />
+                      </div>
+                    </div>
+                    <div style={{ background: 'rgba(15, 23, 42, 0.7)', borderRadius: '10px', padding: '10px' }}>
+                      <strong style={{ fontSize: '11px', color: '#cbd5e1', display: 'block', marginBottom: '6px' }}>4. USD ({specsMap.USD.symbol})</strong>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <select className={styles.formInput} value={whatIfUsdSide} onChange={e => setWhatIfUsdSide(e.target.value)} style={{ padding: '5px' }}>
+                          <option value="LONG">LONG</option><option value="SHORT">SHORT</option>
+                        </select>
+                        <input type="number" min={0} max={200} className={styles.formInput} value={whatIfUsdContracts} onChange={e => setWhatIfUsdContracts(Math.max(0, Number(e.target.value)))} style={{ padding: '5px' }} />
                       </div>
                     </div>
                   </div>
@@ -981,187 +1122,80 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
                   {/* Stress Sliders */}
                   <div className={styles.stressControlCard}>
                     <div className={styles.stressTitle}>
-                      <span>⚡ สมมติฐานการเปลี่ยนแปลงของ SET50:</span>
-                      <b style={{ color: whatIfS50Shock >= 0 ? '#34d399' : '#fb7185', fontFamily: 'monospace' }}>
-                        {whatIfS50Shock >= 0 ? `+${whatIfS50Shock}` : whatIfS50Shock} จุด
-                      </b>
+                      <span>⚡ SET50 Shock:</span>
+                      <b style={{ color: whatIfS50Shock >= 0 ? '#34d399' : '#fb7185' }}>{whatIfS50Shock >= 0 ? `+${whatIfS50Shock}` : whatIfS50Shock} จุด</b>
                     </div>
-                    <input
-                      type="range"
-                      min={-40}
-                      max={40}
-                      step={1}
-                      value={whatIfS50Shock}
-                      onChange={e => setWhatIfS50Shock(Number(e.target.value))}
-                      style={{ width: '100%', accentColor: 'var(--tfex-cyan)' }}
-                    />
-                    <div className={styles.scenarioPresetRow}>
-                      {[-20, -15, -10, 0, 10, 15, 20].map(pts => (
-                        <button
-                          key={pts}
-                          type="button"
-                          className={styles.scenarioChip}
-                          onClick={() => setWhatIfS50Shock(pts)}
-                          style={whatIfS50Shock === pts ? { background: '#22d3ee', color: '#0f172a', fontWeight: 800 } : {}}
-                        >
-                          {pts >= 0 ? `+${pts}` : pts} pt
-                        </button>
-                      ))}
-                    </div>
+                    <input type="range" min={-40} max={40} step={1} value={whatIfS50Shock} onChange={e => setWhatIfS50Shock(Number(e.target.value))} style={{ width: '100%', accentColor: 'var(--tfex-cyan)' }} />
                   </div>
 
                   <div className={styles.stressControlCard}>
                     <div className={styles.stressTitle}>
-                      <span>⚡ สมมติฐานการเปลี่ยนแปลงของราคาทองคำ (GO):</span>
-                      <b style={{ color: whatIfGoShock >= 0 ? '#34d399' : '#fb7185', fontFamily: 'monospace' }}>
-                        {whatIfGoShock >= 0 ? `+${whatIfGoShock}` : whatIfGoShock} USD
-                      </b>
+                      <span>⚡ Gold Shock:</span>
+                      <b style={{ color: whatIfGoShock >= 0 ? '#34d399' : '#fb7185' }}>{whatIfGoShock >= 0 ? `+${whatIfGoShock}` : whatIfGoShock} USD</b>
                     </div>
-                    <input
-                      type="range"
-                      min={-80}
-                      max={80}
-                      step={5}
-                      value={whatIfGoShock}
-                      onChange={e => setWhatIfGoShock(Number(e.target.value))}
-                      style={{ width: '100%', accentColor: '#fbbf24' }}
-                    />
-                    <div className={styles.scenarioPresetRow}>
-                      {[-40, -20, -10, 0, 10, 20, 40].map(usd => (
-                        <button
-                          key={usd}
-                          type="button"
-                          className={styles.scenarioChip}
-                          onClick={() => setWhatIfGoShock(usd)}
-                          style={whatIfGoShock === usd ? { background: '#fbbf24', color: '#0f172a', fontWeight: 800 } : {}}
-                        >
-                          {usd >= 0 ? `+${usd}` : usd}$
-                        </button>
-                      ))}
-                    </div>
+                    <input type="range" min={-80} max={80} step={5} value={whatIfGoShock} onChange={e => setWhatIfGoShock(Number(e.target.value))} style={{ width: '100%', accentColor: '#fbbf24' }} />
                   </div>
 
-                  {/* Preset Scenarios Buttons */}
-                  <div style={{ marginTop: '10px' }}>
-                    <small style={{ color: '#94a3b8', display: 'block', marginBottom: '6px' }}>สถานการณ์จำลองสำเร็จรูป:</small>
-                    <div className={styles.scenarioPresetRow}>
-                      <button
-                        type="button"
-                        className={styles.scenarioChip}
-                        onClick={() => { setWhatIfS50Shock(-15); setWhatIfGoShock(-20); }}
-                      >
-                        💥 Panic Double Shock (-15pt S50, -20$ GO)
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.scenarioChip}
-                        onClick={() => { setWhatIfS50Shock(-20); setWhatIfGoShock(30); }}
-                      >
-                        🛡️ Flight to Gold (-20pt S50, +30$ GO)
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.scenarioChip}
-                        onClick={() => { setWhatIfS50Shock(15); setWhatIfGoShock(25); }}
-                      >
-                        🚀 Twin Bull (+15pt S50, +25$ GO)
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.scenarioChip}
-                        onClick={() => { setWhatIfS50Shock(0); setWhatIfGoShock(0); }}
-                      >
-                        🔄 ล้างค่า Baseline
-                      </button>
-                    </div>
+                  <div className={styles.scenarioPresetRow}>
+                    <button type="button" className={styles.scenarioChip} onClick={() => { setWhatIfS50Shock(-15); setWhatIfGoShock(-20); }}>💥 Panic Double Shock</button>
+                    <button type="button" className={styles.scenarioChip} onClick={() => { setWhatIfS50Shock(-20); setWhatIfGoShock(30); }}>🛡️ Flight to Gold</button>
+                    <button type="button" className={styles.scenarioChip} onClick={() => { setWhatIfS50Shock(15); setWhatIfGoShock(25); }}>🚀 Twin Bull</button>
+                    <button type="button" className={styles.scenarioChip} onClick={() => { setWhatIfS50Shock(0); setWhatIfGoShock(0); setWhatIfSvfShock(0); setWhatIfUsdShock(0); }}>🔄 Reset</button>
                   </div>
                 </div>
 
-                {/* Right Column: Outcomes & De-risking Guidance */}
                 <div className={styles.metricsCard}>
-                  <div>
-                    <h3 className={styles.formCardTitle} style={{ marginBottom: '14px' }}>
-                      📊 ผลกระทบต่อระดับเงินประกัน &amp; การทนผิดทาง
-                    </h3>
-
-                    <div className={styles.metricHero}>
-                      <div className={`${styles.metricBox} ${isWhatIfCallTriggered ? styles.metricBoxForce : styles.metricBoxCall}`}>
-                        <div className={styles.metricBoxLabel}>สถานะ MARGIN CALL</div>
-                        <div className={`${styles.metricBoxValue} ${isWhatIfCallTriggered ? styles.metricBoxValueForce : styles.metricBoxValueCall}`}>
-                          {isWhatIfCallTriggered ? 'TRIGGERED 🚨' : 'SAFE ZONE ✓'}
-                        </div>
-                        <div className={styles.metricBoxSub}>
-                          {isWhatIfCallTriggered
-                            ? `ขาดเงินประกัน MM: ${Math.abs(whatIfBufferToCall).toLocaleString()} ฿`
-                            : `กันชนเหนือ MM: +${whatIfBufferToCall.toLocaleString()} ฿`}
-                        </div>
+                  <h3 className={styles.formCardTitle} style={{ marginBottom: '14px' }}>📊 ผลกระทบต่อระดับเงินประกัน &amp; การทนผิดทาง</h3>
+                  <div className={styles.metricHero}>
+                    <div className={`${styles.metricBox} ${stressReport.callTriggered ? styles.metricBoxForce : styles.metricBoxCall}`}>
+                      <div className={styles.metricBoxLabel}>สถานะ MARGIN CALL</div>
+                      <div className={`${styles.metricBoxValue} ${stressReport.callTriggered ? styles.metricBoxValueForce : styles.metricBoxValueCall}`}>
+                        {stressReport.callTriggered ? 'TRIGGERED 🚨' : 'SAFE ZONE ✓'}
                       </div>
-
-                      <div className={styles.metricBox} style={{ borderColor: 'rgba(34, 211, 238, 0.4)' }}>
-                        <div className={styles.metricBoxLabel}>สัดส่วน MARGIN USAGE</div>
-                        <div className={styles.metricBoxValue} style={{ color: Number(whatIfMarginUsagePct) > 70 ? '#fb7185' : '#22d3ee' }}>
-                          {whatIfMarginUsagePct}%
-                        </div>
-                        <div className={styles.metricBoxSub}>
-                          IM รวม: <b>{whatIfTotalIm.toLocaleString()} ฿</b>
-                        </div>
+                      <div className={styles.metricBoxSub}>
+                        {stressReport.callTriggered
+                          ? `ขาด MM: ${Math.abs(stressReport.bufferToCallThb).toLocaleString('en-US')} ฿`
+                          : `กันชนเหนือ MM: +${stressReport.bufferToCallThb.toLocaleString('en-US')} ฿`}
                       </div>
+                    </div>
+
+                    <div className={styles.metricBox} style={{ borderColor: 'rgba(34, 211, 238, 0.4)' }}>
+                      <div className={styles.metricBoxLabel}>สัดส่วน MARGIN USAGE</div>
+                      <div className={styles.metricBoxValue} style={{ color: stressReport.marginUsagePct > 70 ? '#fb7185' : '#22d3ee' }}>
+                        {stressReport.marginUsagePct}%
+                      </div>
+                      <div className={styles.metricBoxSub}>IM รวม: <b>{stressReport.totalIm.toLocaleString('en-US')} ฿</b></div>
                     </div>
                   </div>
 
-                  {/* Impact Breakdown Rows */}
                   <div className={styles.marginBreakdown}>
-                    <div className={styles.marginRow}>
-                      <span>ผลกระทบสัญญา S50 ({whatIfS50Contracts} สัญญา @ {whatIfS50Shock} pt):</span>
-                      <b style={{ color: simS50Pl >= 0 ? '#34d399' : '#fb7185' }}>
-                        {simS50Pl >= 0 ? `+${simS50Pl.toLocaleString()}` : simS50Pl.toLocaleString()} บาท
-                      </b>
-                    </div>
-                    <div className={styles.marginRow}>
-                      <span>ผลกระทบสัญญา GO ({whatIfGoContracts} สัญญา @ {whatIfGoShock}$):</span>
-                      <b style={{ color: simGoPl >= 0 ? '#34d399' : '#fb7185' }}>
-                        {simGoPl >= 0 ? `+${simGoPl.toLocaleString()}` : simGoPl.toLocaleString()} บาท
-                      </b>
-                    </div>
-                    <div className={styles.marginRow}>
-                      <span>กำไร/ขาดทุนสุทธิ (Net P/L Impact):</span>
-                      <b style={{ color: simTotalPl >= 0 ? '#34d399' : '#fb7185', fontSize: '13px' }}>
-                        {simTotalPl >= 0 ? `+${simTotalPl.toLocaleString()}` : simTotalPl.toLocaleString()} บาท
-                      </b>
-                    </div>
+                    {stressReport.legs.map(leg => (
+                      <div key={leg.product} className={styles.marginRow}>
+                        <span>{leg.symbol} ({leg.side} {leg.contracts} สัญญา):</span>
+                        <b style={{ color: leg.plThb >= 0 ? '#34d399' : '#fb7185' }}>{thbText(leg.plThb)}</b>
+                      </div>
+                    ))}
                     <div className={styles.marginRow}>
                       <span>เงินสดคงเหลือสุทธิ (Simulated Equity):</span>
-                      <b style={{ color: '#ffffff' }}>{simNewEquity.toLocaleString()} บาท</b>
+                      <b style={{ color: '#ffffff' }}>{stressReport.newEquityThb.toLocaleString('en-US')} บาท</b>
                     </div>
                     <div className={styles.marginRow}>
-                      <span>ระดับเงินประกันรักษาสภาพ (Combined MM 70%):</span>
-                      <b>{whatIfTotalMm.toLocaleString()} บาท</b>
-                    </div>
-                    <div className={styles.marginRow}>
-                      <span>ระดับบังคับปิดสัญญา (Combined FM 30%):</span>
-                      <b style={{ color: '#fb7185' }}>{whatIfTotalFm.toLocaleString()} บาท</b>
+                      <span>ระดับ MM (70%) / FM (30%):</span>
+                      <b>{stressReport.totalMm.toLocaleString('en-US')} / {stressReport.totalFm.toLocaleString('en-US')} บาท</b>
                     </div>
                   </div>
 
-                  {/* De-risking Action Prescription */}
                   <div className={styles.deRiskBox}>
-                    <div className={styles.deRiskTitle}>
-                      <span>🎯</span>
-                      <span>คำแนะนำการปรับพอร์ตเพื่อคุมความเสี่ยง (De-Risking Action)</span>
-                    </div>
-                    <p className={styles.deRiskText}>
-                      {deRiskAdvice}
-                    </p>
+                    <div className={styles.deRiskTitle}><span>🎯</span><span>คำแนะนำการปรับพอร์ต (De-Risking Action)</span></div>
+                    <p className={styles.deRiskText}>{stressReport.advice}</p>
                   </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* ── SUBMODE 2: SINGLE CONTRACT SAFETY SHIELD ── */}
           {riskSubMode === 'single' && (
             <div>
-              {/* Safety Shield Banner */}
               <div className={`${styles.shieldBanner} ${isDangerousLeverage ? styles.shieldBannerAlert : ''}`}>
                 <span className={styles.shieldIcon}>{isDangerousLeverage ? '⚠️' : '🛡️'}</span>
                 <div className={styles.shieldText}>
@@ -1172,53 +1206,28 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
                         ? 'ระดับความเสี่ยงปานกลาง: ควรตั้ง Stop Loss ชัดเจนก่อนเปิดสถานะ'
                         : 'พอร์ตมีกันชนปลอดภัยสูง: ทนต่อความผันผวนและการเปิดกระโดด Gap ได้ดี'}
                   </strong>
-                  <p>
-                    เกณฑ์ TFEX: Initial (IM) · Maintenance (MM 70%) · Force Close (FM 30%)
-                  </p>
+                  <p>เกณฑ์ TFEX: Initial (IM) · Maintenance (MM 70%) · Force Close (FM 30%)</p>
                 </div>
               </div>
 
               <div className={styles.marginGrid}>
-                {/* Input Form */}
                 <div className={styles.formCard}>
                   <h3 className={styles.formCardTitle}>⚙️ พารามิเตอร์พอร์ตจำลองรายสัญญา</h3>
-
                   <div className={styles.formRow}>
-                    <label>เงินสดในพอร์ต (Equity): {marginEquity.toLocaleString()} บาท</label>
+                    <label>เงินสดในพอร์ต (Equity): {marginEquity.toLocaleString('en-US')} บาท</label>
                     <div className={styles.presetGroup}>
                       {[50000, 100000, 200000, 500000, 1000000].map(amt => (
-                        <button
-                          key={amt}
-                          type="button"
-                          className={styles.presetBtn}
-                          onClick={() => setMarginEquity(amt)}
-                        >
-                          {(amt / 1000).toLocaleString()}k
+                        <button key={amt} type="button" className={styles.presetBtn} onClick={() => setMarginEquity(amt)}>
+                          {(amt / 1000).toLocaleString('en-US')}k
                         </button>
                       ))}
                     </div>
-                    <input
-                      type="range"
-                      min={30000}
-                      max={1000000}
-                      step={10000}
-                      value={marginEquity}
-                      onChange={e => setMarginEquity(Number(e.target.value))}
-                      style={{ width: '100%', accentColor: 'var(--tfex-cyan)', margin: '8px 0' }}
-                    />
+                    <input type="range" min={30000} max={1000000} step={10000} value={marginEquity} onChange={e => setMarginEquity(Number(e.target.value))} style={{ width: '100%', accentColor: 'var(--tfex-cyan)', margin: '8px 0' }} />
                   </div>
 
                   <div className={styles.formRow}>
                     <label>สินค้าอนุพันธ์:</label>
-                    <select
-                      className={styles.formInput}
-                      value={marginProduct}
-                      onChange={e => {
-                        const prod = e.target.value;
-                        setMarginProduct(prod);
-                        if(Number.isFinite(TFEX_SPECS[prod].futuresPrice))setMarginEntry(TFEX_SPECS[prod].futuresPrice);
-                      }}
-                    >
+                    <select className={styles.formInput} value={marginProduct} onChange={e => setMarginProduct(e.target.value)}>
                       <option value="S50">S50 Index Futures (IM 10,850 ฿ · 200 ฿/จุด)</option>
                       <option value="GO">Gold Online Futures (IM 31,500 ฿ · 300 ฿/USD)</option>
                       <option value="SVF">Silver Online Futures (IM 26,250 ฿ · 3,000 ฿/USD)</option>
@@ -1227,117 +1236,43 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
                   </div>
 
                   <div className={styles.formRow}>
-                    <label>ทิศทางสถานะ (Position Side):</label>
+                    <label>ทิศทางสถานะ:</label>
                     <div className={styles.sideToggle}>
-                      <button
-                        type="button"
-                        className={`${styles.sideBtn} ${marginSide === 'LONG' ? styles.sideBtnLongActive : ''}`}
-                        onClick={() => setMarginSide('LONG')}
-                      >
-                        🟢 LONG (เก็งกำไรขาขึ้น)
-                      </button>
-                      <button
-                        type="button"
-                        className={`${styles.sideBtn} ${marginSide === 'SHORT' ? styles.sideBtnShortActive : ''}`}
-                        onClick={() => setMarginSide('SHORT')}
-                      >
-                        🔴 SHORT (เก็งกำไรขาลง)
-                      </button>
+                      <button type="button" className={`${styles.sideBtn} ${marginSide === 'LONG' ? styles.sideBtnLongActive : ''}`} onClick={() => setMarginSide('LONG')}>🟢 LONG</button>
+                      <button type="button" className={`${styles.sideBtn} ${marginSide === 'SHORT' ? styles.sideBtnShortActive : ''}`} onClick={() => setMarginSide('SHORT')}>🔴 SHORT</button>
                     </div>
                   </div>
 
                   <div className={styles.formRow}>
-                    <label>จำนวนสัญญา (Contracts): {marginContracts} สัญญา</label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      className={styles.formInput}
-                      value={marginContracts}
-                      onChange={e => setMarginContracts(Math.max(1, Number(e.target.value)))}
-                    />
+                    <label>จำนวนสัญญา: {marginContracts} สัญญา</label>
+                    <input type="number" min={1} max={100} className={styles.formInput} value={marginContracts} onChange={e => setMarginContracts(Math.max(1, Number(e.target.value)))} />
                   </div>
 
                   <div className={styles.formRow}>
                     <label>ราคาต้นทุน (Entry Price):</label>
-                    <input
-                      type="number"
-                      step={currentSpec.tickSize}
-                      className={styles.formInput}
-                      value={marginEntry}
-                      onChange={e => setMarginEntry(Number(e.target.value))}
-                    />
+                    <input type="number" step={currentSpec.tickSize} className={styles.formInput} value={marginEntry} onChange={e => setMarginEntry(Number(e.target.value))} />
                   </div>
                 </div>
 
-                {/* Calculations & Metrics Card */}
                 <div className={styles.metricsCard}>
-                  <div>
-                    <h3 className={styles.formCardTitle} style={{ marginBottom: '14px' }}>
-                      📊 ผลวิเคราะห์ความปลอดภัยของพอร์ต
-                    </h3>
-
-                    <div className={styles.metricHero}>
-                      <div className={`${styles.metricBox} ${styles.metricBoxCall}`}>
-                        <div className={styles.metricBoxLabel}>ทนผิดทางได้ก่อน MARGIN CALL</div>
-                        <div className={`${styles.metricBoxValue} ${styles.metricBoxValueCall}`}>
-                          {pointsToCall.toFixed(1)} <small style={{ fontSize: '13px' }}>{currentSpec.unit}</small>
-                        </div>
-                        <div className={styles.metricBoxSub}>
-                          ระดับราคาเตือน: <b>{callPriceTrigger}</b>
-                        </div>
-                      </div>
-
-                      <div className={`${styles.metricBox} ${styles.metricBoxForce}`}>
-                        <div className={styles.metricBoxLabel}>ทนผิดทางได้ก่อน FORCE CLOSE</div>
-                        <div className={`${styles.metricBoxValue} ${styles.metricBoxValueForce}`}>
-                          {pointsToForce.toFixed(1)} <small style={{ fontSize: '13px' }}>{currentSpec.unit}</small>
-                        </div>
-                        <div className={styles.metricBoxSub}>
-                          ระดับราคาบังคับปิด: <b>{forcePriceTrigger}</b>
-                        </div>
-                      </div>
+                  <h3 className={styles.formCardTitle} style={{ marginBottom: '14px' }}>📊 ผลวิเคราะห์ความปลอดภัยของพอร์ต</h3>
+                  <div className={styles.metricHero}>
+                    <div className={`${styles.metricBox} ${styles.metricBoxCall}`}>
+                      <div className={styles.metricBoxLabel}>ทนผิดทางได้ก่อน MARGIN CALL</div>
+                      <div className={`${styles.metricBoxValue} ${styles.metricBoxValueCall}`}>{pointsToCall.toFixed(1)} <small style={{ fontSize: '13px' }}>{currentSpec.unit}</small></div>
+                      <div className={styles.metricBoxSub}>ระดับราคาเตือน: <b>{callPriceTrigger}</b></div>
+                    </div>
+                    <div className={`${styles.metricBox} ${styles.metricBoxForce}`}>
+                      <div className={styles.metricBoxLabel}>ทนผิดทางได้ก่อน FORCE CLOSE</div>
+                      <div className={`${styles.metricBoxValue} ${styles.metricBoxValueForce}`}>{pointsToForce.toFixed(1)} <small style={{ fontSize: '13px' }}>{currentSpec.unit}</small></div>
+                      <div className={styles.metricBoxSub}>ระดับราคาบังคับปิด: <b>{forcePriceTrigger}</b></div>
                     </div>
                   </div>
-
-                  {/* Margin Usage Meter */}
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginBottom: '6px' }}>
-                      <span>สัดส่วนการใช้ Margin (IM Utilization):</span>
-                      <b style={{ color: Number(marginUsagePct) > 75 ? '#fb7185' : '#34d399' }}>{marginUsagePct}%</b>
-                    </div>
-                    <div className={styles.meterTrack}>
-                      <div
-                        className={`${styles.meterFill} ${
-                          Number(marginUsagePct) > 75
-                            ? styles.meterFillDanger
-                            : Number(marginUsagePct) > 40
-                              ? styles.meterFillWarn
-                              : styles.meterFillSafe
-                        }`}
-                        style={{ width: `${Math.min(100, Number(marginUsagePct))}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Margin Breakdown Table */}
                   <div className={styles.marginBreakdown}>
-                    <div className={styles.marginRow}>
-                      <span>เงินประกันเริ่มต้น (IM Required):</span>
-                      <b>{totalIm.toLocaleString()} บาท</b>
-                    </div>
-                    <div className={styles.marginRow}>
-                      <span>เงินประกันรักษาสภาพ (MM 70%):</span>
-                      <b>{totalMm.toLocaleString()} บาท</b>
-                    </div>
-                    <div className={styles.marginRow}>
-                      <span>เงินประกันขั้นต่ำบังคับปิด (FM 30%):</span>
-                      <b>{totalFm.toLocaleString()} บาท</b>
-                    </div>
-                    <div className={styles.marginRow}>
-                      <span>เงินสดคงเหลือเพื่อรองรับความเสี่ยง:</span>
-                      <b style={{ color: '#34d399' }}>{Math.max(0, marginEquity - totalIm).toLocaleString()} บาท</b>
-                    </div>
+                    <div className={styles.marginRow}><span>เงินประกันเริ่มต้น (IM):</span><b>{totalIm.toLocaleString('en-US')} บาท ({marginUsagePct}%)</b></div>
+                    <div className={styles.marginRow}><span>เงินประกันรักษาสภาพ (MM 70%):</span><b>{totalMm.toLocaleString('en-US')} บาท</b></div>
+                    <div className={styles.marginRow}><span>เงินประกันบังคับปิด (FM 30%):</span><b>{totalFm.toLocaleString('en-US')} บาท</b></div>
+                    <div className={styles.marginRow}><span>เงินสดสำรองคงเหลือ:</span><b style={{ color: '#34d399' }}>{Math.max(0, marginEquity - totalIm).toLocaleString('en-US')} บาท</b></div>
                   </div>
                 </div>
               </div>
@@ -1346,529 +1281,401 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
         </div>
       )}
 
-      {/* ─── TAB 3: FUTURES MATRIX & BASIS DESK ─── */}
-      {activeTab === 'futures' && (
-        <div className={styles.futuresDesk}>
-          {/* Basis Hero Banner */}
-          <div className={styles.basisHero}>
-            <div className={styles.basisInfo}>
-              <div className={styles.basisTag}>S50 BASIS TRACKER</div>
-              <h3>Basis ดัชนี SET50: {valueText(TFEX_SPECS.S50.basis)} จุด</h3>
-              <p>
-                Futures − SET50 Spot จากข้อมูลที่โหลด · ระดับ Entry/SL/2R/3R ด้านล่างเป็นเครื่องวางแผนตามระยะเดิมของโปรเจกต์
-              </p>
-            </div>
-            <div className={styles.basisStatGrid}>
-              <div className={styles.basisStatItem}>
-                <span className={styles.basisStatLabel}>SET50 CASH SPOT</span>
-                <span className={styles.basisStatValue}>{valueText(TFEX_SPECS.S50.spotPrice)}</span>
-              </div>
-              <div className={styles.basisStatItem}>
-                <span className={styles.basisStatLabel}>{TFEX_SPECS.S50.symbol} FUTURES</span>
-                <span className={styles.basisStatValue} style={{ color: '#22d3ee' }}>{valueText(TFEX_SPECS.S50.futuresPrice)}</span>
-              </div>
-              <div className={styles.basisStatItem}>
-                <span className={styles.basisStatLabel}>FAIR BASIS TARGET (สมมติ)</span>
-                <span className={styles.basisStatValue} style={{ color: '#34d399' }}>+1.20</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Futures Market Cards */}
-          <div className={styles.futuresGrid}>
-            {/* S50 Futures */}
-            <div className={styles.futuresCard}>
-              <div className={styles.futuresCardHeader}>
-                <div className={styles.futuresTitleGroup}>
-                  <strong>{TFEX_SPECS.S50.symbol} · SET50 Index Futures</strong>
-                  <small>ตัวคูณ 200 บาท/จุด · Tick 0.1 จุด (20 บาท)</small>
-                </div>
-                <span className={`${styles.biasPill} ${styles.biasPillBull}`}>🟢 BUY DIP (2R BIAS)</span>
-              </div>
-
-              <div className={styles.planLevelsGrid}>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>ENTRY ZONE</span>
-                  <span className={styles.planPrice}>{valueText(TFEX_SPECS.S50.futuresPrice)}</span>
-                  <span className={styles.planBaht}>จุดเข้าดักย่อ</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>STOP LOSS</span>
-                  <span className={`${styles.planPrice} ${styles.planRisk}`}>{valueText(TFEX_SPECS.S50.futuresPrice-5)}</span>
-                  <span className={styles.planBaht}>-5.0 pt (-1,000฿)</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>TARGET 1 (2R)</span>
-                  <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(TFEX_SPECS.S50.futuresPrice+10)}</span>
-                  <span className={styles.planBaht}>+10.0 pt (+2,000฿)</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>TARGET 2 (3R)</span>
-                  <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(TFEX_SPECS.S50.futuresPrice+15)}</span>
-                  <span className={styles.planBaht}>+15.0 pt (+3,000฿)</span>
-                </div>
-              </div>
-
-              <div className={styles.futuresCardFooter}>
-                <span>Volume: <b>{valueText(TFEX_SPECS.S50.volume,0)} สัญญา</b></span>
-                <span>Open Interest: <b>{valueText(TFEX_SPECS.S50.openInterest,0)} สัญญา</b></span>
-                <button
-                  type="button"
-                  className={styles.filterPillBtn}
-                  onClick={() => onSelect && onSelect({ symbol: TFEX_SPECS.S50.symbol, name: 'SET50 Index Futures', id: 'tfex' })}
-                >
-                  เปิดกราฟสัญญา →
-                </button>
-              </div>
-            </div>
-
-            {/* Gold Online Futures */}
-            <div className={styles.futuresCard}>
-              <div className={styles.futuresCardHeader}>
-                <div className={styles.futuresTitleGroup}>
-                  <strong>{TFEX_SPECS.GO.symbol} · Gold Online Futures</strong>
-                  <small>ตัวคูณ 300 บาท/USD · ไร้ความเสี่ยงค่าเงินบาท</small>
-                </div>
-                <span className={`${styles.biasPill} ${styles.biasPillBull}`}>🟢 BULLISH MOMENTUM</span>
-              </div>
-
-              <div className={styles.planLevelsGrid}>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>ENTRY ZONE</span>
-                  <span className={styles.planPrice}>{valueText(TFEX_SPECS.GO.futuresPrice)}</span>
-                  <span className={styles.planBaht}>USD / oz</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>STOP LOSS</span>
-                  <span className={`${styles.planPrice} ${styles.planRisk}`}>{valueText(TFEX_SPECS.GO.futuresPrice-8)}</span>
-                  <span className={styles.planBaht}>-8.0$ (-2,400฿)</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>TARGET 1 (2R)</span>
-                  <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(TFEX_SPECS.GO.futuresPrice+16)}</span>
-                  <span className={styles.planBaht}>+16.0$ (+4,800฿)</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>TARGET 2 (3R)</span>
-                  <span className={`${styles.planPrice} ${styles.planReward}`}>{valueText(TFEX_SPECS.GO.futuresPrice+24)}</span>
-                  <span className={styles.planBaht}>+24.0$ (+7,200฿)</span>
-                </div>
-              </div>
-
-              <div className={styles.futuresCardFooter}>
-                <span>Volume: <b>{valueText(TFEX_SPECS.GO.volume,0)} สัญญา</b></span>
-                <span>Open Interest: <b>{valueText(TFEX_SPECS.GO.openInterest,0)} สัญญา</b></span>
-                <button
-                  type="button"
-                  className={styles.filterPillBtn}
-                  onClick={() => onSelect && onSelect({ symbol: TFEX_SPECS.GO.symbol, name: 'Gold Online Futures', id: 'tfex' })}
-                >
-                  เปิดกราฟสัญญา →
-                </button>
-              </div>
-            </div>
-
-            {/* Silver Online Futures */}
-            <div className={styles.futuresCard}>
-              <div className={styles.futuresCardHeader}>
-                <div className={styles.futuresTitleGroup}>
-                  <strong>{TFEX_SPECS.SVF.symbol} · Silver Online Futures</strong>
-                  <small>ตัวคูณ 3,000 บาท/USD · สินค้า High-Beta</small>
-                </div>
-                <span className={`${styles.biasPill} ${styles.biasPillBear}`}>🔴 CONSOLIDATION</span>
-              </div>
-
-              <div className={styles.planLevelsGrid}>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>ENTRY ZONE</span>
-                  <span className={styles.planPrice}>31.80</span>
-                  <span className={styles.planBaht}>USD / oz</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>STOP LOSS</span>
-                  <span className={`${styles.planPrice} ${styles.planRisk}`}>31.40</span>
-                  <span className={styles.planBaht}>-0.40$ (-1,200฿)</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>TARGET 1 (2R)</span>
-                  <span className={`${styles.planPrice} ${styles.planReward}`}>32.60</span>
-                  <span className={styles.planBaht}>+0.80$ (+2,400฿)</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>TARGET 2 (3R)</span>
-                  <span className={`${styles.planPrice} ${styles.planReward}`}>33.00</span>
-                  <span className={styles.planBaht}>+1.20$ (+3,600฿)</span>
-                </div>
-              </div>
-
-              <div className={styles.futuresCardFooter}>
-                <span>Volume: <b>6,400 สัญญา</b></span>
-                <span>Open Interest: <b>12,800 สัญญา</b></span>
-                <button
-                  type="button"
-                  className={styles.filterPillBtn}
-                  onClick={() => onSelect && onSelect({ symbol: 'SVFZ26', name: 'Silver Online Futures', id: 'tfex' })}
-                >
-                  เปิดกราฟสัญญา →
-                </button>
-              </div>
-            </div>
-
-            {/* USD Futures */}
-            <div className={styles.futuresCard}>
-              <div className={styles.futuresCardHeader}>
-                <div className={styles.futuresTitleGroup}>
-                  <strong>USDZ26 · USD Futures</strong>
-                  <small>ตัวคูณ 1,000 บาท/จุด · ป้องกันความเสี่ยงค่าเงิน</small>
-                </div>
-                <span className={`${styles.biasPill} ${styles.biasPillBear}`}>🔴 SHORT ON RALLY</span>
-              </div>
-
-              <div className={styles.planLevelsGrid}>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>ENTRY ZONE</span>
-                  <span className={styles.planPrice}>33.70</span>
-                  <span className={styles.planBaht}>THB / USD</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>STOP LOSS</span>
-                  <span className={`${styles.planPrice} ${styles.planRisk}`}>33.90</span>
-                  <span className={styles.planBaht}>-0.20 pt (-200฿)</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>TARGET 1 (2R)</span>
-                  <span className={`${styles.planPrice} ${styles.planReward}`}>33.30</span>
-                  <span className={styles.planBaht}>+0.40 pt (+400฿)</span>
-                </div>
-                <div className={styles.planCol}>
-                  <span className={styles.planLabel}>TARGET 2 (3R)</span>
-                  <span className={`${styles.planPrice} ${styles.planReward}`}>33.10</span>
-                  <span className={styles.planBaht}>+0.60 pt (+600฿)</span>
-                </div>
-              </div>
-
-              <div className={styles.futuresCardFooter}>
-                <span>Volume: <b>18,200 สัญญา</b></span>
-                <span>Open Interest: <b>42,100 สัญญา</b></span>
-                <button
-                  type="button"
-                  className={styles.filterPillBtn}
-                  onClick={() => onSelect && onSelect({ symbol: 'USDZ26', name: 'USD Futures', id: 'tfex' })}
-                >
-                  เปิดกราฟสัญญา →
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Legacy duplicate Futures Matrix block removed — rendered directly below War Room above */}
 
       {/* ─── TAB 4: TFEX 2R POSITION SIZING DESK ─── */}
       {activeTab === 'sizing' && (
         <div className={styles.sizingDesk}>
           <div className={styles.sizingGrid}>
-            {/* Input Desk */}
             <div className={styles.formCard}>
-              <h3 className={styles.formCardTitle}>🎯 วางงบความเสี่ยงและระยะ Stop Loss</h3>
+              <h3 className={styles.formCardTitle}>🎯 วางงบความเสี่ยงและระยะ Stop Loss (2R Sizing)</h3>
 
               <div className={styles.formRow}>
-                <label>ขนาดพอร์ตลงทุน (Capital): {sizingCapital.toLocaleString()} บาท</label>
+                <label>เลือกสินค้า TFEX:</label>
+                <select className={styles.formInput} value={marginProduct} onChange={e => setMarginProduct(e.target.value)}>
+                  <option value="S50">SET50 Index Futures ({specsMap.S50.symbol}) · IM 10,850฿</option>
+                  <option value="GO">Gold Online Futures ({specsMap.GO.symbol}) · IM 31,500฿</option>
+                  <option value="SVF">Silver Online Futures ({specsMap.SVF.symbol}) · IM 26,250฿</option>
+                  <option value="USD">USD Futures ({specsMap.USD.symbol}) · IM 1,050฿</option>
+                </select>
+              </div>
+
+              <div className={styles.formRow}>
+                <label>ทิศทางที่วางแผน:</label>
+                <div className={styles.sideToggle}>
+                  <button type="button" className={`${styles.sideBtn} ${sizingSide === 'LONG' ? styles.sideBtnLongActive : ''}`} onClick={() => setSizingSide('LONG')}>🟢 LONG</button>
+                  <button type="button" className={`${styles.sideBtn} ${sizingSide === 'SHORT' ? styles.sideBtnShortActive : ''}`} onClick={() => setSizingSide('SHORT')}>🔴 SHORT</button>
+                </div>
+              </div>
+
+              <div className={styles.formRow}>
+                <label>ขนาดพอร์ตลงทุน (Capital): {sizingCapital.toLocaleString('en-US')} บาท</label>
                 <div className={styles.presetGroup}>
                   {[100000, 200000, 300000, 500000, 1000000].map(amt => (
-                    <button
-                      key={amt}
-                      type="button"
-                      className={styles.presetBtn}
-                      onClick={() => setSizingCapital(amt)}
-                    >
-                      {(amt / 1000).toLocaleString()}k
+                    <button key={amt} type="button" className={styles.presetBtn} onClick={() => setSizingCapital(amt)}>
+                      {(amt / 1000).toLocaleString('en-US')}k
                     </button>
                   ))}
                 </div>
-                <input
-                  type="range"
-                  min={50000}
-                  max={1000000}
-                  step={25000}
-                  value={sizingCapital}
-                  onChange={e => setSizingCapital(Number(e.target.value))}
-                  style={{ width: '100%', accentColor: 'var(--tfex-cyan)', margin: '8px 0' }}
-                />
+                <input type="range" min={50000} max={1000000} step={25000} value={sizingCapital} onChange={e => setSizingCapital(Number(e.target.value))} style={{ width: '100%', accentColor: 'var(--tfex-cyan)', margin: '8px 0' }} />
               </div>
 
               <div className={styles.formRow}>
-                <label>ความเสี่ยงสูงสุดต่อไม้ (% Risk Budget): {sizingRiskPct}%</label>
+                <label>ความเสี่ยงสูงสุดต่อไม้ (% Risk): {sizingRiskPct}%</label>
                 <div className={styles.presetGroup}>
                   {[1, 1.5, 2, 3].map(pct => (
-                    <button
-                      key={pct}
-                      type="button"
-                      className={styles.presetBtn}
-                      onClick={() => setSizingRiskPct(pct)}
-                    >
-                      {pct}%
-                    </button>
+                    <button key={pct} type="button" className={styles.presetBtn} onClick={() => setSizingRiskPct(pct)}>{pct}%</button>
                   ))}
                 </div>
               </div>
 
               <div className={styles.formRow}>
-                <label>ระยะ Stop Loss ที่ยอมรับ (จุดดัชนี): {sizingSlPoints} จุด</label>
-                <input
-                  type="number"
-                  step={0.5}
-                  min={1}
-                  max={30}
-                  className={styles.formInput}
-                  value={sizingSlPoints}
-                  onChange={e => setSizingSlPoints(Number(e.target.value))}
-                />
+                <label>ระยะ Stop Loss ({currentSpec.unit}): {sizingSlPoints}</label>
+                <input type="number" step={currentSpec.tickSize} min={currentSpec.tickSize} max={500} className={styles.formInput} value={sizingSlPoints} onChange={e => setSizingSlPoints(Math.max(currentSpec.tickSize, Number(e.target.value)))} />
               </div>
             </div>
 
-            {/* Sizing Output */}
             <div className={styles.metricsCard}>
-              <div>
-                <h3 className={styles.formCardTitle} style={{ marginBottom: '14px' }}>
-                  💡 จำนวนสัญญาที่ปลอดภัยตามหลัก 2R
-                </h3>
-
-                <div className={styles.metricHero}>
-                  <div className={styles.metricBox} style={{ borderColor: 'rgba(34, 211, 238, 0.4)' }}>
-                    <div className={styles.metricBoxLabel}>จำนวนสัญญาแนะนำ (SAFE SIZE)</div>
-                    <div className={styles.metricBoxValue} style={{ color: '#22d3ee' }}>
-                      {calculatedContracts} <small style={{ fontSize: '13px' }}>สัญญา</small>
-                    </div>
-                    <div className={styles.metricBoxSub}>
-                      ความเสี่ยงรวม: <b>{(calculatedContracts * riskPerContractTHB).toLocaleString()} บาท</b>
-                    </div>
+              <h3 className={styles.formCardTitle} style={{ marginBottom: '14px' }}>💡 จำนวนสัญญาที่ปลอดภัยตามหลัก 2R ({currentSpec.symbol})</h3>
+              <div className={styles.metricHero}>
+                <div className={styles.metricBox} style={{ borderColor: 'rgba(34, 211, 238, 0.4)' }}>
+                  <div className={styles.metricBoxLabel}>จำนวนสัญญาแนะนำ (SAFE SIZE)</div>
+                  <div className={styles.metricBoxValue} style={{ color: '#22d3ee' }}>
+                    {sizingResult.safeContracts} <small style={{ fontSize: '13px' }}>สัญญา</small>
                   </div>
+                  <div className={styles.metricBoxSub}>ความเสี่ยงรวม: <b>{(sizingResult.safeContracts * sizingResult.riskPerContractThb).toLocaleString('en-US')} บาท</b></div>
+                </div>
 
-                  <div className={styles.metricBox} style={{ borderColor: 'rgba(16, 185, 129, 0.4)' }}>
-                    <div className={styles.metricBoxLabel}>กำไรเป้าหมาย 2R (+{(sizingSlPoints * 2).toFixed(1)} จุด)</div>
-                    <div className={styles.metricBoxValue} style={{ color: '#34d399' }}>
-                      +{(calculatedContracts * riskPerContractTHB * 2).toLocaleString()} <small style={{ fontSize: '13px' }}>บาท</small>
-                    </div>
-                    <div className={styles.metricBoxSub}>
-                      Reward:Risk = <b>2.0 เท่า</b>
-                    </div>
+                <div className={styles.metricBox} style={{ borderColor: 'rgba(16, 185, 129, 0.4)' }}>
+                  <div className={styles.metricBoxLabel}>กำไรเป้าหมาย 2R</div>
+                  <div className={styles.metricBoxValue} style={{ color: '#34d399' }}>
+                    +{sizingResult.reward2RThb.toLocaleString('en-US')} <small style={{ fontSize: '13px' }}>บาท</small>
                   </div>
+                  <div className={styles.metricBoxSub}>Reward:Risk = <b>2.0 เท่า</b></div>
                 </div>
               </div>
 
               <div className={styles.marginBreakdown}>
+                <div className={styles.marginRow}><span>งบความเสี่ยงที่ตั้งไว้ ({sizingRiskPct}%):</span><b>{sizingResult.maxRiskThb.toLocaleString('en-US')} บาท</b></div>
+                <div className={styles.marginRow}><span>ความเสี่ยงต่อ 1 สัญญา:</span><b>{sizingResult.riskPerContractThb.toLocaleString('en-US')} บาท</b></div>
                 <div className={styles.marginRow}>
-                  <span>งบความเสี่ยงที่ตั้งไว้ ({sizingRiskPct}% ของพอร์ต):</span>
-                  <b>{maxRiskTHB.toLocaleString()} บาท</b>
-                </div>
-                <div className={styles.marginRow}>
-                  <span>ความเสี่ยงต่อ 1 สัญญา (SL {sizingSlPoints} จุด):</span>
-                  <b>{riskPerContractTHB.toLocaleString()} บาท</b>
-                </div>
-                <div className={styles.marginRow}>
-                  <span>เงินประกัน IM ที่ต้องใช้ ({calculatedContracts} × 10,850 ฿):</span>
-                  <b style={{ color: sizingImOk ? '#ffffff' : '#fb7185' }}>{sizingImRequired.toLocaleString()} บาท</b>
+                  <span>เงินประกัน IM ที่ต้องใช้ ({sizingResult.safeContracts} × {currentSpec.im.toLocaleString('en-US')} ฿):</span>
+                  <b style={{ color: sizingResult.imSafe ? '#ffffff' : '#fb7185' }}>{sizingResult.imRequiredThb.toLocaleString('en-US')} บาท</b>
                 </div>
                 <div className={styles.marginRow}>
                   <span>สถานะเงินประกัน:</span>
-                  <b style={{ color: sizingImOk ? '#34d399' : '#fb7185' }}>
-                    {sizingImOk ? '✓ เงินประกันเพียงพอและปลอดภัย' : '⚠️ เกินงบ Margin ในพอร์ต!'}
+                  <b style={{ color: sizingResult.imSafe ? '#34d399' : '#fb7185' }}>
+                    {sizingResult.imSafe ? '✓ เงินประกันเพียงพอและปลอดภัย' : '⚠️ เกินงบ Margin ในพอร์ต!'}
                   </b>
                 </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '14px' }}>
+                <button
+                  type="button"
+                  className={styles.actionBtnPrimary}
+                  disabled={journalBusy || sizingResult.safeContracts < 1}
+                  onClick={async () => {
+                    const entry = Number.isFinite(currentSpec.futuresPrice) && currentSpec.futuresPrice > 0 ? Number(currentSpec.futuresPrice.toFixed(2)) : marginEntry;
+                    if (!Number.isFinite(entry) || entry <= 0) {
+                      setJournalForm(prev => ({ ...prev, symbol: currentSpec.symbol, side: sizingSide, contracts: Math.max(1, sizingResult.safeContracts) }));
+                      setActiveTab('journal');
+                      return;
+                    }
+                    const dir = sizingSide === 'SHORT' ? -1 : 1;
+                    const ok = await postJournal(
+                      {
+                        action: 'create-plan',
+                        symbol: currentSpec.symbol,
+                        side: sizingSide,
+                        contracts: Math.max(1, sizingResult.safeContracts),
+                        entryPrice: entry,
+                        stopLoss: Number((entry - dir * sizingSlPoints).toFixed(2)),
+                        targetPrice: Number((entry + dir * sizingSlPoints * 2).toFixed(2)),
+                        status: 'planned',
+                        strategyTag: '2R_PLAN',
+                        notes: `2R Sizing (${sizingRiskPct}% Risk / ${sizingCapital.toLocaleString('en-US')}฿)`,
+                      },
+                      `สร้างแผน 2R (${sizingSide} ${sizingResult.safeContracts} ${currentSpec.symbol}) ลง Journal แล้ว ✓`
+                    );
+                    if (ok) setActiveTab('journal');
+                  }}
+                >
+                  📒 สร้าง Trade Plan 2R ลง Journal
+                </button>
+                <button type="button" className={styles.actionBtnGhost} disabled={journalBusy} onClick={saveRiskProfileToCloud}>
+                  ☁️ บันทึกค่า Sizing
+                </button>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* ─── SETTRADE OPEN API BYOK MODAL ─── */}
-      {showSettradeModal && (
-        <div className={styles.modalOverlay} role="dialog" aria-modal="true">
-          <div className={styles.modalContent}>
-            <button
-              type="button"
-              className={styles.modalCloseBtn}
-              onClick={() => setShowSettradeModal(false)}
-              aria-label="ปิดหน้าต่าง"
-            >
-              ✕
-            </button>
-
-            <div className={styles.modalHeader}>
-              <h3 className={styles.modalTitle}>
-                <span>🔑</span> เชื่อมต่อ Settrade Open API (BYOK)
-              </h3>
-              <p className={styles.modalDesc}>
-                เชื่อมโยงพอร์ต TFEX ของคุณเพื่อนำสถานะสัญญาและระดับเงินประกันจริงมาจำลองสถานการณ์ความเสี่ยงแบบ Real-time
-              </p>
+      {/* ─── SECTION 4: FULLSTACK TFEX TRADE JOURNAL & AUTO-TRACKED STATISTICS (Bottom of War Room) ─── */}
+      {(activeTab === 'intelligence' || activeTab === 'journal') && (
+        <div id="tfex-journal-section" className={styles.journalDesk}>
+          <div className={styles.sectionDividerHead}>
+            <div>
+              <h3>▤ Trade Journal &amp; บันทึกสถิติเชื่อมอัตโนมัติ (Auto Zone-Touch Tracker)</h3>
+              <small>ทุกแผนที่กดบันทึกจาก AI Scan, Futures Matrix หรือ Options Lab จะจับคู่ราคาสด — แตะเข้า (Open) / แตะเป้า (Win) / แตะ Cut (Loss) เป็นสถิติจริง</small>
             </div>
-
-            {settradeError && (
-              <div style={{ background: 'rgba(244, 63, 94, 0.15)', border: '1px solid rgba(244, 63, 94, 0.4)', borderRadius: '8px', padding: '10px 14px', marginBottom: '14px', color: '#fb7185', fontSize: '12px' }}>
-                ⚠️ {settradeError}
-              </div>
-            )}
-
-            {/* Quick Demo Preset Chips */}
-            <div className={styles.formGroup}>
-              <div className={styles.formLabelRow}>
-                <label className={styles.formLabel}>ทดลองเชื่อมต่อด่วน (One-Click Demo Sandbox)</label>
-                <span className={styles.formLabelHint}>ไม่ต้องกรอก Key เอง</span>
-              </div>
-              <div className={styles.quickDemoPresetRow}>
-                <button
-                  type="button"
-                  className={styles.quickDemoBtn}
-                  onClick={() => syncSettradePortfolio(true, '022')}
-                  disabled={settradeLoading}
-                >
-                  🌟 ทดลองด่วนด้วย Trinity 022 (บล.ทรีนีตี้)
-                </button>
-                <button
-                  type="button"
-                  className={styles.quickDemoBtn}
-                  onClick={() => syncSettradePortfolio(true, '003')}
-                  disabled={settradeLoading}
-                >
-                  🥧 ทดลองด่วนด้วย Pi 003 (บล.พาย)
-                </button>
-                <button
-                  type="button"
-                  className={styles.quickDemoBtn}
-                  onClick={() => syncSettradePortfolio(true, '032')}
-                  disabled={settradeLoading}
-                >
-                  ⚡ ทดลองด่วนด้วย InnovestX 032
-                </button>
-                <button
-                  type="button"
-                  className={styles.quickDemoBtn}
-                  onClick={() => syncSettradePortfolio(true, '011')}
-                  disabled={settradeLoading}
-                >
-                  🏦 ทดลองด่วนด้วย Maybank 011
-                </button>
-              </div>
-            </div>
-
-            {/* Interactive Broker Selection Grid */}
-            <div className={styles.formGroup}>
-              <div className={styles.formLabelRow}>
-                <label className={styles.formLabel}>เลือกโบรกเกอร์ (Broker Provider)</label>
-                <span className={styles.formLabelHint}>คลิกเลือกเพื่อผูกบัญชี</span>
-              </div>
-              <div className={styles.brokerGrid}>
-                {BROKER_OPTIONS.map((b) => {
-                  const isSelected = settradeBrokerId === b.id;
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      className={`${styles.brokerCard} ${isSelected ? styles.brokerCardActive : ''}`}
-                      onClick={() => setSettradeBrokerId(b.id)}
-                    >
-                      <div className={styles.brokerCardTop}>
-                        <span className={styles.brokerCode}>[{b.id}]</span>
-                        <span className={styles.brokerTag}>{b.tag}</span>
-                      </div>
-                      <div className={styles.brokerName}>{b.name}</div>
-                      <div className={styles.brokerThaiName}>{b.thaiName}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-
-            <div className={styles.formGroup}>
-              <label className={styles.formLabel}>เลขบัญชีซื้อขาย TFEX</label><input type="text" autoComplete="off" className={styles.formInput} value={settradeAccountNo} onChange={e=>setSettradeAccountNo(e.target.value)} placeholder="ส่งเพื่ออ่านพอร์ตครั้งนี้ ไม่บันทึกบนเซิร์ฟเวอร์"/>
-              <label className={styles.formLabel}>App ID</label>
-              <input
-                type="text"
-                className={styles.formInput}
-                placeholder="เช่น ivx_app_12345 หรือ DEMO_KEY"
-                value={settradeAppId}
-                onChange={(e) => setSettradeAppId(e.target.value)}
-              />
-            </div>
-
-            <div className={styles.formGroup}>
-              <label className={styles.formLabel}>App Secret</label>
-              <input
-                type="password"
-                className={styles.formInput}
-                placeholder="กุญแจลับ App Secret จากโบรกเกอร์"
-                value={settradeAppSecret}
-                onChange={(e) => setSettradeAppSecret(e.target.value)}
-              />
-            </div>
-
-            <div className={styles.formGroup}>
-              <label className={styles.formLabel}>App Code (รหัสแอปที่โบรกเกอร์ออกให้)</label>
-              <input
-                type="text"
-                className={styles.formInput}
-                placeholder="รหัส App Code ของโบรกเกอร์"
-                value={settradeAppCode}
-                onChange={(e) => setSettradeAppCode(e.target.value)}
-              />
-            </div>
-
-            <label className={styles.formCheckboxGroup}>
-              <input
-                type="checkbox"
-                checked={settradeIsSandbox}
-                onChange={(e) => setSettradeIsSandbox(e.target.checked)}
-              />
-              <span>เชื่อมต่อผ่าน Settrade Sandbox (สำหรับทดสอบ)</span>
-            </label>
-
-            <div className={styles.securityBadge}>
-              <div className={styles.securityBadgeTitle}>
-                <span>🔒</span> มาตรฐานความปลอดภัยระดับ Zero-Custody
-              </div>
-              <p className={styles.securityBadgeText}>
-                กุญแจ API ของคุณจะถูกประมวลผลแบบ Stateless โดยตรง และบันทึกเฉพาะในเบราว์เซอร์เครื่องนี้เท่านั้น ไม่มีการจัดเก็บบนเซิร์ฟเวอร์กลาง และรองรับสิทธิ์แบบ Read-Only สำหรับดึงข้อมูลพอร์ตเท่านั้น ไม่มีสิทธิ์ส่งคำสั่งซื้อขายใดๆ ทั้งสิ้น
-              </p>
-            </div>
-
-            <div className={styles.guideSection}>
-              <div className={styles.guideTitle}>
-                <span>💡</span> วิธีขอ Settrade Open API Key ฟรีใน 3 ขั้นตอน:
-              </div>
-              <ol className={styles.guideSteps}>
-                <li>เข้าสู่ระบบบัญชีโบรกเกอร์ของคุณ (เช่น เว็บไซต์ InnovestX หรือ Maybank)</li>
-                <li>ไปที่เมนู <b>Open API / Algorithm Trading</b> แล้วกด <b>สร้าง App Key</b> (เลือกสิทธิ์ Portfolio / Read-Only)</li>
-                <li>คัดลอก App ID, App Secret, และ App Code มาวางในหน้านี้</li>
-              </ol>
-            </div>
-
-            <div className={styles.modalFooter}>
+            {!marketLocked && (
               <button
                 type="button"
-                className={styles.byokBtnSecondary}
-                onClick={() => syncSettradePortfolio(true)}
-                disabled={settradeLoading}
+                className={styles.actionBtnGhost}
+                disabled={syncBusy || journalBusy}
+                onClick={handleSyncJournalLive}
               >
-                🧪 ลองด้วย Demo Sandbox Key
+                {syncBusy ? 'กำลังซิงก์…' : '🔄 ซิงก์ราคาแตะโซนตอนนี้'}
               </button>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="button"
-                  className={styles.byokBtnSecondary}
-                  onClick={() => setShowSettradeModal(false)}
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  type="button"
-                  className={styles.byokBtnPrimary}
-                  onClick={() => syncSettradePortfolio(false)}
-                  disabled={settradeLoading}
-                >
-                  {settradeLoading ? 'กำลังตรวจสอบ...' : '⚡ บันทึกและซิงค์พอร์ต'}
-                </button>
+            )}
+          </div>
+
+          <div className={styles.journalSummaryGrid}>
+            <div className={styles.journalStatCard}>
+              <small>Win Rate จริง ({journalSummary.winCount}W / {journalSummary.lossCount}L)</small>
+              <strong style={{ color: (journalSummary.winRatePct ?? 0) >= 55 ? '#34d399' : '#e2e8f0' }}>
+                {journalSummary.winRatePct === null ? '—' : `${journalSummary.winRatePct}%`}
+              </strong>
+            </div>
+            <div className={styles.journalStatCard}>
+              <small>Profit Factor / คาดหวังต่อไม้</small>
+              <strong style={{ color: '#38bdf8' }}>
+                {journalSummary.profitFactor === null ? '—' : `${journalSummary.profitFactor}x`}
+                {journalSummary.expectancyThb !== null ? ` (${thbText(journalSummary.expectancyThb)})` : ''}
+              </strong>
+            </div>
+            <div className={styles.journalStatCard}>
+              <small>กำไร/ขาดทุนปิดแล้ว (Realized)</small>
+              <strong style={{ color: journalSummary.realizedPnlThb >= 0 ? '#34d399' : '#fb7185' }}>
+                {thbText(journalSummary.realizedPnlThb)}
+              </strong>
+            </div>
+            <div className={styles.journalStatCard}>
+              <small>กำไร/ขาดทุนเปิดอยู่ (Unrealized)</small>
+              <strong style={{ color: (journalSummary.unrealizedPnlThb ?? 0) >= 0 ? '#22d3ee' : '#fb7185' }}>
+                {journalSummary.unrealizedPnlThb === null ? 'รอราคาฟีด' : thbText(journalSummary.unrealizedPnlThb)}
+              </strong>
+            </div>
+            <div className={styles.journalStatCard}>
+              <small>สถานะเปิด / รอแตะโซน</small>
+              <strong>{journalSummary.openCount} เปิด · {journalSummary.plannedCount} รอเข้า</strong>
+            </div>
+          </div>
+
+          <div className={styles.journalGrid}>
+            <form
+              className={styles.formCard}
+              onSubmit={async e => {
+                e.preventDefault();
+                const ok = await postJournal(
+                  {
+                    action: 'create-plan',
+                    ...journalForm,
+                    contracts: Number(journalForm.contracts),
+                    entryPrice: Number(journalForm.entryPrice),
+                    stopLoss: journalForm.stopLoss ? Number(journalForm.stopLoss) : null,
+                    targetPrice: journalForm.targetPrice ? Number(journalForm.targetPrice) : null,
+                  },
+                  `บันทึกแผน ${journalForm.side} ${journalForm.symbol} สำเร็จ ✓`
+                );
+                if (ok) {
+                  setJournalForm(prev => ({ ...prev, entryPrice: '', stopLoss: '', targetPrice: '', notes: '' }));
+                }
+              }}
+            >
+              <h3 className={styles.formCardTitle}>➕ บันทึกแผน / สถานะ TFEX ใหม่</h3>
+
+              <div className={styles.journalFormGrid}>
+                <div className={styles.formRow}>
+                  <label>สัญญา TFEX:</label>
+                  <select className={styles.formInput} value={journalForm.symbol} onChange={e => setJournalForm(p => ({ ...p, symbol: e.target.value }))}>
+                    {contracts.map(c => (
+                      <option key={c.symbol} value={c.symbol}>{c.symbol} ({c.root})</option>
+                    ))}
+                  </select>
+                </div>
+                <div className={styles.formRow}>
+                  <label>ทิศทาง:</label>
+                  <select className={styles.formInput} value={journalForm.side} onChange={e => setJournalForm(p => ({ ...p, side: e.target.value }))}>
+                    <option value="LONG">LONG</option>
+                    <option value="SHORT">SHORT</option>
+                  </select>
+                </div>
               </div>
+
+              <div className={styles.journalFormGrid}>
+                <div className={styles.formRow}>
+                  <label>จำนวนสัญญา:</label>
+                  <input type="number" min={1} max={1000} required className={styles.formInput} value={journalForm.contracts} onChange={e => setJournalForm(p => ({ ...p, contracts: e.target.value }))} />
+                </div>
+                <div className={styles.formRow}>
+                  <label>สถานะเริ่มต้น:</label>
+                  <select className={styles.formInput} value={journalForm.status} onChange={e => setJournalForm(p => ({ ...p, status: e.target.value }))}>
+                    <option value="planned">วางแผนรอเข้า (Planned)</option>
+                    <option value="open">เปิดสถานะแล้ว (Open)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className={styles.journalFormGrid}>
+                <div className={styles.formRow}>
+                  <label>ราคาเข้า (Entry):</label>
+                  <input type="number" step="0.01" required className={styles.formInput} placeholder="เช่น 895.5" value={journalForm.entryPrice} onChange={e => setJournalForm(p => ({ ...p, entryPrice: e.target.value }))} />
+                </div>
+                <div className={styles.formRow}>
+                  <label>กลยุทธ์:</label>
+                  <select className={styles.formInput} value={journalForm.strategyTag} onChange={e => setJournalForm(p => ({ ...p, strategyTag: e.target.value }))}>
+                    {Object.entries(STRATEGY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              <div className={styles.journalFormGrid}>
+                <div className={styles.formRow}>
+                  <label>Stop Loss:</label>
+                  <input type="number" step="0.01" className={styles.formInput} placeholder="ไม่บังคับ" value={journalForm.stopLoss} onChange={e => setJournalForm(p => ({ ...p, stopLoss: e.target.value }))} />
+                </div>
+                <div className={styles.formRow}>
+                  <label>Target Price:</label>
+                  <input type="number" step="0.01" className={styles.formInput} placeholder="ไม่บังคับ" value={journalForm.targetPrice} onChange={e => setJournalForm(p => ({ ...p, targetPrice: e.target.value }))} />
+                </div>
+              </div>
+
+              <div className={styles.formRow}>
+                <label>บันทึกเหตุผล / แผนการเทรด:</label>
+                <input type="text" maxLength={400} className={styles.formInput} placeholder="เช่น รอย่อทดสอบ EMA20 พร้อม RVOL" value={journalForm.notes} onChange={e => setJournalForm(p => ({ ...p, notes: e.target.value }))} />
+              </div>
+
+              <button type="submit" className={styles.actionBtnPrimary} disabled={journalBusy || !journalForm.entryPrice}>
+                {journalBusy ? 'กำลังบันทึก…' : '💾 บันทึกลง Cloud Journal'}
+              </button>
+            </form>
+
+            <div className={styles.journalList}>
+              {journalFeed.busy && !plans.length && <p style={{ color: '#94a3b8' }}>กำลังโหลดบันทึก TFEX...</p>}
+              {journalFeed.error && (
+                <div className={styles.journalRow}>
+                  <strong style={{ color: '#fbbf24' }}>🔒 ต้องเข้าสู่ระบบสิทธิ์ PRO VIP เพื่อใช้งาน TFEX Cloud Journal</strong>
+                  <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>ข้อมูลแผนเทรดและพอร์ตจำลองของคุณจะถูกเก็บอย่างปลอดภัยในฐานข้อมูลบัญชี LINE</p>
+                  <div><Link href="/account" className={styles.actionBtnPrimary}>ตรวจสอบสิทธิ์ / เข้าสู่ระบบ →</Link></div>
+                </div>
+              )}
+              {!journalFeed.error && !plans.length && !journalFeed.busy && (
+                <div className={styles.journalRow}>
+                  <strong>ยังไม่มีแผนเทรด TFEX ที่บันทึกไว้</strong>
+                  <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>สร้างแผนจากแบบฟอร์มด้านซ้าย, จากแท็บ 2R Sizing, หรือจาก Options Playbook เพื่อติดตาม P&amp;L และแชร์เข้าห้อง TFEX Community</p>
+                </div>
+              )}
+
+              {plans.map(plan => {
+                const livePrice = quotePriceMap[plan.symbol];
+                const openMtm = plan.status === 'open' && Number.isFinite(livePrice)
+                  ? calculateTfexPlanPnl({
+                      product: plan.product,
+                      symbol: plan.symbol,
+                      side: plan.side,
+                      contracts: plan.contracts,
+                      entryPrice: plan.entryPrice,
+                      exitPrice: livePrice,
+                      stopLoss: plan.stopLoss,
+                      includeFees: false,
+                    })
+                  : null;
+                const communityParams = new URLSearchParams({
+                  compose: '1',
+                  roomId: 'tfex',
+                  market: 'tfex',
+                  symbol: plan.symbol,
+                  direction: plan.side,
+                  entry: String(plan.entryPrice),
+                  ...(plan.stopLoss ? { sl: String(plan.stopLoss) } : {}),
+                  ...(plan.targetPrice ? { tp: String(plan.targetPrice) } : {}),
+                  title: `แผน ${plan.side} ${plan.symbol} (${STRATEGY_LABELS[plan.strategyTag] || plan.strategyTag})`,
+                  thesis: plan.notes || `วางแผน ${plan.side} ${plan.symbol} จำนวน ${plan.contracts} สัญญา`,
+                });
+
+                return (
+                  <article key={plan.id} className={styles.journalRow}>
+                    <div className={styles.journalRowTop}>
+                      <div className={styles.journalBadges}>
+                        <strong style={{ fontSize: '15px', color: '#ffffff' }}>{plan.symbol}</strong>
+                        <span className={`${styles.biasPill} ${plan.side === 'LONG' ? styles.biasPillBull : styles.biasPillBear}`}>
+                          {plan.side} · {plan.contracts} สัญญา
+                        </span>
+                        <span className={`${styles.journalStatusPill} ${plan.status === 'open' ? styles.journalStatusOpen : plan.status === 'closed' ? styles.journalStatusClosed : ''}`}>
+                          {plan.status.toUpperCase()}
+                        </span>
+                        <small style={{ color: '#94a3b8' }}>{STRATEGY_LABELS[plan.strategyTag] || plan.strategyTag}</small>
+                      </div>
+
+                      {plan.status === 'closed' && Number.isFinite(plan.realizedPnlThb) && (
+                        <strong style={{ color: plan.realizedPnlThb >= 0 ? '#34d399' : '#fb7185', fontFamily: 'var(--font-apple-mono)' }}>
+                          สุทธิ {thbText(plan.realizedPnlThb)}
+                        </strong>
+                      )}
+                      {openMtm && (
+                        <strong style={{ color: openMtm.netPnlThb >= 0 ? '#22d3ee' : '#fb7185', fontFamily: 'var(--font-apple-mono)' }}>
+                          MTM {thbText(openMtm.netPnlThb)}
+                        </strong>
+                      )}
+                    </div>
+
+                    <div className={styles.journalLevels}>
+                      <span>Entry: <b>{valueText(plan.entryPrice)}</b></span>
+                      <span>SL: <b style={{ color: '#fb7185' }}>{valueText(plan.stopLoss)}</b></span>
+                      <span>TP: <b style={{ color: '#34d399' }}>{valueText(plan.targetPrice)}</b></span>
+                      {plan.exitPrice !== null && <span>Exit: <b>{valueText(plan.exitPrice)}</b></span>}
+                    </div>
+
+                    {plan.notes && <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>📝 {plan.notes}</p>}
+
+                    <div className={styles.journalRowActions}>
+                      {plan.status === 'planned' && (
+                        <button type="button" className={styles.actionBtnPrimary} disabled={journalBusy} onClick={() => postJournal({ action: 'update-plan', id: plan.id, status: 'open' }, `เปิดสถานะ ${plan.symbol} แล้ว`)}>
+                          ▶ เปิดสถานะ (Open)
+                        </button>
+                      )}
+                      {plan.status === 'open' && (
+                        <>
+                          <input
+                            type="number"
+                            step="0.01"
+                            placeholder={Number.isFinite(livePrice) ? String(livePrice) : 'ราคาปิด'}
+                            aria-label={`ราคาปิด ${plan.symbol}`}
+                            className={styles.formInput}
+                            style={{ width: '110px', padding: '6px 10px' }}
+                            value={closeDrafts[plan.id] ?? (Number.isFinite(livePrice) ? String(livePrice) : '')}
+                            onChange={e => setCloseDrafts(prev => ({ ...prev, [plan.id]: e.target.value }))}
+                          />
+                          <button
+                            type="button"
+                            className={styles.actionBtnPrimary}
+                            disabled={journalBusy}
+                            onClick={() => {
+                              const exitVal = Number(closeDrafts[plan.id] ?? livePrice);
+                              if (!Number.isFinite(exitVal) || exitVal <= 0) {
+                                setJournalError('กรุณากรอกราคาปิดสถานะก่อน');
+                                return;
+                              }
+                              postJournal({ action: 'update-plan', id: plan.id, status: 'closed', exitPrice: exitVal }, `ปิดสถานะ ${plan.symbol} @ ${exitVal} แล้ว`);
+                            }}
+                          >
+                            ✓ ปิดสถานะ &amp; คำนวณ P&amp;L
+                          </button>
+                        </>
+                      )}
+                      <Link href={`/community?${communityParams.toString()}`} className={styles.actionBtnGhost}>
+                        💬 แชร์เข้า TFEX Community
+                      </Link>
+                      <button type="button" className={styles.actionBtnDanger} disabled={journalBusy} onClick={() => postJournal({ action: 'delete-plan', id: plan.id }, `ลบแผน ${plan.symbol} แล้ว`)}>
+                        ลบ
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1876,4 +1683,3 @@ export default function TfexTerminal({ selectedSymbol = 'S50Z26', onSelect }) {
     </section>
   );
 }
-

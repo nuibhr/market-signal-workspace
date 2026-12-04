@@ -1,29 +1,95 @@
-import {currentMember} from '../../../../membership/server.mjs';
-import {membershipFor} from '../../../../membership/rights.mjs';
-import {US_SCAN_SYMBOLS} from '../../../../markets/us-universe.mjs';
-import {US_FOCUS_SYMBOLS,US_ROTATION_SYMBOLS,usDeskBatch,usDeskCached} from '../../../../market-data/desk-feed.mjs';
-import {usEodRights} from '../../../../market-data/us-eod.mjs';
-import {getYahooHistory} from '../../../../market-data/yahoo-history.mjs';
-import {rateLimit} from '../../../../security/request-guard.mjs';
-export const runtime='nodejs';export const dynamic='force-dynamic';
-const headers={'Cache-Control':'private, no-store'};
-export async function GET(request){
- const p=new URL(request.url).searchParams,view=p.get('view')||'focus',page=Math.max(1,Math.floor(Number(p.get('page'))||1));
- if(!['focus','screener','rotation','diagnostic','fx'].includes(view))return Response.json({code:'INVALID_VIEW'},{status:400,headers});
- if(view==='fx'){
-  const limited=await rateLimit('us-desk-fx','global',60);if(limited)return limited;
-  if(process.env.NODE_ENV==='production'&&process.env.YAHOO_DISPLAY_RIGHTS_CONFIRMED!=='true')return Response.json({code:'DISPLAY_RIGHTS_NOT_CONFIRMED'},{status:503,headers});
-  try{const s=await getYahooHistory({id:'forex',symbol:'USD/THB',instrumentId:'FX:USDTHB'},'1d');const b=s.bars.at(-1);return Response.json({price:b.close,source:s.source,observedAt:b.time},{headers});}
-  catch{return Response.json({code:'FX_SOURCE_UNAVAILABLE'},{status:503,headers});}
- }
- if(!usEodRights().fmp&&!usEodRights().yahoo)return Response.json({code:'DISPLAY_RIGHTS_NOT_CONFIRMED'},{status:503,headers});
- const allowed=new Set([...US_SCAN_SYMBOLS,...US_FOCUS_SYMBOLS,...US_ROTATION_SYMBOLS,'INTC','NKE','BA','BABA','SMCI']);
- const q=(p.get('q')||'').trim().toUpperCase().slice(0,40),matches=US_SCAN_SYMBOLS.filter(s=>!q||s.includes(q));
- const symbol=(p.get('symbol')||'NVDA').toUpperCase();
- if(view==='diagnostic'&&!allowed.has(symbol))return Response.json({code:'INVALID_SYMBOL'},{status:400,headers});
- const symbols=view==='rotation'?US_ROTATION_SYMBOLS:view==='diagnostic'?[symbol]:view==='screener'?matches.slice((page-1)*6,page*6):US_FOCUS_SYMBOLS;
- if(!usDeskCached(symbols)){const limited=await rateLimit('us-desk-provider','global',30);if(limited)return limited;}
- const rows=await usDeskBatch(symbols),signalAccess=membershipFor(await currentMember()).capabilities.autoPickFeed;
- const visibleRows=signalAccess?rows:rows.map(row=>({...row,entry:null,stopLoss:null,tp1:null,tp2:null,tp1Reward:null,riskPercent:null,actionPlan:'เข้าสู่ระบบสมาชิกเพื่อดูระดับแผน'}));
- return Response.json({rows:visibleRows,signalAccess,page,pages:Math.max(1,Math.ceil(matches.length/6)),universe:US_SCAN_SYMBOLS.length,total:matches.length,generatedAt:new Date().toISOString()},{headers});
+import { marketHandler } from '../../../../market-data/contracts/v1/runtime.mjs';
+import { privateHeaders } from '../../../../market-data/contracts/v1/http.mjs';
+import { attachThaiDrSpread, diagnoseStock, enrichRowsWithLiveQuotes } from '../../../../market-data/stock-doctor.mjs';
+import { usLiveProviderStatus } from '../../../../market-data/us-live-quotes.mjs';
+import { US_STOCKS, US_ETFS } from '../../../../markets/catalog.mjs';
+import { currentMember } from '../../../../membership/server.mjs';
+import { membershipFor } from '../../../../membership/rights.mjs';
+import { rateLimit } from '../../../../security/request-guard.mjs';
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+const baseGet = marketHandler('us', 'rows');
+export async function GET(request) {
+    const url = new URL(request.url);
+    if (url.searchParams.get('format') === 'canonical') return baseGet(request);
+    const view = url.searchParams.get('view') || 'focus';
+    const q = (url.searchParams.get('q') || '').trim().toUpperCase();
+    const symbol = (url.searchParams.get('symbol') || '').trim().toUpperCase();
+    const compareSymbols = (url.searchParams.get('symbols') || '')
+        .split(',')
+        .map(s => s.trim().toUpperCase())
+        .filter(s => /^[A-Z][A-Z0-9.-]{0,11}$/.test(s))
+        .slice(0, 6);
+
+    if (view === 'compare' && compareSymbols.length > 0) {
+        const member = await currentMember(request);
+        const rights = membershipFor(member);
+        if (!rights?.authenticated || (!rights.markets.includes('us') && !member?.admin && !member?.brokerStaff)) {
+            return Response.json({ status: 'forbidden', code: 'MEMBERSHIP_REQUIRED', rows: [] }, { status: 403, headers: privateHeaders });
+        }
+        const limited = await rateLimit('us-compare', member.id, 60, 60_000);
+        if (limited) return limited;
+
+        const diagnosed = await Promise.all(
+            compareSymbols.map(async sym => {
+                try {
+                    const d = await diagnoseStock(sym, { market: 'us' });
+                    return d.status === 'available' ? d.row : null;
+                } catch {
+                    return null;
+                }
+            })
+        );
+        const rows = await attachThaiDrSpread(diagnosed.filter(Boolean));
+        return Response.json({
+            status: rows.length ? 'available' : 'unavailable',
+            market: 'us',
+            view: 'compare',
+            liveProvider: usLiveProviderStatus(),
+            rows,
+            totalRows: rows.length,
+        }, { headers: privateHeaders });
+    }
+
+    // If view is 'rotation' (Thematic ETF Rotation), scan the ETF universe
+    let targetRequest = request;
+    if (view === 'rotation' && !url.searchParams.has('universe')) {
+        const nextUrl = new URL(request.url);
+        nextUrl.searchParams.set('universe', 'etf');
+        targetRequest = new Request(nextUrl.toString(), request);
+    }
+
+    const res = await baseGet(targetRequest);
+    if (!res.ok) return res;
+    try {
+        const body = await res.json();
+        let rows = Array.isArray(body?.rows) ? body.rows : [];
+        if (rows.length > 0) {
+            rows = await enrichRowsWithLiveQuotes(rows, 'us');
+        }
+        // If a specific symbol (e.g. view=diagnostic&symbol=NVDA) or search query q is requested and not in today's rotated slice, diagnose it on demand
+        const lookupTarget = symbol || (q && /^[A-Z0-9._-]{1,10}$/.test(q) ? q : '');
+        if (lookupTarget && !rows.some(r => r.symbol === lookupTarget)) {
+            const pool = view === 'rotation' ? US_ETFS : [...US_STOCKS, ...US_ETFS];
+            const matches = pool.filter(a => a.symbol === lookupTarget || a.symbol.includes(lookupTarget) || a.name.toUpperCase().includes(lookupTarget)).slice(0, 4);
+            const targets = matches.length ? matches.map(m => m.symbol) : [lookupTarget];
+            const diagnosed = await Promise.all(
+                targets.map(async sym => {
+                    try {
+                        const d = await diagnoseStock(sym, { market: 'us' });
+                        return d.status === 'available' ? d.row : null;
+                    } catch {
+                        return null;
+                    }
+                })
+            );
+            const valid = diagnosed.filter(Boolean);
+            if (valid.length > 0) {
+                rows = [...valid, ...rows.filter(r => !valid.some(v => v.symbol === r.symbol))];
+            }
+        }
+        return Response.json({ ...body, liveProvider: usLiveProviderStatus(), rows, totalRows: rows.length }, { status: res.status, headers: privateHeaders });
+    } catch {
+        return res;
+    }
 }

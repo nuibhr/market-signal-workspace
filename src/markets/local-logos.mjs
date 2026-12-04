@@ -14,6 +14,27 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/ABBV.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/ABBV80/company-profile"
   },
+  "dr:ADVANT80": {
+    "url": "/instrument-logos/dr/ADVANT80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "6857.T",
+    "source": "https://financialmodelingprep.com/image-stock/6857.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/ADVANT80/company-profile"
+  },
+  "dr:AIRBUS80": {
+    "url": "/instrument-logos/dr/AIRBUS80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "AIR.PA",
+    "source": "https://financialmodelingprep.com/image-stock/AIR.PA.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/AIRBUS80/company-profile"
+  },
+  "dr:AJINO80": {
+    "url": "/instrument-logos/dr/AJINO80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "2802.T",
+    "source": "https://financialmodelingprep.com/image-stock/2802.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/AJINO80/company-profile"
+  },
   "dr:AMAT80": {
     "url": "/instrument-logos/dr/AMAT80.png",
     "background": "#ffffff",
@@ -27,6 +48,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "AMD",
     "source": "https://financialmodelingprep.com/image-stock/AMD.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/AMD80/company-profile"
+  },
+  "dr:AMEC80": {
+    "url": "/instrument-logos/dr/AMEC80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "688012.SS",
+    "source": "https://financialmodelingprep.com/image-stock/688012.SS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/AMEC80/company-profile"
   },
   "dr:AMZN80": {
     "url": "/instrument-logos/dr/AMZN80.png",
@@ -91,12 +119,47 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/BRK-B.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/BRKB80/company-profile"
   },
+  "dr:BYDCOM80": {
+    "url": "/instrument-logos/dr/BYDCOM80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "1211.HK",
+    "source": "https://financialmodelingprep.com/image-stock/1211.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/BYDCOM80/company-profile"
+  },
+  "dr:CAMBRI80": {
+    "url": "/instrument-logos/dr/CAMBRI80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "688256.SS",
+    "source": "https://financialmodelingprep.com/image-stock/688256.SS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/CAMBRI80/company-profile"
+  },
   "dr:CAT80": {
     "url": "/instrument-logos/dr/CAT80.png",
     "background": "#172b4d",
     "companyImageTicker": "CAT",
     "source": "https://financialmodelingprep.com/image-stock/CAT.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/CAT80/company-profile"
+  },
+  "dr:CATL80": {
+    "url": "/instrument-logos/dr/CATL80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "300750.SZ",
+    "source": "https://financialmodelingprep.com/image-stock/300750.SZ.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/CATL80/company-profile"
+  },
+  "dr:CBRS80": {
+    "url": "/instrument-logos/dr/CBRS80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "CBRS",
+    "source": "https://financialmodelingprep.com/image-stock/CBRS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/CBRS80/company-profile"
+  },
+  "dr:CNRE80": {
+    "url": "/instrument-logos/dr/CNRE80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "600111.SS",
+    "source": "https://financialmodelingprep.com/image-stock/600111.SS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/CNRE80/company-profile"
   },
   "dr:COHR80": {
     "url": "/instrument-logos/dr/COHR80.png",
@@ -140,12 +203,40 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/CRWD.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/CRWD80/company-profile"
   },
+  "dr:CYPC80": {
+    "url": "/instrument-logos/dr/CYPC80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "600900.SS",
+    "source": "https://financialmodelingprep.com/image-stock/600900.SS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/CYPC80/company-profile"
+  },
+  "dr:DBO80": {
+    "url": "/instrument-logos/dr/DBO80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "DBO",
+    "source": "https://financialmodelingprep.com/image-stock/DBO.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/DBO80/company-profile"
+  },
   "dr:DELL80": {
     "url": "/instrument-logos/dr/DELL80.png",
     "background": "#ffffff",
     "companyImageTicker": "DELL",
     "source": "https://financialmodelingprep.com/image-stock/DELL.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/DELL80/company-profile"
+  },
+  "dr:DEYE80": {
+    "url": "/instrument-logos/dr/DEYE80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "605117.SS",
+    "source": "https://financialmodelingprep.com/image-stock/605117.SS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/DEYE80/company-profile"
+  },
+  "dr:DISCO80": {
+    "url": "/instrument-logos/dr/DISCO80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "6146.T",
+    "source": "https://financialmodelingprep.com/image-stock/6146.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/DISCO80/company-profile"
   },
   "dr:DOLLARG80": {
     "url": "/instrument-logos/dr/DOLLARG80.png",
@@ -175,6 +266,20 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/RACE.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/FERRARI80/company-profile"
   },
+  "dr:GANFENG80": {
+    "url": "/instrument-logos/dr/GANFENG80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "1772.HK",
+    "source": "https://financialmodelingprep.com/image-stock/1772.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/GANFENG80/company-profile"
+  },
+  "dr:GEELY80": {
+    "url": "/instrument-logos/dr/GEELY80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "0175.HK",
+    "source": "https://financialmodelingprep.com/image-stock/0175.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/GEELY80/company-profile"
+  },
   "dr:GEV80": {
     "url": "/instrument-logos/dr/GEV80.png",
     "background": "#ffffff",
@@ -182,12 +287,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/GEV.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/GEV80/company-profile"
   },
+  "dr:GIGA80": {
+    "url": "/instrument-logos/dr/GIGA80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "603986.SS",
+    "source": "https://financialmodelingprep.com/image-stock/603986.SS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/GIGA80/company-profile"
+  },
   "dr:GLW80": {
     "url": "/instrument-logos/dr/GLW80.png",
     "background": "#ffffff",
     "companyImageTicker": "GLW",
     "source": "https://financialmodelingprep.com/image-stock/GLW.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/GLW80/company-profile"
+  },
+  "dr:GOLDUS80": {
+    "url": "/instrument-logos/dr/GOLDUS80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "GLD",
+    "source": "https://financialmodelingprep.com/image-stock/GLD.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/GOLDUS80/company-profile"
   },
   "dr:GOOG80": {
     "url": "/instrument-logos/dr/GOOG80.png",
@@ -203,6 +322,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/GRAB.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/GRAB80/company-profile"
   },
+  "dr:HERMES80": {
+    "url": "/instrument-logos/dr/HERMES80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "RMS.PA",
+    "source": "https://financialmodelingprep.com/image-stock/RMS.PA.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/HERMES80/company-profile"
+  },
   "dr:HOOD80": {
     "url": "/instrument-logos/dr/HOOD80.png",
     "background": "#ffffff",
@@ -216,6 +342,34 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "HPE",
     "source": "https://financialmodelingprep.com/image-stock/HPE.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/HPE80/company-profile"
+  },
+  "dr:HUAHONG80": {
+    "url": "/instrument-logos/dr/HUAHONG80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "1347.HK",
+    "source": "https://financialmodelingprep.com/image-stock/1347.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/HUAHONG80/company-profile"
+  },
+  "dr:HYGON80": {
+    "url": "/instrument-logos/dr/HYGON80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "688041.SS",
+    "source": "https://financialmodelingprep.com/image-stock/688041.SS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/HYGON80/company-profile"
+  },
+  "dr:IBIDEN80": {
+    "url": "/instrument-logos/dr/IBIDEN80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "4062.T",
+    "source": "https://financialmodelingprep.com/image-stock/4062.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/IBIDEN80/company-profile"
+  },
+  "dr:IFLYTEK80": {
+    "url": "/instrument-logos/dr/IFLYTEK80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "002230.SZ",
+    "source": "https://financialmodelingprep.com/image-stock/002230.SZ.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/IFLYTEK80/company-profile"
   },
   "dr:INTEL80": {
     "url": "/instrument-logos/dr/INTEL80.png",
@@ -231,12 +385,40 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/ISRG.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/ISRG80/company-profile"
   },
+  "dr:JD80": {
+    "url": "/instrument-logos/dr/JD80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "JD",
+    "source": "https://financialmodelingprep.com/image-stock/JD.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/JD80/company-profile"
+  },
+  "dr:JLMAG80": {
+    "url": "/instrument-logos/dr/JLMAG80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "6680.HK",
+    "source": "https://financialmodelingprep.com/image-stock/6680.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/JLMAG80/company-profile"
+  },
+  "dr:KIOXIA80": {
+    "url": "/instrument-logos/dr/KIOXIA80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "285A.T",
+    "source": "https://financialmodelingprep.com/image-stock/285A.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/KIOXIA80/company-profile"
+  },
   "dr:KO80": {
     "url": "/instrument-logos/dr/KO80.png",
     "background": "#ffffff",
     "companyImageTicker": "KO",
     "source": "https://financialmodelingprep.com/image-stock/KO.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/KO80/company-profile"
+  },
+  "dr:KUAISH80": {
+    "url": "/instrument-logos/dr/KUAISH80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "1024.HK",
+    "source": "https://financialmodelingprep.com/image-stock/1024.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/KUAISH80/company-profile"
   },
   "dr:LITE80": {
     "url": "/instrument-logos/dr/LITE80.png",
@@ -252,6 +434,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/LLY.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/LLY80/company-profile"
   },
+  "dr:LOREAL80": {
+    "url": "/instrument-logos/dr/LOREAL80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "OR.PA",
+    "source": "https://financialmodelingprep.com/image-stock/OR.PA.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/LOREAL80/company-profile"
+  },
   "dr:LRCX80": {
     "url": "/instrument-logos/dr/LRCX80.png",
     "background": "#172b4d",
@@ -259,12 +448,33 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/LRCX.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/LRCX80/company-profile"
   },
+  "dr:LUXSHARE80": {
+    "url": "/instrument-logos/dr/LUXSHARE80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "002475.SZ",
+    "source": "https://financialmodelingprep.com/image-stock/002475.SZ.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/LUXSHARE80/company-profile"
+  },
   "dr:MA80": {
     "url": "/instrument-logos/dr/MA80.png",
     "background": "#ffffff",
     "companyImageTicker": "MA",
     "source": "https://financialmodelingprep.com/image-stock/MA.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MA80/company-profile"
+  },
+  "dr:MAOGEP80": {
+    "url": "/instrument-logos/dr/MAOGEP80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "1318.HK",
+    "source": "https://financialmodelingprep.com/image-stock/1318.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MAOGEP80/company-profile"
+  },
+  "dr:MEITUAN80": {
+    "url": "/instrument-logos/dr/MEITUAN80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "3690.HK",
+    "source": "https://financialmodelingprep.com/image-stock/3690.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MEITUAN80/company-profile"
   },
   "dr:META80": {
     "url": "/instrument-logos/dr/META80.png",
@@ -279,6 +489,41 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "MU",
     "source": "https://financialmodelingprep.com/image-stock/MU.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MICRON80/company-profile"
+  },
+  "dr:MIDEA80": {
+    "url": "/instrument-logos/dr/MIDEA80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "0300.HK",
+    "source": "https://financialmodelingprep.com/image-stock/0300.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MIDEA80/company-profile"
+  },
+  "dr:MIXUE80": {
+    "url": "/instrument-logos/dr/MIXUE80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "2097.HK",
+    "source": "https://financialmodelingprep.com/image-stock/2097.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MIXUE80/company-profile"
+  },
+  "dr:MNSO80": {
+    "url": "/instrument-logos/dr/MNSO80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "MNSO",
+    "source": "https://financialmodelingprep.com/image-stock/MNSO.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MNSO80/company-profile"
+  },
+  "dr:MONTAGE80": {
+    "url": "/instrument-logos/dr/MONTAGE80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "688008.SS",
+    "source": "https://financialmodelingprep.com/image-stock/688008.SS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MONTAGE80/company-profile"
+  },
+  "dr:MOUTAI80": {
+    "url": "/instrument-logos/dr/MOUTAI80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "600519.SS",
+    "source": "https://financialmodelingprep.com/image-stock/600519.SS.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MOUTAI80/company-profile"
   },
   "dr:MP80": {
     "url": "/instrument-logos/dr/MP80.png",
@@ -300,6 +545,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "MSFT",
     "source": "https://financialmodelingprep.com/image-stock/MSFT.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/MSFT80/company-profile"
+  },
+  "dr:NAURA80": {
+    "url": "/instrument-logos/dr/NAURA80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "002371.SZ",
+    "source": "https://financialmodelingprep.com/image-stock/002371.SZ.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/NAURA80/company-profile"
   },
   "dr:NBIS80": {
     "url": "/instrument-logos/dr/NBIS80.png",
@@ -336,6 +588,20 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/NKE.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/NIKE80/company-profile"
   },
+  "dr:NONGFU80": {
+    "url": "/instrument-logos/dr/NONGFU80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "9633.HK",
+    "source": "https://financialmodelingprep.com/image-stock/9633.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/NONGFU80/company-profile"
+  },
+  "dr:NOVOB80": {
+    "url": "/instrument-logos/dr/NOVOB80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "NVO",
+    "source": "https://financialmodelingprep.com/image-stock/NVO.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/NOVOB80/company-profile"
+  },
   "dr:NVDA80": {
     "url": "/instrument-logos/dr/NVDA80.png",
     "background": "#ffffff",
@@ -364,6 +630,20 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/PEP.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/PEP80/company-profile"
   },
+  "dr:PETROCN80": {
+    "url": "/instrument-logos/dr/PETROCN80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "0857.HK",
+    "source": "https://financialmodelingprep.com/image-stock/0857.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/PETROCN80/company-profile"
+  },
+  "dr:PINGAN80": {
+    "url": "/instrument-logos/dr/PINGAN80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "2318.HK",
+    "source": "https://financialmodelingprep.com/image-stock/2318.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/PINGAN80/company-profile"
+  },
   "dr:PLTR80": {
     "url": "/instrument-logos/dr/PLTR80.png",
     "background": "#ffffff",
@@ -377,6 +657,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "PG",
     "source": "https://financialmodelingprep.com/image-stock/PG.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/PNG80/company-profile"
+  },
+  "dr:POPMART80": {
+    "url": "/instrument-logos/dr/POPMART80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "9992.HK",
+    "source": "https://financialmodelingprep.com/image-stock/9992.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/POPMART80/company-profile"
   },
   "dr:PWR80": {
     "url": "/instrument-logos/dr/PWR80.png",
@@ -399,12 +686,33 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/RKLB.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/RKLB80/company-profile"
   },
+  "dr:SANOFI80": {
+    "url": "/instrument-logos/dr/SANOFI80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "SNY",
+    "source": "https://financialmodelingprep.com/image-stock/SNY.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SANOFI80/company-profile"
+  },
+  "dr:SANRIO80": {
+    "url": "/instrument-logos/dr/SANRIO80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "8136.T",
+    "source": "https://financialmodelingprep.com/image-stock/8136.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SANRIO80/company-profile"
+  },
   "dr:SBUX80": {
     "url": "/instrument-logos/dr/SBUX80.png",
     "background": "#ffffff",
     "companyImageTicker": "SBUX",
     "source": "https://financialmodelingprep.com/image-stock/SBUX.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SBUX80/company-profile"
+  },
+  "dr:SCHDER80": {
+    "url": "/instrument-logos/dr/SCHDER80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SU.PA",
+    "source": "https://financialmodelingprep.com/image-stock/SU.PA.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SCHDER80/company-profile"
   },
   "dr:SEAGATE80": {
     "url": "/instrument-logos/dr/SEAGATE80.png",
@@ -413,12 +721,117 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/STX.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SEAGATE80/company-profile"
   },
+  "dr:SHINCHEM80": {
+    "url": "/instrument-logos/dr/SHINCHEM80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "4063.T",
+    "source": "https://financialmodelingprep.com/image-stock/4063.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SHINCHEM80/company-profile"
+  },
+  "dr:SINGTEL80": {
+    "url": "/instrument-logos/dr/SINGTEL80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "Z74.SI",
+    "source": "https://financialmodelingprep.com/image-stock/Z74.SI.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SINGTEL80/company-profile"
+  },
   "dr:SNDK80": {
     "url": "/instrument-logos/dr/SNDK80.png",
     "background": "#ffffff",
     "companyImageTicker": "SNDK",
     "source": "https://financialmodelingprep.com/image-stock/SNDK.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SNDK80/company-profile"
+  },
+  "dr:SOFTBANK80": {
+    "url": "/instrument-logos/dr/SOFTBANK80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "9984.T",
+    "source": "https://financialmodelingprep.com/image-stock/9984.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SOFTBANK80/company-profile"
+  },
+  "dr:SONY80": {
+    "url": "/instrument-logos/dr/SONY80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SONY",
+    "source": "https://financialmodelingprep.com/image-stock/SONY.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SONY80/company-profile"
+  },
+  "dr:SP500US80": {
+    "url": "/instrument-logos/dr/SP500US80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SPY",
+    "source": "https://financialmodelingprep.com/image-stock/SPY.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SP500US80/company-profile"
+  },
+  "dr:SPACEX80": {
+    "url": "/instrument-logos/dr/SPACEX80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SPCX",
+    "source": "https://financialmodelingprep.com/image-stock/SPCX.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SPACEX80/company-profile"
+  },
+  "dr:SPBOND80": {
+    "url": "/instrument-logos/dr/SPBOND80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "AGG",
+    "source": "https://financialmodelingprep.com/image-stock/AGG.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SPBOND80/company-profile"
+  },
+  "dr:SPCOM80": {
+    "url": "/instrument-logos/dr/SPCOM80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "XLC",
+    "source": "https://financialmodelingprep.com/image-stock/XLC.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SPCOM80/company-profile"
+  },
+  "dr:SPENGY80": {
+    "url": "/instrument-logos/dr/SPENGY80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "XLE",
+    "source": "https://financialmodelingprep.com/image-stock/XLE.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SPENGY80/company-profile"
+  },
+  "dr:SPFIN80": {
+    "url": "/instrument-logos/dr/SPFIN80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "XLF",
+    "source": "https://financialmodelingprep.com/image-stock/XLF.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SPFIN80/company-profile"
+  },
+  "dr:SPHLTH80": {
+    "url": "/instrument-logos/dr/SPHLTH80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "XLV",
+    "source": "https://financialmodelingprep.com/image-stock/XLV.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SPHLTH80/company-profile"
+  },
+  "dr:SPTECH80": {
+    "url": "/instrument-logos/dr/SPTECH80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "XLK",
+    "source": "https://financialmodelingprep.com/image-stock/XLK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SPTECH80/company-profile"
+  },
+  "dr:SUNGROW80": {
+    "url": "/instrument-logos/dr/SUNGROW80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "300274.SZ",
+    "source": "https://financialmodelingprep.com/image-stock/300274.SZ.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SUNGROW80/company-profile"
+  },
+  "dr:SUNNY80": {
+    "url": "/instrument-logos/dr/SUNNY80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "2382.HK",
+    "source": "https://financialmodelingprep.com/image-stock/2382.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/SUNNY80/company-profile"
+  },
+  "dr:TEL80": {
+    "url": "/instrument-logos/dr/TEL80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "8035.T",
+    "source": "https://financialmodelingprep.com/image-stock/8035.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/TEL80/company-profile"
   },
   "dr:TENCENT80": {
     "url": "/instrument-logos/dr/TENCENT80.png",
@@ -433,6 +846,20 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "TER",
     "source": "https://financialmodelingprep.com/image-stock/TER.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/TER80/company-profile"
+  },
+  "dr:TOYOTA80": {
+    "url": "/instrument-logos/dr/TOYOTA80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "TM",
+    "source": "https://financialmodelingprep.com/image-stock/TM.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/TOYOTA80/company-profile"
+  },
+  "dr:TRIPCOM80": {
+    "url": "/instrument-logos/dr/TRIPCOM80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "TCOM",
+    "source": "https://financialmodelingprep.com/image-stock/TCOM.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/TRIPCOM80/company-profile"
   },
   "dr:TSEMI80": {
     "url": "/instrument-logos/dr/TSEMI80.png",
@@ -454,6 +881,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "TTMI",
     "source": "https://financialmodelingprep.com/image-stock/TTMI.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/TTMI80/company-profile"
+  },
+  "dr:UNIQLO80": {
+    "url": "/instrument-logos/dr/UNIQLO80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "9983.T",
+    "source": "https://financialmodelingprep.com/image-stock/9983.T.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/UNIQLO80/company-profile"
   },
   "dr:VGT80": {
     "url": "/instrument-logos/dr/VGT80.png",
@@ -489,6 +923,41 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "WMT",
     "source": "https://financialmodelingprep.com/image-stock/WMT.png",
     "identitySource": "https://www.set.or.th/en/market/product/dr/quote/WMT80/company-profile"
+  },
+  "dr:WUXIAT80": {
+    "url": "/instrument-logos/dr/WUXIAT80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "2269.HK",
+    "source": "https://financialmodelingprep.com/image-stock/2269.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/WUXIAT80/company-profile"
+  },
+  "dr:XIAOMI80": {
+    "url": "/instrument-logos/dr/XIAOMI80.png",
+    "background": "#ffffff",
+    "companyImageTicker": "1810.HK",
+    "source": "https://financialmodelingprep.com/image-stock/1810.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/XIAOMI80/company-profile"
+  },
+  "dr:ZIJIN80": {
+    "url": "/instrument-logos/dr/ZIJIN80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "2899.HK",
+    "source": "https://financialmodelingprep.com/image-stock/2899.HK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/ZIJIN80/company-profile"
+  },
+  "dr:ZJINNO80": {
+    "url": "/instrument-logos/dr/ZJINNO80.png",
+    "background": "#172b4d",
+    "companyImageTicker": "300308.SZ",
+    "source": "https://financialmodelingprep.com/image-stock/300308.SZ.png",
+    "identitySource": "https://www.set.or.th/en/market/product/dr/quote/ZJINNO80/company-profile"
+  },
+  "thai:AAI": {
+    "url": "/instrument-logos/thai/AAI.png",
+    "background": "#172b4d",
+    "companyImageTicker": "AAI.BK",
+    "source": "https://financialmodelingprep.com/image-stock/AAI.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/AAI/company-profile"
   },
   "thai:AAV": {
     "url": "/instrument-logos/thai/AAV.png",
@@ -546,6 +1015,20 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/ARIP.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/ARIP/company-profile"
   },
+  "thai:ASEFA": {
+    "url": "/instrument-logos/thai/ASEFA.png",
+    "background": "#ffffff",
+    "companyImageTicker": "ASEFA.BK",
+    "source": "https://financialmodelingprep.com/image-stock/ASEFA.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/ASEFA/company-profile"
+  },
+  "thai:ASK": {
+    "url": "/instrument-logos/thai/ASK.png",
+    "background": "#172b4d",
+    "companyImageTicker": "ASK.BK",
+    "source": "https://financialmodelingprep.com/image-stock/ASK.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/ASK/company-profile"
+  },
   "thai:AU": {
     "url": "/instrument-logos/thai/AU.png",
     "background": "#ffffff",
@@ -587,6 +1070,27 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "BANPU.BK",
     "source": "https://financialmodelingprep.com/image-stock/BANPU.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/BANPU/company-profile"
+  },
+  "thai:BAREIT": {
+    "url": "/instrument-logos/thai/BAREIT.png",
+    "background": "#172b4d",
+    "companyImageTicker": "BAREIT.BK",
+    "source": "https://financialmodelingprep.com/image-stock/BAREIT.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/BAREIT/company-profile"
+  },
+  "thai:BAY": {
+    "url": "/instrument-logos/thai/BAY.png",
+    "background": "#ffffff",
+    "companyImageTicker": "BAY.BK",
+    "source": "https://financialmodelingprep.com/image-stock/BAY.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/BAY/company-profile"
+  },
+  "thai:BBGI": {
+    "url": "/instrument-logos/thai/BBGI.png",
+    "background": "#172b4d",
+    "companyImageTicker": "BBGI.BK",
+    "source": "https://financialmodelingprep.com/image-stock/BBGI.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/BBGI/company-profile"
   },
   "thai:BBIK": {
     "url": "/instrument-logos/thai/BBIK.png",
@@ -686,6 +1190,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/BTS.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/BTS/company-profile"
   },
+  "thai:BTSGIF": {
+    "url": "/instrument-logos/thai/BTSGIF.png",
+    "background": "#ffffff",
+    "companyImageTicker": "BTSGIF.BK",
+    "source": "https://financialmodelingprep.com/image-stock/BTSGIF.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/BTSGIF/company-profile"
+  },
   "thai:CBG": {
     "url": "/instrument-logos/thai/CBG.png",
     "background": "#ffffff",
@@ -756,6 +1267,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/CPN.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/CPN/company-profile"
   },
+  "thai:CPNREIT": {
+    "url": "/instrument-logos/thai/CPNREIT.png",
+    "background": "#172b4d",
+    "companyImageTicker": "CPNREIT.BK",
+    "source": "https://financialmodelingprep.com/image-stock/CPNREIT.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/CPNREIT/company-profile"
+  },
   "thai:CRC": {
     "url": "/instrument-logos/thai/CRC.png",
     "background": "#172b4d",
@@ -776,6 +1294,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "DELTA.BK",
     "source": "https://financialmodelingprep.com/image-stock/DELTA.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/DELTA/company-profile"
+  },
+  "thai:DIF": {
+    "url": "/instrument-logos/thai/DIF.png",
+    "background": "#172b4d",
+    "companyImageTicker": "DIF.BK",
+    "source": "https://financialmodelingprep.com/image-stock/DIF.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/DIF/company-profile"
   },
   "thai:DITTO": {
     "url": "/instrument-logos/thai/DITTO.png",
@@ -798,12 +1323,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/EA.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/EA/company-profile"
   },
+  "thai:EASTW": {
+    "url": "/instrument-logos/thai/EASTW.png",
+    "background": "#ffffff",
+    "companyImageTicker": "EASTW.BK",
+    "source": "https://financialmodelingprep.com/image-stock/EASTW.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/EASTW/company-profile"
+  },
   "thai:EGCO": {
     "url": "/instrument-logos/thai/EGCO.png",
     "background": "#172b4d",
     "companyImageTicker": "EGCO.BK",
     "source": "https://financialmodelingprep.com/image-stock/EGCO.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/EGCO/company-profile"
+  },
+  "thai:EPG": {
+    "url": "/instrument-logos/thai/EPG.png",
+    "background": "#ffffff",
+    "companyImageTicker": "EPG.BK",
+    "source": "https://financialmodelingprep.com/image-stock/EPG.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/EPG/company-profile"
   },
   "thai:ERW": {
     "url": "/instrument-logos/thai/ERW.png",
@@ -819,12 +1358,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/FLOYD.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/FLOYD/company-profile"
   },
+  "thai:FORTH": {
+    "url": "/instrument-logos/thai/FORTH.png",
+    "background": "#172b4d",
+    "companyImageTicker": "FORTH.BK",
+    "source": "https://financialmodelingprep.com/image-stock/FORTH.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/FORTH/company-profile"
+  },
   "thai:FSMART": {
     "url": "/instrument-logos/thai/FSMART.png",
     "background": "#ffffff",
     "companyImageTicker": "FSMART.BK",
     "source": "https://financialmodelingprep.com/image-stock/FSMART.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/FSMART/company-profile"
+  },
+  "thai:FTREIT": {
+    "url": "/instrument-logos/thai/FTREIT.png",
+    "background": "#172b4d",
+    "companyImageTicker": "FTREIT.BK",
+    "source": "https://financialmodelingprep.com/image-stock/FTREIT.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/FTREIT/company-profile"
   },
   "thai:GFPT": {
     "url": "/instrument-logos/thai/GFPT.png",
@@ -854,6 +1407,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/GPSC.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/GPSC/company-profile"
   },
+  "thai:GROREIT": {
+    "url": "/instrument-logos/thai/GROREIT.png",
+    "background": "#ffffff",
+    "companyImageTicker": "GROREIT.BK",
+    "source": "https://financialmodelingprep.com/image-stock/GROREIT.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/GROREIT/company-profile"
+  },
   "thai:GULF": {
     "url": "/instrument-logos/thai/GULF.png",
     "background": "#172b4d",
@@ -882,6 +1442,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/HMPRO.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/HMPRO/company-profile"
   },
+  "thai:HTECH": {
+    "url": "/instrument-logos/thai/HTECH.png",
+    "background": "#172b4d",
+    "companyImageTicker": "HTECH.BK",
+    "source": "https://financialmodelingprep.com/image-stock/HTECH.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/HTECH/company-profile"
+  },
   "thai:HUMAN": {
     "url": "/instrument-logos/thai/HUMAN.png",
     "background": "#172b4d",
@@ -895,6 +1462,27 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "ICHI.BK",
     "source": "https://financialmodelingprep.com/image-stock/ICHI.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/ICHI/company-profile"
+  },
+  "thai:III": {
+    "url": "/instrument-logos/thai/III.png",
+    "background": "#172b4d",
+    "companyImageTicker": "III.BK",
+    "source": "https://financialmodelingprep.com/image-stock/III.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/III/company-profile"
+  },
+  "thai:INETREIT": {
+    "url": "/instrument-logos/thai/INETREIT.png",
+    "background": "#172b4d",
+    "companyImageTicker": "INETREIT.BK",
+    "source": "https://financialmodelingprep.com/image-stock/INETREIT.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/INETREIT/company-profile"
+  },
+  "thai:INSET": {
+    "url": "/instrument-logos/thai/INSET.png",
+    "background": "#172b4d",
+    "companyImageTicker": "INSET.BK",
+    "source": "https://financialmodelingprep.com/image-stock/INSET.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/INSET/company-profile"
   },
   "thai:IRCP": {
     "url": "/instrument-logos/thai/IRCP.png",
@@ -910,12 +1498,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/IRPC.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/IRPC/company-profile"
   },
+  "thai:ITC": {
+    "url": "/instrument-logos/thai/ITC.png",
+    "background": "#172b4d",
+    "companyImageTicker": "ITC.BK",
+    "source": "https://financialmodelingprep.com/image-stock/ITC.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/ITC/company-profile"
+  },
   "thai:IVL": {
     "url": "/instrument-logos/thai/IVL.png",
     "background": "#172b4d",
     "companyImageTicker": "IVL.BK",
     "source": "https://financialmodelingprep.com/image-stock/IVL.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/IVL/company-profile"
+  },
+  "thai:JMART": {
+    "url": "/instrument-logos/thai/JMART.png",
+    "background": "#ffffff",
+    "companyImageTicker": "JMART.BK",
+    "source": "https://financialmodelingprep.com/image-stock/JMART.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/JMART/company-profile"
   },
   "thai:JMT": {
     "url": "/instrument-logos/thai/JMT.png",
@@ -938,6 +1540,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/JTS.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/JTS/company-profile"
   },
+  "thai:KAMART": {
+    "url": "/instrument-logos/thai/KAMART.png",
+    "background": "#ffffff",
+    "companyImageTicker": "KAMART.BK",
+    "source": "https://financialmodelingprep.com/image-stock/KAMART.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/KAMART/company-profile"
+  },
   "thai:KBANK": {
     "url": "/instrument-logos/thai/KBANK.png",
     "background": "#ffffff",
@@ -959,12 +1568,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/KCE.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/KCE/company-profile"
   },
+  "thai:KGI": {
+    "url": "/instrument-logos/thai/KGI.png",
+    "background": "#ffffff",
+    "companyImageTicker": "KGI.BK",
+    "source": "https://financialmodelingprep.com/image-stock/KGI.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/KGI/company-profile"
+  },
   "thai:KKP": {
     "url": "/instrument-logos/thai/KKP.png",
     "background": "#ffffff",
     "companyImageTicker": "KKP.BK",
     "source": "https://financialmodelingprep.com/image-stock/KKP.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/KKP/company-profile"
+  },
+  "thai:KLINIQ": {
+    "url": "/instrument-logos/thai/KLINIQ.png",
+    "background": "#172b4d",
+    "companyImageTicker": "KLINIQ.BK",
+    "source": "https://financialmodelingprep.com/image-stock/KLINIQ.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/KLINIQ/company-profile"
   },
   "thai:KTB": {
     "url": "/instrument-logos/thai/KTB.png",
@@ -1001,6 +1624,20 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/LH.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/LH/company-profile"
   },
+  "thai:LHHOTEL": {
+    "url": "/instrument-logos/thai/LHHOTEL.png",
+    "background": "#172b4d",
+    "companyImageTicker": "LHHOTEL.BK",
+    "source": "https://financialmodelingprep.com/image-stock/LHHOTEL.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/LHHOTEL/company-profile"
+  },
+  "thai:LHSC": {
+    "url": "/instrument-logos/thai/LHSC.png",
+    "background": "#172b4d",
+    "companyImageTicker": "LHSC.BK",
+    "source": "https://financialmodelingprep.com/image-stock/LHSC.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/LHSC/company-profile"
+  },
   "thai:LIT": {
     "url": "/instrument-logos/thai/LIT.png",
     "background": "#172b4d",
@@ -1015,12 +1652,33 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/M.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/M/company-profile"
   },
+  "thai:MAJOR": {
+    "url": "/instrument-logos/thai/MAJOR.png",
+    "background": "#ffffff",
+    "companyImageTicker": "MAJOR.BK",
+    "source": "https://financialmodelingprep.com/image-stock/MAJOR.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/MAJOR/company-profile"
+  },
   "thai:MASTER": {
     "url": "/instrument-logos/thai/MASTER.png",
     "background": "#172b4d",
     "companyImageTicker": "MASTER.BK",
     "source": "https://financialmodelingprep.com/image-stock/MASTER.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/MASTER/company-profile"
+  },
+  "thai:MBK": {
+    "url": "/instrument-logos/thai/MBK.png",
+    "background": "#172b4d",
+    "companyImageTicker": "MBK.BK",
+    "source": "https://financialmodelingprep.com/image-stock/MBK.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/MBK/company-profile"
+  },
+  "thai:MC": {
+    "url": "/instrument-logos/thai/MC.png",
+    "background": "#172b4d",
+    "companyImageTicker": "MC.BK",
+    "source": "https://financialmodelingprep.com/image-stock/MC.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/MC/company-profile"
   },
   "thai:MEGA": {
     "url": "/instrument-logos/thai/MEGA.png",
@@ -1057,6 +1715,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/MVP.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/MVP/company-profile"
   },
+  "thai:NCAP": {
+    "url": "/instrument-logos/thai/NCAP.png",
+    "background": "#ffffff",
+    "companyImageTicker": "NCAP.BK",
+    "source": "https://financialmodelingprep.com/image-stock/NCAP.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/NCAP/company-profile"
+  },
   "thai:NDR": {
     "url": "/instrument-logos/thai/NDR.png",
     "background": "#ffffff",
@@ -1064,12 +1729,33 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/NDR.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/NDR/company-profile"
   },
+  "thai:NEO": {
+    "url": "/instrument-logos/thai/NEO.png",
+    "background": "#172b4d",
+    "companyImageTicker": "NEO.BK",
+    "source": "https://financialmodelingprep.com/image-stock/NEO.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/NEO/company-profile"
+  },
+  "thai:NER": {
+    "url": "/instrument-logos/thai/NER.png",
+    "background": "#172b4d",
+    "companyImageTicker": "NER.BK",
+    "source": "https://financialmodelingprep.com/image-stock/NER.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/NER/company-profile"
+  },
   "thai:NETBAY": {
     "url": "/instrument-logos/thai/NETBAY.png",
     "background": "#172b4d",
     "companyImageTicker": "NETBAY.BK",
     "source": "https://financialmodelingprep.com/image-stock/NETBAY.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/NETBAY/company-profile"
+  },
+  "thai:NSL": {
+    "url": "/instrument-logos/thai/NSL.png",
+    "background": "#172b4d",
+    "companyImageTicker": "NSL.BK",
+    "source": "https://financialmodelingprep.com/image-stock/NSL.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/NSL/company-profile"
   },
   "thai:OR": {
     "url": "/instrument-logos/thai/OR.png",
@@ -1134,12 +1820,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/PROEN.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/PROEN/company-profile"
   },
+  "thai:PROSPECT": {
+    "url": "/instrument-logos/thai/PROSPECT.png",
+    "background": "#172b4d",
+    "companyImageTicker": "PROSPECT.BK",
+    "source": "https://financialmodelingprep.com/image-stock/PROSPECT.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/PROSPECT/company-profile"
+  },
   "thai:PSGC": {
     "url": "/instrument-logos/thai/PSGC.png",
     "background": "#ffffff",
     "companyImageTicker": "PSGC.BK",
     "source": "https://financialmodelingprep.com/image-stock/PSGC.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/PSGC/company-profile"
+  },
+  "thai:PSL": {
+    "url": "/instrument-logos/thai/PSL.png",
+    "background": "#ffffff",
+    "companyImageTicker": "PSL.BK",
+    "source": "https://financialmodelingprep.com/image-stock/PSL.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/PSL/company-profile"
   },
   "thai:PSTC": {
     "url": "/instrument-logos/thai/PSTC.png",
@@ -1197,12 +1897,47 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/RATCH.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/RATCH/company-profile"
   },
+  "thai:RBF": {
+    "url": "/instrument-logos/thai/RBF.png",
+    "background": "#ffffff",
+    "companyImageTicker": "RBF.BK",
+    "source": "https://financialmodelingprep.com/image-stock/RBF.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/RBF/company-profile"
+  },
   "thai:RCL": {
     "url": "/instrument-logos/thai/RCL.png",
     "background": "#172b4d",
     "companyImageTicker": "RCL.BK",
     "source": "https://financialmodelingprep.com/image-stock/RCL.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/RCL/company-profile"
+  },
+  "thai:RJH": {
+    "url": "/instrument-logos/thai/RJH.png",
+    "background": "#172b4d",
+    "companyImageTicker": "RJH.BK",
+    "source": "https://financialmodelingprep.com/image-stock/RJH.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/RJH/company-profile"
+  },
+  "thai:ROJNA": {
+    "url": "/instrument-logos/thai/ROJNA.png",
+    "background": "#ffffff",
+    "companyImageTicker": "ROJNA.BK",
+    "source": "https://financialmodelingprep.com/image-stock/ROJNA.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/ROJNA/company-profile"
+  },
+  "thai:SAPPE": {
+    "url": "/instrument-logos/thai/SAPPE.png",
+    "background": "#172b4d",
+    "companyImageTicker": "SAPPE.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SAPPE.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SAPPE/company-profile"
+  },
+  "thai:SAT": {
+    "url": "/instrument-logos/thai/SAT.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SAT.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SAT.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SAT/company-profile"
   },
   "thai:SAWAD": {
     "url": "/instrument-logos/thai/SAWAD.png",
@@ -1224,6 +1959,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "SCC.BK",
     "source": "https://financialmodelingprep.com/image-stock/SCC.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SCC/company-profile"
+  },
+  "thai:SCCC": {
+    "url": "/instrument-logos/thai/SCCC.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SCCC.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SCCC.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SCCC/company-profile"
   },
   "thai:SCGP": {
     "url": "/instrument-logos/thai/SCGP.png",
@@ -1253,6 +1995,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/SICT.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SICT/company-profile"
   },
+  "thai:SINGER": {
+    "url": "/instrument-logos/thai/SINGER.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SINGER.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SINGER.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SINGER/company-profile"
+  },
   "thai:SIRI": {
     "url": "/instrument-logos/thai/SIRI.png",
     "background": "#172b4d",
@@ -1260,12 +2009,47 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/SIRI.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SIRI/company-profile"
   },
+  "thai:SIS": {
+    "url": "/instrument-logos/thai/SIS.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SIS.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SIS.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SIS/company-profile"
+  },
+  "thai:SISB": {
+    "url": "/instrument-logos/thai/SISB.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SISB.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SISB.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SISB/company-profile"
+  },
+  "thai:SJWD": {
+    "url": "/instrument-logos/thai/SJWD.png",
+    "background": "#172b4d",
+    "companyImageTicker": "SJWD.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SJWD.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SJWD/company-profile"
+  },
+  "thai:SKY": {
+    "url": "/instrument-logos/thai/SKY.png",
+    "background": "#172b4d",
+    "companyImageTicker": "SKY.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SKY.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SKY/company-profile"
+  },
   "thai:SMART": {
     "url": "/instrument-logos/thai/SMART.png",
     "background": "#172b4d",
     "companyImageTicker": "SMART.BK",
     "source": "https://financialmodelingprep.com/image-stock/SMART.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SMART/company-profile"
+  },
+  "thai:SMT": {
+    "url": "/instrument-logos/thai/SMT.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SMT.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SMT.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SMT/company-profile"
   },
   "thai:SNNP": {
     "url": "/instrument-logos/thai/SNNP.png",
@@ -1288,12 +2072,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/SPALI.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SPALI/company-profile"
   },
+  "thai:SPCG": {
+    "url": "/instrument-logos/thai/SPCG.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SPCG.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SPCG.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SPCG/company-profile"
+  },
   "thai:SPRC": {
     "url": "/instrument-logos/thai/SPRC.png",
     "background": "#172b4d",
     "companyImageTicker": "SPRC.BK",
     "source": "https://financialmodelingprep.com/image-stock/SPRC.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SPRC/company-profile"
+  },
+  "thai:SSP": {
+    "url": "/instrument-logos/thai/SSP.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SSP.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SSP.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SSP/company-profile"
   },
   "thai:STA": {
     "url": "/instrument-logos/thai/STA.png",
@@ -1302,6 +2100,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/STA.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/STA/company-profile"
   },
+  "thai:STANLY": {
+    "url": "/instrument-logos/thai/STANLY.png",
+    "background": "#ffffff",
+    "companyImageTicker": "STANLY.BK",
+    "source": "https://financialmodelingprep.com/image-stock/STANLY.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/STANLY/company-profile"
+  },
   "thai:STGT": {
     "url": "/instrument-logos/thai/STGT.png",
     "background": "#172b4d",
@@ -1309,12 +2114,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/STGT.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/STGT/company-profile"
   },
+  "thai:STPI": {
+    "url": "/instrument-logos/thai/STPI.png",
+    "background": "#ffffff",
+    "companyImageTicker": "STPI.BK",
+    "source": "https://financialmodelingprep.com/image-stock/STPI.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/STPI/company-profile"
+  },
   "thai:SUN": {
     "url": "/instrument-logos/thai/SUN.png",
     "background": "#172b4d",
     "companyImageTicker": "SUN.BK",
     "source": "https://financialmodelingprep.com/image-stock/SUN.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SUN/company-profile"
+  },
+  "thai:SYNEX": {
+    "url": "/instrument-logos/thai/SYNEX.png",
+    "background": "#ffffff",
+    "companyImageTicker": "SYNEX.BK",
+    "source": "https://financialmodelingprep.com/image-stock/SYNEX.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/SYNEX/company-profile"
   },
   "thai:TACC": {
     "url": "/instrument-logos/thai/TACC.png",
@@ -1344,12 +2163,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/TCAP.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TCAP/company-profile"
   },
+  "thai:TEAM": {
+    "url": "/instrument-logos/thai/TEAM.png",
+    "background": "#ffffff",
+    "companyImageTicker": "TEAM.BK",
+    "source": "https://financialmodelingprep.com/image-stock/TEAM.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TEAM/company-profile"
+  },
   "thai:TEAMG": {
     "url": "/instrument-logos/thai/TEAMG.png",
     "background": "#172b4d",
     "companyImageTicker": "TEAMG.BK",
     "source": "https://financialmodelingprep.com/image-stock/TEAMG.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TEAMG/company-profile"
+  },
+  "thai:TFFIF": {
+    "url": "/instrument-logos/thai/TFFIF.png",
+    "background": "#ffffff",
+    "companyImageTicker": "TFFIF.BK",
+    "source": "https://financialmodelingprep.com/image-stock/TFFIF.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TFFIF/company-profile"
   },
   "thai:TFG": {
     "url": "/instrument-logos/thai/TFG.png",
@@ -1365,6 +2198,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/THAI.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/THAI/company-profile"
   },
+  "thai:THANI": {
+    "url": "/instrument-logos/thai/THANI.png",
+    "background": "#172b4d",
+    "companyImageTicker": "THANI.BK",
+    "source": "https://financialmodelingprep.com/image-stock/THANI.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/THANI/company-profile"
+  },
   "thai:THCOM": {
     "url": "/instrument-logos/thai/THCOM.png",
     "background": "#172b4d",
@@ -1372,12 +2212,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/THCOM.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/THCOM/company-profile"
   },
+  "thai:THG": {
+    "url": "/instrument-logos/thai/THG.png",
+    "background": "#172b4d",
+    "companyImageTicker": "THG.BK",
+    "source": "https://financialmodelingprep.com/image-stock/THG.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/THG/company-profile"
+  },
   "thai:TIDLOR": {
     "url": "/instrument-logos/thai/TIDLOR.png",
     "background": "#ffffff",
     "companyImageTicker": "TIDLOR.BK",
     "source": "https://financialmodelingprep.com/image-stock/TIDLOR.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TIDLOR/company-profile"
+  },
+  "thai:TIPH": {
+    "url": "/instrument-logos/thai/TIPH.png",
+    "background": "#172b4d",
+    "companyImageTicker": "TIPH.BK",
+    "source": "https://financialmodelingprep.com/image-stock/TIPH.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TIPH/company-profile"
   },
   "thai:TISCO": {
     "url": "/instrument-logos/thai/TISCO.png",
@@ -1392,6 +2246,13 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "TITLE.BK",
     "source": "https://financialmodelingprep.com/image-stock/TITLE.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TITLE/company-profile"
+  },
+  "thai:TKN": {
+    "url": "/instrument-logos/thai/TKN.png",
+    "background": "#ffffff",
+    "companyImageTicker": "TKN.BK",
+    "source": "https://financialmodelingprep.com/image-stock/TKN.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TKN/company-profile"
   },
   "thai:TLI": {
     "url": "/instrument-logos/thai/TLI.png",
@@ -1449,12 +2310,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/TSTE.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TSTE/company-profile"
   },
+  "thai:TTA": {
+    "url": "/instrument-logos/thai/TTA.png",
+    "background": "#ffffff",
+    "companyImageTicker": "TTA.BK",
+    "source": "https://financialmodelingprep.com/image-stock/TTA.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TTA/company-profile"
+  },
   "thai:TTB": {
     "url": "/instrument-logos/thai/TTB.png",
     "background": "#172b4d",
     "companyImageTicker": "TTB.BK",
     "source": "https://financialmodelingprep.com/image-stock/TTB.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TTB/company-profile"
+  },
+  "thai:TTW": {
+    "url": "/instrument-logos/thai/TTW.png",
+    "background": "#172b4d",
+    "companyImageTicker": "TTW.BK",
+    "source": "https://financialmodelingprep.com/image-stock/TTW.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TTW/company-profile"
   },
   "thai:TU": {
     "url": "/instrument-logos/thai/TU.png",
@@ -1463,12 +2338,26 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "source": "https://financialmodelingprep.com/image-stock/TU.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TU/company-profile"
   },
+  "thai:TVO": {
+    "url": "/instrument-logos/thai/TVO.png",
+    "background": "#ffffff",
+    "companyImageTicker": "TVO.BK",
+    "source": "https://financialmodelingprep.com/image-stock/TVO.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/TVO/company-profile"
+  },
   "thai:UAC": {
     "url": "/instrument-logos/thai/UAC.png",
     "background": "#172b4d",
     "companyImageTicker": "UAC.BK",
     "source": "https://financialmodelingprep.com/image-stock/UAC.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/UAC/company-profile"
+  },
+  "thai:UVAN": {
+    "url": "/instrument-logos/thai/UVAN.png",
+    "background": "#172b4d",
+    "companyImageTicker": "UVAN.BK",
+    "source": "https://financialmodelingprep.com/image-stock/UVAN.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/UVAN/company-profile"
   },
   "thai:VGI": {
     "url": "/instrument-logos/thai/VGI.png",
@@ -1490,6 +2379,20 @@ export const LOCAL_INSTRUMENT_LOGOS = Object.freeze({
     "companyImageTicker": "WHA.BK",
     "source": "https://financialmodelingprep.com/image-stock/WHA.BK.png",
     "identitySource": "https://www.set.or.th/en/market/product/stock/quote/WHA/company-profile"
+  },
+  "thai:WHAIR": {
+    "url": "/instrument-logos/thai/WHAIR.png",
+    "background": "#172b4d",
+    "companyImageTicker": "WHAIR.BK",
+    "source": "https://financialmodelingprep.com/image-stock/WHAIR.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/WHAIR/company-profile"
+  },
+  "thai:WHART": {
+    "url": "/instrument-logos/thai/WHART.png",
+    "background": "#172b4d",
+    "companyImageTicker": "WHART.BK",
+    "source": "https://financialmodelingprep.com/image-stock/WHART.BK.png",
+    "identitySource": "https://www.set.or.th/en/market/product/stock/quote/WHART/company-profile"
   },
   "thai:WHAUP": {
     "url": "/instrument-logos/thai/WHAUP.png",

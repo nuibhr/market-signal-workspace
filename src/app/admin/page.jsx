@@ -1,7 +1,10 @@
-import { notFound, redirect } from 'next/navigation';
+import { headers } from 'next/headers.js';
 import { currentMember } from '../../membership/server.mjs';
-import { isAdmin } from '../../membership/store.mjs';
-import AdminConsole from '../../components/admin-console.jsx';
+import { isAdmin, getBrokerStaffRole } from '../../membership/store.mjs';
+import { getAffiliateProfile } from '../../membership/affiliates.mjs';
+import { isLocalDevHeaders } from '../../membership/dev-mode-policy.mjs';
+import AdminConsole from '../../components/admin/admin-console.jsx';
+import AdminLoginCard from '../../components/admin/admin-login-card.jsx';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,7 +12,12 @@ export const metadata = { title: 'หลังบ้านผู้ดูแล 
 
 export default async function Page() {
   const member = await currentMember();
-  if (!member) redirect('/account');
-  if (!isAdmin(member)) notFound();
-  return <AdminConsole />;
+  const brokerRole = getBrokerStaffRole(member);
+  const affProfile = await getAffiliateProfile(member);
+  const activeAffiliate = affProfile?.status === 'active' ? affProfile : null;
+  if (!member || (!isAdmin(member) && !brokerRole && !activeAffiliate)) {
+    const devModeAvailable = isLocalDevHeaders(await headers());
+    return <AdminLoginCard devModeAvailable={devModeAvailable} />;
+  }
+  return <AdminConsole initialBrokerRole={brokerRole} initialAffiliateOnly={Boolean(!isAdmin(member) && !brokerRole && activeAffiliate)} />;
 }

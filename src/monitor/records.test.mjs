@@ -36,3 +36,12 @@ test('cached legacy references resolve exact ledger, partial Swing TP1 stays out
   assert.equal(eventLabel({type:'TARGET',signalId:'swing-record'}),'ถึง TP1 · ปิดบางส่วน');
   assert.equal(countedTrade({status:'RUNNER',netR:1},'swing'),false);assert.equal(countedTrade({status:'CLOSED',netR:1},'swing'),true);
 });
+test('voice alerts open news with อัพเดท and intraday/plan signals with แผนหุ้น',()=>{
+  assert.equal(eventSpeech({type:'NEWS',title:'ปตท. ประกาศกำไรไตรมาส 3 เติบโตแข็งแกร่ง',breaking:false}),'อัพเดท ปตท. ประกาศกำไรไตรมาส 3 เติบโตแข็งแกร่ง');
+  assert.equal(eventSpeech({type:'NEWS',title:'กนง. คงดอกเบี้ยนโยบาย',breaking:true}),'อัพเดทด่วน กนง. คงดอกเบี้ยนโยบาย');
+  assert.equal(eventSpeech({type:'NEWS',title:'Fed holds rates steady',breaking:false}),null);
+  assert.ok(eventSpeech({type:'ENTRY',symbol:'PTT',price:32.5}).startsWith('แผนหุ้น '));
+  assert.ok(eventSpeech({type:'TARGET',symbol:'PTT'}).startsWith('แผนหุ้น '));
+  assert.ok(eventSpeech({type:'STOP',symbol:'PTT'}).startsWith('แผนหุ้น '));
+  assert.ok(eventSpeech({type:'INTRADAY_PLAN',symbol:'ADVANC',speechText:'แผนหุ้น แอดวานซ์ เข้าโซนรับ 280 บาท'}).startsWith('แผนหุ้น '));
+});

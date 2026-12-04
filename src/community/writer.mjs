@@ -1,3 +1,4 @@
+import {browserId} from '../security/browser-id.mjs';
 // One in-memory operation survives transport failures and rate-limited retries.
 // No draft or credential is persisted in browser storage.
 export async function sendCommunityMutation(body, {fetcher=globalThis.fetch, timeoutMs=20000, now=Date.now}={}) {
@@ -24,7 +25,7 @@ export async function sendCommunityMutation(body, {fetcher=globalThis.fetch, tim
   try {return await Promise.race([timeout,request]);} finally {clearTimeout(timer);}
 }
 
-export function createCommunityWriter({onChange=()=>{},onConfirmed=()=>{},makeId=()=>crypto.randomUUID(),now=Date.now,...transport}={}) {
+export function createCommunityWriter({onChange=()=>{},onConfirmed=()=>{},makeId=()=>browserId(),now=Date.now,...transport}={}) {
   let pending=null;
   let state={busy:false,uncertain:false,error:'',retryAt:0};
   const update=next=>{state={...state,...next};onChange({...state});};

@@ -1,4 +1,5 @@
 const headers = [
+  ...(process.env.NUGAOM_REVIEW_MODE === 'true' ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] : []),
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'X-Frame-Options', value: 'DENY' },
@@ -27,5 +28,24 @@ export default {
     './src/forex-mt5/connector.mq5', './src/forex-mt5/connector.ex5',
     './src/forex-mt5/customer-relay.zip',
   ] },
-  async headers() { return [{ source: '/:path*', headers }]; },
+  async redirects() {
+    return [
+      { source: '/dr-strategy', destination: '/dr', permanent: true },
+      { source: '/thai-dividend', destination: '/thai', permanent: true },
+    ];
+  },
+  async headers() {
+    const sameOriginFrame = [
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: 'Content-Security-Policy', value: "object-src 'none'; base-uri 'self'; frame-ancestors 'self'" },
+    ];
+    return [
+      { source: '/:path*', headers },
+      { source: '/thai', headers: sameOriginFrame },
+      { source: '/dr', headers: sameOriginFrame },
+      { source: '/us', headers: sameOriginFrame },
+      { source: '/tfex', headers: sameOriginFrame },
+      { source: '/research', headers: sameOriginFrame },
+    ];
+  },
 };

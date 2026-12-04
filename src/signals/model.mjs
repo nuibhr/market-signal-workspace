@@ -6,6 +6,7 @@ import { buildSwingResearchPlan, netRForExit } from '../analysis/swing-standard.
 import { buildSwingEntries, confirmedSwings, RESEARCH_ENTRY_RULES } from '../backtest/swing-replay.mjs';
 import { candleClosedAt } from '../market-data/delayed-candles.mjs';
 import { newYorkParts } from '../market-data/fmp-us.mjs';
+import { DR_NEW_SCHEDULE_EFFECTIVE_DAY } from '../markets/dr-sessions.mjs';
 
 export const SIGNAL_RULE = 'swing-standard-forward-v1';
 export const ACTIVE_SIGNAL_STATES = ['WAITING', 'OPEN', 'RUNNER'];
@@ -98,8 +99,14 @@ export function startReferenceSignal(view, profile, now) {
 // lunch or weekend bars are not holes. No invented fill is made across a hole.
 export function continuousSessionSlot(seconds, market) {
   if (market === 'us') { const c = newYorkParts(seconds * 1000); return !['Sat','Sun'].includes(c.weekday) && c.minutes >= 570 && c.minutes < 960; }
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(seconds * 1000));
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(seconds * 1000));
   const c = Object.fromEntries(parts.map(part => [part.type, part.value])), minute = Number(c.hour) * 60 + Number(c.minute);
+  const bkkDay = `${c.year}-${c.month}-${c.day}`;
+  if (market === 'dr' && bkkDay >= DR_NEW_SCHEDULE_EFFECTIVE_DAY) {
+    // Effective 2026-11-16: DR trades continuously 08:00-16:30 THB (day) and 19:00-02:45 THB (EU/US night).
+    return (!['Sat','Sun'].includes(c.weekday) && ((minute >= 480 && minute < 990) || minute >= 1140))
+      || (!['Sun','Mon'].includes(c.weekday) && minute < 165);
+  }
   return !['Sat','Sun'].includes(c.weekday) && (minute >= 600 && minute < 750 || minute >= 840 && minute < 990 || market === 'dr' && minute >= 1140)
     || market === 'dr' && !['Sun','Mon'].includes(c.weekday) && minute < 180;
 }

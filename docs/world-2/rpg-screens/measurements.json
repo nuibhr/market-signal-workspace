@@ -1,0 +1,270 @@
+{
+  "checks": [
+    "1440px desktop shop, inspect seven items, buy and equip the breakout and cat",
+    "equipped item scans in one click, shows DEMO attribution and keeps the existing Thai workspace",
+    "two residents submit and settle once, get the expected result, and reinvest arena rewards",
+    "layout at 360, 390, 430, 1280, 1440 and 1920 pixels with 44px actions",
+    "unauthenticated, cross-origin and Whale Room requests are rejected",
+    "iPhone WebKit 390px opens the shop, forge and Daily Pick"
+  ],
+  "metrics": [
+    {
+      "browser": "Chrome",
+      "panel": "shop",
+      "width": 1440,
+      "documentWidth": 1440,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44
+      ],
+      "imageBytes": 52542,
+      "fcpMs": 268
+    },
+    {
+      "browser": "Chrome mobile",
+      "panel": "arena",
+      "width": 430,
+      "documentWidth": 430,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46
+      ],
+      "imageBytes": 0,
+      "fcpMs": 36
+    },
+    {
+      "browser": "Chrome",
+      "panel": "shop",
+      "width": 360,
+      "documentWidth": 360,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        44,
+        44,
+        44,
+        44,
+        44,
+        52,
+        44
+      ],
+      "imageBytes": 20118,
+      "fcpMs": 212
+    },
+    {
+      "browser": "Chrome",
+      "panel": "shop",
+      "width": 390,
+      "documentWidth": 390,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44
+      ],
+      "imageBytes": 59094,
+      "fcpMs": 212
+    },
+    {
+      "browser": "Chrome",
+      "panel": "shop",
+      "width": 430,
+      "documentWidth": 430,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44
+      ],
+      "imageBytes": 59094,
+      "fcpMs": 212
+    },
+    {
+      "browser": "Chrome",
+      "panel": "shop",
+      "width": 1280,
+      "documentWidth": 1280,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44
+      ],
+      "imageBytes": 59094,
+      "fcpMs": 212
+    },
+    {
+      "browser": "Chrome",
+      "panel": "shop",
+      "width": 1440,
+      "documentWidth": 1440,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44
+      ],
+      "imageBytes": 59094,
+      "fcpMs": 212
+    },
+    {
+      "browser": "Chrome",
+      "panel": "shop",
+      "width": 1920,
+      "documentWidth": 1920,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44
+      ],
+      "imageBytes": 59094,
+      "fcpMs": 212
+    },
+    {
+      "browser": "iPhone WebKit",
+      "panel": "loadout",
+      "width": 390,
+      "documentWidth": 390,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        56,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44
+      ],
+      "imageBytes": 0,
+      "fcpMs": 78
+    },
+    {
+      "browser": "iPhone WebKit",
+      "panel": "shop",
+      "width": 390,
+      "documentWidth": 390,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44,
+        44
+      ],
+      "imageBytes": 13566,
+      "fcpMs": 78
+    },
+    {
+      "browser": "iPhone WebKit",
+      "panel": "refine",
+      "width": 390,
+      "documentWidth": 390,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46,
+        44,
+        44
+      ],
+      "imageBytes": 13566,
+      "fcpMs": 78
+    },
+    {
+      "browser": "iPhone WebKit",
+      "panel": "arena",
+      "width": 390,
+      "documentWidth": 390,
+      "sheetOverflow": 0,
+      "viewOverflow": 0,
+      "touchTargets": [
+        46,
+        46,
+        46,
+        46
+      ],
+      "imageBytes": 13566,
+      "fcpMs": 78
+    }
+  ]
+}

@@ -25,7 +25,8 @@ async function verifyFlow(t) {
   const members=[];
   for(const [letter,name] of [['a','Admin'],['b','Member'],['c','Other member'],['d','Marketing'],['e','Analyst'],['f','Expired']]) members.push(await upsertLineMember({lineId:'U'+letter.repeat(32),displayName:'Fixture '+name}));
   const [admin,member,other,marketing,analyst,expired]=members;
-  for(const actor of [member,other])await storage.run("UPDATE members SET trial_ends_at=?,portfolio_status='verified' WHERE id=?",new Date(Date.now()+86400000).toISOString(),actor.id);
+  for(const actor of [member,other])await storage.run("UPDATE members SET subscription_ends_at=?,portfolio_status='verified' WHERE id=?",new Date(Date.now()+86400000).toISOString(),actor.id);
+  await storage.run("UPDATE members SET trial_ends_at=? WHERE id=?",new Date(Date.now()-86400000).toISOString(),expired.id);
   await change(admin,{action:'role',memberId:marketing.id,role:'marketing',enabled:true});
   await change(admin,{action:'role',memberId:analyst.id,role:'analyst',enabled:true});
   let roomMessage,threadId;
@@ -134,8 +135,20 @@ async function verifyFlow(t) {
     assert.equal((await read(expired,'thread',thread.threadId)).total,2);
     await assert.rejects(mutateCommunity(expired,{...threadBody,operationId:randomUUID()}),{message:'THREAD_CLOSED'});
   });
+  await t.test('message reactions toggle cleanly and block hidden messages',async()=>{
+    const visible=(await read(other,'room','thai')).messages[0];
+    assert.equal(visible.likes,0);assert.equal(visible.liked,false);
+    const liked=await change(other,{action:'react-message',messageId:visible.id});
+    assert.equal(liked.liked,true);
+    const afterLike=(await read(other,'room','thai')).messages[0];
+    assert.equal(afterLike.likes,1);assert.equal(afterLike.liked,true);
+    const unliked=await change(other,{action:'react-message',messageId:visible.id});
+    assert.equal(unliked.liked,false);
+    assert.equal((await read(other,'room','thai')).messages[0].likes,0);
+    await assert.rejects(change(other,{action:'react-message',messageId:roomMessage}),{message:'MESSAGE_NOT_FOUND'});
+  });
   await t.test('fresh membership state and validation prevent stale access and malformed messages',async()=>{
-    await storage.run("UPDATE members SET trial_ends_at=? WHERE id=?",new Date(Date.now()-1000).toISOString(),member.id);
+    await storage.run("UPDATE members SET subscription_ends_at=? WHERE id=?",new Date(Date.now()-1000).toISOString(),member.id);
     await assert.rejects(read(member,'room','lounge'),{message:'MEMBERSHIP_REQUIRED'});
     await assert.rejects(change(admin,{action:'send',kind:'room',channelId:'lounge',body:'x'.repeat(2001)}),{message:'INVALID_COMMUNITY_INPUT'});
     await assert.rejects(change(admin,{action:'role',memberId:other.id,role:'admin',enabled:true}),{message:'INVALID_COMMUNITY_INPUT'});
@@ -163,14 +176,20 @@ test('SQLite encrypted recovery includes community messages, roles and audit',()
 });
 test('SQLite and D1 community schema are the same additive migration',()=>{assert.equal(COMMUNITY_SCHEMA,readFileSync('deploy/cloudflare/migrations/0008_community.sql','utf8'));});
 test('fixture cutover preserves all community tables and rejects a destination that already has customer data',()=>{
+  const db=sharedDatabase();
+  db.prepare("INSERT INTO quay_profiles(id,x,y,last_visit) VALUES('quay-fixture',788,663,1)").run();
+  db.prepare("INSERT INTO quay_contracts(profile,mission,accepted) VALUES('quay-fixture','risk',1)").run();
+  db.prepare("INSERT INTO quay_items(id,kind,room,x,y,owner) VALUES('fixture-ledger','ledger','quay-fixture',788,663,'quay-fixture')").run();
   const directory=join(temporary,'cutover');mkdirSync(directory);
   const configPath=join(directory,'wrangler.json');
   writeFileSync(configPath,JSON.stringify({name:'nugaom-cutover-fixture',compatibility_date:'2026-10-07',d1_databases:[{binding:'DB',database_name:'fixture-cutover',database_id:'00000000-0000-0000-0000-000000000001',migrations_dir:resolve('deploy/cloudflare/migrations')}]}));
   const env={...process.env,BACKUP_ENCRYPTION_KEY:'a'.repeat(64),BACKUP_DIRECTORY:join(directory,'backups'),D1_MIGRATION_DIR:join(directory,'snapshot'),WRANGLER_SEND_METRICS:'false'};
-  const run=(args)=>spawnSync(process.execPath,args,{encoding:'utf8',env,timeout:45000});
-  assert.equal(run(['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--config',configPath]).status,0);
+  const run=(args)=>spawnSync(process.execPath,args,{encoding:'utf8',env,timeout:120000});
+  const applied=run(['node_modules/wrangler/bin/wrangler.js','d1','migrations','apply','DB','--local','--config',configPath]);
+  assert.equal(applied.status,0,applied.error?.message||applied.stderr);
   const prepared=run(['scripts/d1-migrate.mjs','prepare']);assert.equal(prepared.status,0,prepared.stderr);
   const manifest=JSON.parse(readFileSync(join(directory,'snapshot','manifest.json'),'utf8'));
+  for(const table of ['quay_profiles','quay_contracts','quay_items']) assert.equal(manifest.tables[table].count,1);
   for(const table of ['community_rooms','community_staff','support_threads','community_messages','community_reads','community_reports','community_operations'])assert.ok(manifest.tables[table],`${table} included in manifest`);
   const imported=run(['scripts/d1-migrate.mjs','import',configPath,'--local']);assert.equal(imported.status,0,imported.stderr);
   const rejected=run(['scripts/d1-migrate.mjs','import',configPath,'--local']);assert.equal(rejected.status,1);assert.match(rejected.stderr,/DESTINATION_NOT_EMPTY/);

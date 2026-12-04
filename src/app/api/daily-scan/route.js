@@ -1,85 +1,101 @@
-import {assessThaiDailyFeed,closedThaiChartBars} from '../../../market-data/thai-feed-meta.mjs';
-import {ALL_ASSETS} from '../../../markets/catalog.mjs';
-import { rateLimit } from '../../../security/request-guard.mjs';
-import { storage } from '../../../storage/database.mjs';
-import { customerSummary } from '../../../analysis/customer-summary.mjs';
-import { analyzeCandles } from '../../../analysis/technical.mjs';
-import { SETTRADE_SYMBOLS } from '../../../markets/catalog.mjs';
-import { currentMember } from '../../../membership/server.mjs';
-import { membershipFor } from '../../../membership/rights.mjs';
-import { assessDailySeries, createSettradeClient, SettradeDataError } from '../../../market-data/settrade.mjs';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { marketHandler, rightsEvidence } from '../../../market-data/contracts/v1/runtime.mjs';
+import { projectEnvelope } from '../../../market-data/contracts/v1/pipeline.mjs';
+import { compatibility } from '../../../market-data/contracts/v1/adapters.mjs';
+import { loadFullUniverseInputs } from '../../../market-data/contracts/v1/universe-scanner.mjs';
+import { apiError, privateHeaders } from '../../../market-data/contracts/v1/http.mjs';
+import { currentMember, sameOrigin } from '../../../membership/server.mjs';
+import { isAdmin } from '../../../membership/store.mjs';
+import { readJsonBody, requestErrorResponse } from '../../../security/request-guard.mjs';
+import { broadcastMarketScanPlaybook, extractPlaybookPicks } from '../../../notifications/scan-playbook.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const GET = marketHandler('thai', 'results');
 
-const client = createSettradeClient();
-const HEADERS = { 'Cache-Control': 'private, no-store, max-age=0' };
+const VIEW_BY_MARKET = { thai: 'thai', dr: 'radar', us: 'rows' };
 
-function todayInBangkok() {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
+function validCronBearer(request) {
+  const expected = String(process.env.DAILY_SCAN_CRON_SECRET || process.env.AUTO_PICK_RUN_SECRET || '').trim();
+  if (expected.length < 32) return false;
+  const auth = request.headers.get('authorization') || '';
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  if (!m) return false;
+  const a = createHash('sha256').update(m[1].trim()).digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
 }
 
-export async function GET(request) {
-  const member = await currentMember();
-  const rights = membershipFor(member);
-  if (!rights.capabilities.manualDailyScan) return Response.json({ status: 'forbidden', code: 'MEMBERSHIP_REQUIRED' }, { status: 403, headers: HEADERS });
-  if (new URL(request.url).searchParams.get('saved') === '1') {
-    const row = (await storage.first('SELECT report_json FROM customer_daily_reports WHERE member_id=?',member.id));
-    return Response.json(row ? JSON.parse(row.report_json) : { status: 'empty', results: [] }, { headers: HEADERS });
-  }
-  const limited = (await rateLimit('daily-scan', member.id, 3)); if (limited) return limited;
-  const requested = (new URL(request.url).searchParams.get('symbols') ?? 'PTT,AOT,CPALL,KBANK,SCB,ADVANC')
-    .split(',').map(symbol => symbol.trim().toUpperCase()).filter(Boolean);
-  const symbols = [...new Set(requested)];
-  if (!symbols.length || symbols.length > rights.limits.dailyScanSymbols || symbols.some(symbol => !SETTRADE_SYMBOLS.has(symbol))) {
-    return Response.json({ status: 'invalid', code: 'INVALID_SYMBOLS', maxSymbols: rights.limits.dailyScanSymbols }, { status: 400, headers: HEADERS });
-  }
-  if (process.env.NODE_ENV === 'production' && process.env.SETTRADE_DISPLAY_RIGHTS_CONFIRMED !== 'true') {
-    return Response.json({ status: 'unavailable', code: 'DISPLAY_RIGHTS_NOT_CONFIRMED' }, { status: 503, headers: HEADERS });
-  }
-  if (!client.configuration.configured) {
-    return Response.json({ status: 'unavailable', code: 'SOURCE_NOT_CONFIGURED' }, { status: 503, headers: HEADERS });
-  }
-  try {
-    await client.login();
-  } catch (error) {
-    const code = error instanceof SettradeDataError ? error.code : 'SOURCE_UNAVAILABLE';
-    return Response.json({ status: 'unavailable', code }, { status: 503, headers: HEADERS });
+function defaultBangkokRound(now = Date.now()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Bangkok',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date(now));
+  const map = Object.fromEntries(parts.map((p) => [p.type, Number(p.value)]));
+  const mins = (map.hour || 0) * 60 + (map.minute || 0);
+  if (mins >= 16 * 60) return 'evening_1730';
+  if (mins >= 12 * 60 + 30) return 'afternoon_1330';
+  return 'morning_0930';
+}
+
+export async function POST(request) {
+  const isCron = validCronBearer(request);
+  let actorId = 'system-cron';
+  if (!isCron) {
+    if (!sameOrigin(request)) return apiError('INVALID_ORIGIN');
+    const member = await currentMember(request);
+    if (!isAdmin(member)) return apiError('FORBIDDEN');
+    actorId = member.id;
   }
 
-  const today = todayInBangkok();
-  const results = [];
-  // Keep calls bounded and serial to respect the upstream feed and shared token.
-  for (const symbol of symbols) {
-    try {
-      const series = await client.getCandles(symbol, '1d', 250);
-      const asset=ALL_ASSETS.find(a=>a.symbol===symbol);
-      const bars = closedThaiChartBars(series.bars,'1d',Date.now(),asset.id);
-      const assessment = asset.id==='thai' ? assessThaiDailyFeed({ ...series, bars }) : assessDailySeries({ ...series, bars });
-      const analysis = analyzeCandles(bars, null, 'รายวัน');
-      results.push({
-        symbol,
-        status: analysis ? 'available' : 'insufficient',
-        freshness: assessment.freshness,
-        signalEligible: assessment.signalEligible,
-        latestDay: assessment.latestDay,
-        source: series.source,
-        price: analysis?.price ?? null,
-        trend: analysis?.trend ?? null,
-        rsi14: analysis?.rsi14 ?? null,
-        support: analysis?.support ?? null,
-        resistance: analysis?.resistance ?? null,
-        summary: customerSummary(analysis, assessment.signalEligible),
-        plan: analysis?.plan ?? null,
-        conditions: analysis?.events?.filter(event => event.tone !== 'flat').map(event => ({ tone: event.tone, label: event.label })) ?? [],
-      });
-    } catch (error) {
-      results.push({ symbol, status: 'unavailable', code: error instanceof SettradeDataError ? error.code : 'SOURCE_UNAVAILABLE' });
-    }
+  let body;
+  try {
+    body = await readJsonBody(request, 8192);
+  } catch (err) {
+    return requestErrorResponse(err);
   }
-  const report = { status: 'complete', tier: rights.tier, scannedAt: new Date().toISOString(), timeframe: '1d', results };
-  (await storage.run('INSERT INTO customer_daily_reports VALUES(?,?) ON CONFLICT(member_id) DO UPDATE SET report_json=excluded.report_json',member.id, JSON.stringify(report)));
-  return Response.json(report, { headers: HEADERS });
+
+  const reqMarkets = Array.isArray(body?.markets)
+    ? body.markets
+    : body?.market === 'all' || !body?.market
+      ? ['thai', 'dr', 'us']
+      : [body.market];
+  const markets = [...new Set(reqMarkets.filter(m => ['thai', 'dr', 'us'].includes(m)))];
+  if (!markets.length) return apiError('INVALID_MARKET');
+
+  const now = Date.now();
+  const round = ['morning_0930', 'afternoon_1330', 'evening_1730'].includes(body?.round)
+    ? body.round
+    : defaultBangkokRound(now);
+  const sendTelegram = body?.broadcastTelegram !== false;
+  const force = body?.force === true;
+  const evidence = rightsEvidence();
+
+  const results = [];
+  for (const m of markets) {
+    const inputs = await loadFullUniverseInputs(m, { now, evidence, allowBackfill: false });
+    const envelope = projectEnvelope(inputs, { market: m, tier: 'PRO', now, evidence });
+    const compatPayload = compatibility(envelope, VIEW_BY_MARKET[m], { scanSummary: inputs?.scanSummary ?? null });
+    const telegram = sendTelegram
+      ? await broadcastMarketScanPlaybook(m, {
+          round,
+          compatPayload,
+          force,
+          actorId,
+          now,
+          evidence,
+        })
+      : { sent: false, reason: 'SKIPPED_BY_REQUEST', picksCount: extractPlaybookPicks(m, compatPayload, 5, round).length };
+
+    results.push({
+      market: m,
+      scanSummary: inputs?.scanSummary ?? null,
+      pickedSymbols: (compatPayload.rows || compatPayload.scoredDRs || []).map((r) => r.symbol),
+      telegram,
+    });
+  }
+
+  return Response.json({ ok: true, round, results }, { headers: privateHeaders });
 }

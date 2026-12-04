@@ -4,6 +4,7 @@ import { getYahooHistory } from '../market-data/yahoo-history.mjs';
 import { newYorkParts } from '../market-data/fmp-us.mjs';
 import { candleClosedAt } from '../market-data/delayed-candles.mjs';
 import {expectedThaiDailySession} from '../market-data/thai-feed-meta.mjs';
+import {DR_NEW_SCHEDULE_EFFECTIVE_DAY} from '../markets/dr-sessions.mjs';
 const fail = code => Object.assign(new Error(code), { code });
 let nextRequest = 0;
 const native = createSettradeClient({ fetcher: async (url, options) => {
@@ -29,12 +30,20 @@ export function aggregateSession4h(bars, market) {
       const offset = c.minutes < 810 ? c.minutes - 570 : c.minutes - 810;
       start = bar.time - offset * 60; required = c.minutes < 810 ? 4 : 3;
     } else {
-      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit',hourCycle:'h23' }).formatToParts(new Date(bar.time*1000)).map(p=>[p.type,p.value]));
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23' }).formatToParts(new Date(bar.time*1000)).map(p=>[p.type,p.value]));
       const minute = Number(parts.hour) * 60 + Number(parts.minute);
+      const bkkDay = `${parts.year}-${parts.month}-${parts.day}`;
       if (Number(parts.minute) !== 0) continue;
-      const bucket = minute >= 600 && minute < 780 ? 600 : minute >= 840 && minute < 1020 ? 840 : market === 'dr' && minute >= 1140 && minute < 1380 ? 1140 : market === 'dr' && (minute >= 1380 || minute < 180) ? 1380 : null;
-      if (bucket === null) continue;
-      start = bar.time - ((minute - bucket + 1440) % 1440) * 60; required = bucket < 1100 ? 3 : 4;
+      let bucket = null;
+      if (market === 'dr' && bkkDay >= DR_NEW_SCHEDULE_EFFECTIVE_DAY) {
+        bucket = minute >= 480 && minute < 720 ? 480 : minute >= 720 && minute < 990 ? 720 : minute >= 1140 && minute < 1380 ? 1140 : (minute >= 1380 || minute < 165) ? 1380 : null;
+        if (bucket === null) continue;
+        start = bar.time - ((minute - bucket + 1440) % 1440) * 60; required = 4;
+      } else {
+        bucket = minute >= 600 && minute < 780 ? 600 : minute >= 840 && minute < 1020 ? 840 : market === 'dr' && minute >= 1140 && minute < 1380 ? 1140 : market === 'dr' && (minute >= 1380 || minute < 180) ? 1380 : null;
+        if (bucket === null) continue;
+        start = bar.time - ((minute - bucket + 1440) % 1440) * 60; required = bucket < 1100 ? 3 : 4;
+      }
     }
     if (!groups.has(start)) groups.set(start, { required, bars: [] }); groups.get(start).bars.push(bar);
   }
@@ -55,7 +64,8 @@ export async function loadSignalFrame(asset, frame, { now = Date.now(), fresh = 
   if (!signalProviderAllowed(asset.id)) throw fail('DISPLAY_RIGHTS_NOT_CONFIRMED');
   const key = `${asset.instrumentId}:${frame}`, hit = cache.get(key);
   if (!fresh && hit?.until > now) return hit.series;
-  if (pending.has(key)) return pending.get(key);
+  const sharePending=process.env.STORAGE_PROVIDER!=='d1';
+  if (sharePending&&pending.has(key)) return pending.get(key);
   const job = (async () => {
     let series;
     const nativeAllowed = process.env.NODE_ENV !== 'production' || process.env.SETTRADE_DISPLAY_RIGHTS_CONFIRMED === 'true';
@@ -80,5 +90,5 @@ export async function loadSignalFrame(asset, frame, { now = Date.now(), fresh = 
     if (cache.size > 150) cache.delete(cache.keys().next().value);
     return result;
   })().finally(()=>pending.delete(key));
-  pending.set(key,job); return job;
+  if(sharePending)pending.set(key,job); return job;
 }

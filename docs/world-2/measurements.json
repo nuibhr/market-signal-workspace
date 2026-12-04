@@ -1,0 +1,108 @@
+{
+  "engine": "158.0.8127.91",
+  "results": [
+    {
+      "width": 1440,
+      "documentWidth": 1440,
+      "firstViewMapHeight": 483,
+      "fcpMs": 3220,
+      "cityTextureBytes": 287974,
+      "mapTextureBytes": 405794,
+      "jsBytes": 424980,
+      "frames": {
+        "samples": 90,
+        "p50ms": 16.7,
+        "p95ms": 16.8
+      },
+      "simulation": {
+        "actors": 98,
+        "samples": 90,
+        "p50ms": 16.7,
+        "p95ms": 16.8
+      }
+    },
+    {
+      "width": 390,
+      "documentWidth": 390,
+      "firstViewMapHeight": 343,
+      "fcpMs": 440,
+      "cityTextureBytes": 358908,
+      "mapTextureBytes": 405794,
+      "jsBytes": 316006,
+      "frames": {
+        "samples": 90,
+        "p50ms": 16.7,
+        "p95ms": 16.7
+      }
+    },
+    {
+      "width": 360,
+      "documentWidth": 360,
+      "firstViewMapHeight": 261,
+      "fcpMs": 576,
+      "cityTextureBytes": 358908,
+      "mapTextureBytes": 405794,
+      "jsBytes": 284584,
+      "frames": {
+        "samples": 90,
+        "p50ms": 16.7,
+        "p95ms": 16.7
+      }
+    },
+    {
+      "width": 430,
+      "documentWidth": 430,
+      "firstViewMapHeight": 449,
+      "fcpMs": 736,
+      "cityTextureBytes": 358908,
+      "mapTextureBytes": 405794,
+      "jsBytes": 284584,
+      "frames": {
+        "samples": 90,
+        "p50ms": 16.7,
+        "p95ms": 16.8
+      }
+    },
+    {
+      "width": 1280,
+      "documentWidth": 1280,
+      "firstViewMapHeight": 426,
+      "fcpMs": 576,
+      "cityTextureBytes": 358908,
+      "mapTextureBytes": 405794,
+      "jsBytes": 284584,
+      "frames": {
+        "samples": 90,
+        "p50ms": 16.7,
+        "p95ms": 16.8
+      }
+    },
+    {
+      "width": 1920,
+      "documentWidth": 1920,
+      "firstViewMapHeight": 420,
+      "fcpMs": 516,
+      "cityTextureBytes": 358908,
+      "mapTextureBytes": 405794,
+      "jsBytes": 284584,
+      "frames": {
+        "samples": 90,
+        "p50ms": 16.7,
+        "p95ms": 16.8
+      }
+    }
+  ],
+  "checks": [
+    "Desktop layout and simulated crowd",
+    "Existing wardrobe saves costume through session and restores it after reload",
+    "Career rank gate, unlocked class, collection price, and one companion in wardrobe and nursery",
+    "Three taps from plaza to pet care; petting persists EXP and a cooldown",
+    "Mobile ground tap, guest progress, reload and journal",
+    "Two independent clients see the same costume, movement, sleep, wake and greeting; member keepsake persists",
+    "Two member sessions meet in the same plaza with separate inventories",
+    "360px, reduced motion, seated pose",
+    "Visible map and no document overflow at 360, 390, 430, 1280, 1440 and 1920px",
+    "Four scanner routes, Research Studio and API access controls"
+  ],
+  "pageErrors": []
+}

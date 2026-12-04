@@ -141,14 +141,14 @@ export function chooseEntryPlan({ currentPrice, ema25, camarilla: cam, effective
     : selected.price;
   const entry = roundPrice(Math.min(rawEntry, currentPrice));
 
-  const slByAtr = entry - effectiveAtr * 1.2;
+  const slByAtr = entry - effectiveAtr * 1.1;
   const slByCamarilla = cam.S4 < entry ? cam.S4 - effectiveAtr * 0.1 : slByAtr;
-  const sl = roundPrice(Math.min(slByAtr, slByCamarilla));
+  const maxTightSl = entry * 0.955; // keep structural stop within -4.5% of entry
+  const sl = roundPrice(Math.min(entry - 0.01, Math.max(maxTightSl, Math.min(slByAtr, slByCamarilla))));
 
-  const tp1Candidates = [entry + effectiveAtr * 1.5, cam.pivot, cam.R1].filter(p => p > entry);
-  const tp2Candidates = [entry + effectiveAtr * 2.8, cam.R2, cam.R3].filter(p => p > entry);
-  const tp1 = roundPrice(Math.max(...tp1Candidates, entry * 1.025));
-  const tp2 = roundPrice(Math.max(...tp2Candidates, entry * 1.05));
+  const risk = Math.max(0.01, entry - sl);
+  const tp1 = roundPrice(Math.max(entry + risk * 1.5, entry * 1.02));
+  const tp2 = roundPrice(Math.max(entry + risk * 2.5, tp1 + Math.max(0.02, risk)));
 
   const riskReward = entry - sl > 0
     ? Math.round(((tp1 - entry) / (entry - sl)) * 100) / 100

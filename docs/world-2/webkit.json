@@ -1,0 +1,14 @@
+{
+  "engine": "27.2",
+  "device": "iPhone 13 (emulated)",
+  "width": {
+    "viewport": 390,
+    "document": 390
+  },
+  "checks": [
+    "touch wardrobe tabs and three species",
+    "44px wardrobe menu",
+    "guest chapter after reload",
+    "no horizontal overflow"
+  ]
+}

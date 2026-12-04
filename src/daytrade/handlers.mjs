@@ -1,14 +1,14 @@
 import {daytradeRuntime} from './runtime.mjs';
-import { storeFor } from '../forex-mt5/store.mjs';
+import { daytradeStoreFor } from './local-store.mjs';
 import { dashboard } from './store.mjs';
 import { membershipFor } from '../membership/rights.mjs';
 
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
-export function createDaytradeHandlers({currentMember,getStore=storeFor,env=process.env}) {
+export function createDaytradeHandlers({currentMember,getStore=daytradeStoreFor,env=process.env}) {
   return {async GET(request){
-    const params=new URL(request.url).searchParams,market=params.get('market')||'us',recordId=params.get('record');
+    const params=new URL(request.url).searchParams,market=params.get('market')||'thai',recordId=params.get('record');
     if(recordId!==null&&(!recordId.trim()||recordId.length>300))return Response.json({error:'INVALID_RECORD'},{status:400,headers});
-    if(!['thai','dr','tfex','us','forex'].includes(market))return Response.json({error:'INVALID_MARKET'},{status:400,headers});
+    if(!['thai','dr','tfex','us'].includes(market))return Response.json({error:'INVALID_MARKET'},{status:400,headers});
     const member=await currentMember();
     if(!member)return Response.json({error:'SIGN_IN_REQUIRED'},{status:401,headers});
     const config=daytradeRuntime(market,env);

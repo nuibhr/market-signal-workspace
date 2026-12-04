@@ -1,6 +1,7 @@
 import { sourceDisposition } from './coverage-policy.mjs';
 import { archiveCandles } from './history-store.mjs';
-import { SET100_SYMBOLS, MAI_INITIAL_SYMBOLS, DR80_SYMBOLS, US_STOCKS } from '../markets/catalog.mjs';
+import { THAI_ALL_SYMBOLS, thaiInstrumentId, DR80_SYMBOLS, US_STOCKS } from '../markets/catalog.mjs';
+import { hasDrNightSession } from '../markets/dr-sessions.mjs';
 import { US_SCAN_SYMBOLS, US_UNIVERSE_METADATA, usScanSlot } from '../markets/us-universe.mjs';
 import { completedCandles } from '../analysis/pivots.mjs';
 import { createSettradeClient } from '../market-data/settrade.mjs';
@@ -29,12 +30,13 @@ const SCAN_INTRADAY_BARS = 120;
 const SCAN_BUDGET_MS = 20_000;
 const US_STOCK_SET = new Set(US_STOCKS.map(item => item.symbol));
 
-export function drScanSymbols() {
-  return [...new Set(DR80_SYMBOLS)];
+export function drScanSymbols(sessionName = 'day') {
+  const unique = [...new Set(DR80_SYMBOLS)];
+  return sessionName === 'night' ? unique.filter(hasDrNightSession) : unique;
 }
 
 export function thaiScanSymbols() {
-  return [...new Set([...SET100_SYMBOLS, ...MAI_INITIAL_SYMBOLS])];
+  return [...THAI_ALL_SYMBOLS];
 }
 
 export function usScanSymbols() {
@@ -145,7 +147,7 @@ async function runThaiAutoPick(now = Date.now(), task = {}) {
             (await recordScanProgress('thai', session.day, symbol, 'retry', 'NO_CURRENT_SESSION_CANDLE'));
             continue;
           }
-          const plan = buildThaiOrbPlan({ symbol, instrumentId: `${SET100_SYMBOLS.includes(symbol) ? 'SET100' : 'MAI_INITIAL'}:${symbol}`,
+          const plan = buildThaiOrbPlan({ symbol, instrumentId: thaiInstrumentId(symbol),
             fifteenMinuteBars: fifteen.bars, dailyBars: daily.bars, now:checkedAt });
           (await recordDecision(runId, symbol, plan));
           (await recordScanProgress('thai', session.day, symbol,
@@ -175,7 +177,7 @@ async function runThaiAutoPick(now = Date.now(), task = {}) {
 async function runDrAutoPick(now = Date.now(), task = {}) {
   requireReady('dr');
   const session = drSession(now);
-  await settleScanCoverage('dr',session.key,task.symbols??drScanSymbols(),now);
+  await settleScanCoverage('dr',session.key,task.symbols??drScanSymbols(session.session),now);
   if (!session.monitorWindow) return { status: 'outside-session', session: session.key };
   const slot = task.id??`${new Date(Math.floor(now / 60_000) * 60_000).toISOString()}:${DR_ORB_RULE_VERSION}`;
   const runId = (await claimRun('dr', slot,{retryFailed:Boolean(task.id),staleMs:task.id?180000:900000}));
@@ -194,7 +196,7 @@ async function runDrAutoPick(now = Date.now(), task = {}) {
     }
     if (session.candidateWindow) {
       const deadline = Date.now() + (task.budgetMs??SCAN_BUDGET_MS);
-      const pending = (await scanCoverage('dr', session.key, task.symbols??drScanSymbols())).pending;
+      const pending = (await scanCoverage('dr', session.key, task.symbols??drScanSymbols(session.session))).pending;
       for (const symbol of pending) {
         if (Date.now() >= deadline) break;
         if ((await signalForSession('dr', symbol, session.key))) {

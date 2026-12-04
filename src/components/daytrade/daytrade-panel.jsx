@@ -6,10 +6,12 @@ import OpportunityCards from '../monitor/opportunity-cards.jsx';
 import InstrumentLogo from '../monitor/instrument-logo.jsx';
 import {topOpportunities} from '../../daytrade/ranking.mjs';
 import {monitorRow,filterRows,MARKET_LABELS} from '../../monitor/view.mjs';
+import AccessNotice from '../account/access-notice.jsx';
+import { apiIssueCode, requiredAccess } from '../account/access-state.mjs';
 import Link from 'next/link';
 import SignalWorkflow from '../dr/signal-workflow.jsx';
 import {pageRows,SCAN_PAGE_SIZE} from '../../monitor/workflow.mjs';
-import Mt5PriceChart from '../forex/mt5-price-chart.jsx';
+import NugaomKLineChart from '../charts/nugaom-kline-chart.jsx';
 import styles from './daytrade.module.css';
 
 const n=(v,d=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:d}):'—';
@@ -39,7 +41,7 @@ export default function DaytradePanel({market='us',initialSymbol=null,onSelect,i
         const params=new URLSearchParams({market:selectedMarket,...(symbol?{symbol}:{})});
         const res=await fetch(`/api/daytrade?${params}`,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])});
         const value=await res.json();
-        if(!res.ok)throw Error(value.error||'SCANNER_UNAVAILABLE');
+        if(!res.ok)throw Error(apiIssueCode(value, res.status));
         if(!disposed){setData(value);setError(null);}
       }catch(e){if(!disposed){setError(e.message);setData(null);}}
       if(!disposed)timer=setTimeout(poll,15000);
@@ -60,6 +62,7 @@ export default function DaytradePanel({market='us',initialSymbol=null,onSelect,i
     setHighlights(added);if(added.size){const t=setTimeout(()=>setHighlights(new Set()),20000);return()=>clearTimeout(t);}
   },[monitor?.snapshots]);
   const chosen=data?.market===selectedMarket&&(!symbol||data?.selected?.symbol===symbol)?data?.selected:null,latestTrade=chosen?.forward.find(t=>['WAITING','OPEN'].includes(t.status));
+  const access = requiredAccess(error, true);
   const plan=latestTrade?.plan||(latestTrade?{entry:latestTrade.trigger,stop:latestTrade.stop,target:null}:chosen?.replay?.open?.plan);
   return <section className={styles.panel} id={id} aria-label={`Daytrade scanner ${market}`}>
     {data?.policy?.status==='research-paused'&&<div className={styles.notice} role="status"><strong>Daytrade หุ้นไทย / DR อยู่ระหว่างทบทวน</strong><p>{data.policy.message}</p><Link href={`/${data.market}`}>เปิดแผนเฝ้า Swing และคำนวณงบเสี่ยง ↗</Link></div>}
@@ -69,20 +72,21 @@ export default function DaytradePanel({market='us',initialSymbol=null,onSelect,i
       {legacyScanner&&<button onClick={()=>setView(v=>v==='legacy'?'mvp':'legacy')} aria-pressed={view==='legacy'}>Swing Strategy Desk ↗</button>}
     </nav>
     {view==='legacy'?legacyScanner:<>
-    {error&&<div className={styles.notice} role="status">{error==='SIGN_IN_REQUIRED'?<>เข้าสู่ระบบ LINE เพื่อดูข้อมูลและประวัติของคุณ <Link href="/account">เข้าสู่ระบบ ↗</Link></>:error==='NODE_RECEIVER_REQUIRED'?'ตัวสแกนชุดนี้ต้องใช้ Node server ที่เก็บข้อมูลถาวร':'โหลดข้อมูลสแกนไม่ได้ กำลังลองใหม่'}</div>}
+    {access ? <AccessNotice kind={access} feature="แผน Daytrade" returnTo={`/daytrade?market=${selectedMarket}`} />
+      : error && <div className={styles.notice} role="status">โหลดข้อมูลสแกนไม่ได้ กำลังลองใหม่</div>}
+    {data && !data.signalAccess && <div className={styles.notice} role="status">ตลาดนี้ยังไม่มีข้อมูล 15 นาทีที่ผ่านการตรวจสำหรับออกแผน</div>}
     {!data&&!error&&<p role="status">กำลังอ่านสถานะการสแกน…</p>}
     <section id={`${id}-picks`} tabIndex={-1} className={styles.anchor} aria-label="ผลสแกนสูงสุด 5 ตัว">
       <div className={styles.shortlistMeta}><span>{MARKET_LABELS[market]}</span><span>{picks.length} / 5 ตัวผ่านเกณฑ์ล่าสุด</span></div>
-      <OpportunityCards rows={picks} selected={{symbol,market:selectedMarket}} onSelect={r=>{choose(r);navigate('chart');}} loading={!data&&!error&&!allRows.length} locked={error==='SIGN_IN_REQUIRED'||Boolean(data&&!data.signalAccess)} unavailable={Boolean(error)||allRows.filter(r=>r.market===market).every(r=>r.abnormal)}/>
+      <OpportunityCards rows={picks} selected={{symbol,market:selectedMarket}} onSelect={r=>{choose(r);navigate('chart');}} loading={!data&&!error&&!allRows.length} locked={Boolean(access)} unavailable={Boolean(error)||allRows.filter(r=>r.market===market).every(r=>r.abnormal)}/>
       <p className={styles.caption}>คะแนนใช้จัดอันดับตัวที่ผ่านกติกา ไม่ใช่โอกาสชนะ · ราคาหุ้นไทย / DR / TFEX หน่วงตามแหล่งข้อมูล</p>
     </section>
     {data&&<>
       {data.marketCalendar?.closedReason&&<div className={styles.notice}>วันนี้ตลาดหยุด{data.marketCalendar.closedReason==='WEEKEND'?'สุดสัปดาห์':'ตามปฏิทินตลาด'} · ใช้ประวัติที่มีทดสอบย้อนหลัง รอแท่งใหม่เมื่อเปิดตลาด · <a href={data.market==='tfex'?'https://www.tfex.co.th/en/about/holiday':'https://www.set.or.th/th/about/event-calendar/holiday'} target="_blank" rel="noreferrer">ปฏิทินวันหยุด ↗</a></div>}
-      {!data.signalAccess&&<div className={styles.notice}>ดูสถานะข้อมูลและกราฟได้ · จุดเข้า ผลสแกน และสถิติใช้สิทธิสมาชิกเดิม <Link href="/account">ตรวจสิทธิ / แจ้งเลขพอร์ต ↗</Link></div>}
       <section id={`${id}-chart`} tabIndex={-1} className={styles.anchor}>{chosen?<div className={styles.detail}><div className={styles.heading}><div><span className={styles.eyebrow}>PRICE / {chosen.symbol} · {MARKET_LABELS[data.market]}</span><div className={styles.chartIdentity}><InstrumentLogo asset={{...chosen,market:data.market}}/><h3>{chosen.name}</h3></div></div><span>แท่งปิด 15m · เวลาในกราฟ UTC</span></div>
         <div className={styles.levels}>{[['Entry',plan?.entry],['Stop loss',plan?.stop],['Take profit',plan?.target]].map(([k,v])=><div key={k}><span>{k}</span><strong>{n(v,chosen.digits)}</strong></div>)}</div>
         <p className={styles.caption}>{latestTrade?'แผนที่ระบบบันทึกจริง':plan?'ระดับของไม้ทดสอบย้อนหลังที่ยังเปิด':'ยังไม่มีแผนเข้า ไม่ไล่ราคาเมื่อแท่งยืนยันยังไม่ครบ'}</p>
-        {chosen.bars.length>0?<Mt5PriceChart sourceLabel={data.source} instrument={{broker_symbol:chosen.symbol,digits:chosen.digits,point:chosen.point}} bars={chosen.bars} chartStyle="candles" plan={plan}/>:<p className={styles.empty}>รอแท่งราคาเพื่อวาดกราฟ</p>}
+        {chosen.bars.length>0?<NugaomKLineChart symbol={chosen.symbol} timeframe="15m" bars={chosen.bars} theme="dark" chartStyle="candles" timeZone="UTC" pricePrecision={chosen.digits??2} height={420} plan={plan&&Number.isFinite(plan.entry)?{side:Number.isFinite(plan.stop)&&plan.stop<plan.entry?'LONG':'SHORT',entry:plan.entry,stop:plan.stop,tp1:plan.target,tp2:plan.target2??plan.target}:null} initialToggles={{ema:true,vwap:true,plan:Boolean(plan&&Number.isFinite(plan.entry)),smc:false,pivots:false,volume:false,rsi:false,macd:false}} compact ariaLabel={`กราฟ KLineChart ${chosen.symbol} เวลา UTC`}/>:<p className={styles.empty}>รอแท่งราคาเพื่อวาดกราฟ</p>}
       </div>:<p className={styles.empty}>เลือกสินทรัพย์จาก Top 5 หรือตารางติดตามราคาเพื่อดูกราฟ</p>}</section>
       <section id={`${id}-history`} tabIndex={-1} className={styles.anchor}>
       <nav className={styles.tabs} aria-label="ประเภทประวัติ"><button aria-pressed={tab==='forward'} onClick={()=>setTab('forward')}>ไม้ที่ระบบประกาศจริง</button><button aria-pressed={tab==='replay'} onClick={()=>setTab('replay')}>ทดสอบย้อนหลัง · {chosen?.symbol||'เลือกสินทรัพย์'}</button></nav>
@@ -92,14 +96,14 @@ export default function DaytradePanel({market='us',initialSymbol=null,onSelect,i
         <div className={styles.heading}><div><span className={styles.eyebrow}>ALL INSTRUMENTS</span><h3>ติดตามราคาและเงื่อนไข</h3></div><span className={styles.caption}>ค้นหา / เลือกสินทรัพย์ทั้งหมด</span></div>
       <div className={styles.coverage}><b>ติดตาม {relevant.length}</b><span className={styles.positive}>เข้าเงื่อนไข {relevant.filter(r=>r.met).length}</span><span>ใกล้เข้า: ยังไม่มีเกณฑ์เดิม</span><span>ตรวจไม่ได้ {relevant.filter(r=>r.abnormal).length}</span><small>เว็บอ่านสถานะ {time(data.generatedAt)} · Polling 15s</small></div>
       {Object.keys(monitor?.errors||{}).filter(k=>!k.startsWith('swing-')).length>0&&<p className={styles.caption} role="status">บางตลาดโหลดไม่ได้ รายการตลาดนั้นจะไม่ใช้ข้อมูลค้างแสดงเงื่อนไข · ลองอัปเดตอีกครั้ง</p>}
-      {['us','forex'].includes(data.market)&&data.connection!=='connected'&&<div className={styles.notice}>MT5 {data.connection==='required'?'ยังไม่เชื่อมต่อ':data.connection==='expired'?'กุญแจหมดอายุ':'ไม่มี heartbeat ล่าสุด'} · <Link href="/forex">ตรวจการเชื่อมต่อ Vantage ↗</Link></div>}
+      {data.market==='us'&&data.connection!=='connected'&&<div className={styles.notice}>MT5 {data.connection==='required'?'ยังไม่เชื่อมต่อ':data.connection==='expired'?'กุญแจหมดอายุ':'ไม่มี heartbeat ล่าสุด'} · บริดจ์ข้อมูลภายนอก</div>}
       {data.mappingPending>0&&<div className={styles.notice}>มีหุ้น/ETF CFD อีก {data.mappingPending} รายการที่ยังยืนยันตลาด US ไม่ได้ รอข้อมูล Exchange/Path จาก EA รุ่นใหม่</div>}
       {data.market==='us'&&<div className={styles.notice}>
         <strong>US EOD &amp; Technical Drill-down</strong>
         <p>สัญญาณเดย์เทรดอ้างอิงราคาปิดแท่ง 15m จาก Vantage CFD · ข้อมูลสรุปและตัวชี้วัดรายวันใช้ FMP EOD ภายใต้สิทธิ์การแสดงผล · ETF CFD เป็นการวิเคราะห์เพื่อการศึกษาค้นคว้า (Research-only) · ไม่มีข้อมูล Intraday Order Book หรือ Level 2</p>
       </div>}
       {data.market==='us'&&<p className={styles.caption}>ราคา: Vantage CFD · Volume หุ้นอ้างอิง: รอเชื่อม FMP ระหว่างวัน · สแกนเฉพาะช่วงหลัก US · ใช้ราคา ไม่ใช้ tick volume แทน volume หุ้น</p>}
-    <div className={styles.rules}><span>EMA20 / EMA50</span><span>ยืนยันด้วยแท่งปิด 15m</span><span>SL ตามโครงสร้าง ≥ 1.5 ATR</span><span>TP 2R · ถือไม่เกิน 16 แท่ง</span><span>ไม่เลื่อนคุ้มทุนก่อนเป้า</span></div>
+    <div className={styles.rules}><span>โมเดลกรรมสิทธิ์ Nugaom AI Core</span><span>ยืนยันโมเมนตัม 15m</span><span>ระบบบริหารความเสี่ยงอัตโนมัติ</span><span>เป้าหมาย 2R เชิงปริมาณ</span><span>วินัยคำสั่งตามระบบ</span></div>
       <div className={styles.toolbar}>
         <label>ค้นหา<input aria-label="ค้นหาสินทรัพย์เดย์เทรด" placeholder="NTES, symbol หรือชื่อสินทรัพย์…" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/></label>
         <label>กลุ่มสินทรัพย์<select aria-label="กลุ่มสินทรัพย์" value={group} onChange={e=>{setGroup(e.target.value);setPage(1);}}><option value="all">ทุกตลาด</option>{Object.entries(MARKET_LABELS).map(([v,l])=><option key={v} value={v}>{l}</option>)}<option value="etf">ETF CFDs</option></select></label>

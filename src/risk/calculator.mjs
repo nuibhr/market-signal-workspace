@@ -4,7 +4,7 @@ export function calculatePositionSize({market='thai',capital=100000,riskPercent=
   const invalid=error=>({isValid:false,error,riskAmount:0,positionSize:0});
   if(![cap,riskPct,entry,sl,mult].every(Number.isFinite)||cap<=0||entry<=0||sl<=0||riskPct<=0||riskPct>100||mult<=0)
     return invalid('ทุน ราคาเข้า Stop Loss และความเสี่ยงต้องมากกว่า 0 และเป็นตัวเลขจำกัด');
-  if(!['thai','tfex','us','forex','gold'].includes(market)||!['long','short'].includes(side))return invalid('ตลาดหรือฝั่งซื้อขายไม่ถูกต้อง');
+  if(!['thai','dr','tfex','us','forex','gold'].includes(market)||!['long','short'].includes(side))return invalid('ตลาดหรือฝั่งซื้อขายไม่ถูกต้อง');
   if(side==='long'&&sl>=entry)return invalid('ฝั่ง Long: Stop Loss ต้องต่ำกว่าราคาเข้า');
   if(side==='short'&&sl<=entry)return invalid('ฝั่ง Short: Stop Loss ต้องสูงกว่าราคาเข้า');
   const distance=Math.abs(entry-sl),riskAmount=cap*riskPct/100;
@@ -12,6 +12,7 @@ export function calculatePositionSize({market='thai',capital=100000,riskPercent=
   if(target<=0)return invalid('ราคาเป้าหมายต้องมากกว่า 0');
   let step=1,pointValue=1,marginPerUnit=entry,cashPerUnit=entry,unitLabel='หุ้น',feeRate=0;
   if(market==='thai'){step=100;feeRate=0.00157;cashPerUnit=entry*(1+feeRate);marginPerUnit=cashPerUnit;}
+  if(market==='dr'){step=1;feeRate=0.00157;cashPerUnit=entry*(1+feeRate);marginPerUnit=cashPerUnit;unitLabel='หน่วย';}
   if(market==='us')step=0.01;
   if(market==='tfex'){pointValue=200;marginPerUnit=15500;cashPerUnit=marginPerUnit;unitLabel='สัญญา';}
   if(market==='gold'){step=0.01;pointValue=100;marginPerUnit=entry;cashPerUnit=marginPerUnit;unitLabel='Lots';}

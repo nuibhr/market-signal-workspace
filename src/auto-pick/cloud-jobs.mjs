@@ -13,7 +13,7 @@ export const MAX_SCAN_ATTEMPTS=5;
 export const MAX_SCAN_JOB_AGE_MS=30*60_000;
 export function marketWindow(market,now){
   if(market==='thai'){const s=thaiSession(now);return {key:s.day,monitor:s.monitorWindow,candidate:s.candidateWindow,symbols:thaiScanSymbols()};}
-  if(market==='dr'){const s=drSession(now);return {key:s.key,monitor:s.monitorWindow,candidate:s.candidateWindow,symbols:drScanSymbols()};}
+  if(market==='dr'){const s=drSession(now);return {key:s.key,monitor:s.monitorWindow,candidate:s.candidateWindow,symbols:drScanSymbols(s.session)};}
   const s=usEodSession(now);return {key:usScanSlot(s.day),monitor:s.scanWindow,candidate:s.scanWindow,symbols:usScanSymbols()};
 }
 export function createCloudScanner({readiness=autoPickReadiness,windowFor=marketWindow,runMarket=({thai:runThaiAutoPick,dr:runDrAutoPick,us:runUsAutoPick})}={}){
