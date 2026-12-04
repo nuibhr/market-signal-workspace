@@ -6,6 +6,7 @@ import { Activity, ArrowLeft, ArrowRight, Bell, ChartCandlestick, CircleGauge, C
 import { lineLoginHref } from '../../membership/return-path.mjs';
 import { NotificationBell, SoundControl } from '../monitor/monitor-provider.jsx';
 import { AlertsPanel, BacktestPanel, DataBadge, fmt, RiskPanel, SetupPanel, stamp } from './panels.jsx';
+import TfexDailyPlaybookBoard from './daily-playbook-board.jsx';
 import styles from './intelligence.module.css';
 
 const Chart = dynamic(() => import('./chart.jsx'), { ssr: false, loading: () => <div className={styles.chartSkeleton} role="status">กำลังเปิดกราฟ KLineChart Pro…</div> });
@@ -321,6 +322,9 @@ export default function Intelligence({ mode: initialMode = 'demo', initialSnapsh
           );
         })}
       </section>
+
+      {/* ─── Daily Tactical Playbook Board (Always Actionable Every Day + Copy LINE + PNG Poster) ─── */}
+      <TfexDailyPlaybookBoard snapshot={snapshot} loading={feed.loading} onRefresh={feed.retry} />
 
       <div className={styles.topGrid} aria-busy={feed.loading}>
         <SetupPanel snapshot={snapshot} setup={setup} decision={decision} canCopy={canCopy} quoteHint={quoteHint}/>

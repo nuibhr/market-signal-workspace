@@ -6,7 +6,7 @@ import { analyzeTechnicals, calcEMA, calcRSI, detectSwings } from './quant-engin
 import { calculateResearchScore } from './scoring-engine.mjs';
 import { calculateValuation } from './valuation-engine.mjs';
 import { calculateTradingPlan, runStrategyBacktest } from './trading-plan-engine.mjs';
-import { generateResearchDraft, paperToMarkdown, paperToHtml } from './paper-templates.mjs';
+import { generateResearchDraft, paperToCleanText, paperToCompactBrief, paperToMarkdown, paperToHtml, stripMarkdownFormatting } from './paper-templates.mjs';
 import { buildCopilotAnswer } from './copilot-engine.mjs';
 import { isResearchStudioEnabled, resolveStudioEntitlement } from './feature-flags.mjs';
 import { resolveLiveTarget, DEFAULT_LIVE_UNIVERSE } from './live-data.mjs';
@@ -197,6 +197,15 @@ test('Paper Draft Generator, Markdown/HTML Export, Copilot and Feature Flags wor
 
   const md = paperToMarkdown(paper);
   assert.match(md, /NVDA/);
+  const cleanFull = paperToCleanText(paper);
+  const compactBrief = paperToCompactBrief(paper);
+  for (const txt of [cleanFull, compactBrief]) {
+    assert.ok(txt.includes('NVDA'), 'clean export must include symbol');
+    assert.ok(!/\*\*|^\s*#{1,6}\s+|\|---/m.test(txt), 'clean export must strip all **, ##, and markdown table separators');
+    assert.ok(!/N\/Ax|N\/A%/.test(txt), 'clean export must not output ugly N/Ax or N/A%');
+  }
+  assert.ok(compactBrief.length < cleanFull.length, 'compact brief should be tighter than full clean text');
+  assert.equal(stripMarkdownFormatting('## **หัวข้อ**\n- **ราคา:** `38.5`'), 'หัวข้อ\n• ราคา: 38.5');
   const html = paperToHtml(paper);
   assert.match(html, /NUGAOM GLOBAL RESEARCH STUDIO/);
 

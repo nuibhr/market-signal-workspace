@@ -4,18 +4,97 @@ import { rightsEvidence } from '../market-data/contracts/v1/runtime.mjs';
 import { displayRights } from '../market-data/contracts/v1/pipeline.mjs';
 import { ENGINE_VERSION, scanSetup } from './engine.mjs';
 import { atr, ema, pivots, vwap } from './indicators.mjs';
+import { buildDailyTfexPlaybook } from './daily-playbook.mjs';
 
 const QUOTE_TTL_MS = 45_000;
 const SNAPSHOT_TTL_MS = 75_000;
 const CARDS_TTL_MS = 60_000;
+const MACRO_TTL_MS = 120_000;
 
 export const ALL_TFEX_ROOTS = Object.freeze(['S50', 'GO', 'SVF', 'USD']);
+
+const YAHOO_PROXY_MAP = Object.freeze({
+  S50: { yf: '^SET50.BK', label: 'SET50 Index สด (อ้างอิง S50)' },
+  GO: { yf: 'GC=F', label: 'COMEX Gold สด (อ้างอิง GO)' },
+  SVF: { yf: 'SI=F', label: 'COMEX Silver สด (อ้างอิง SVF)' },
+  USD: { yf: 'THB=X', label: 'USD/THB สด (อ้างอิง USD)' },
+});
 
 const cache = {
   quotes: { data: null, expiresAt: 0, inflight: null },
   cards: { data: null, expiresAt: 0, inflight: null },
+  macro: { data: null, expiresAt: 0, inflight: null },
   snapshots: new Map(), // root -> { data, expiresAt, inflight }
 };
+
+async function fetchYahooChart(symbol, range = '5d', interval = '15m') {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NugaomResearch/2.0)' },
+    cache: 'no-store',
+  });
+  if (!res.ok) return null;
+  const json = await res.json().catch(() => null);
+  const result = json?.chart?.result?.[0];
+  if (!result) return null;
+  const meta = result.meta || {};
+  const ts = result.timestamp || [];
+  const q = result.indicators?.quote?.[0] || {};
+  const bars = [];
+  for (let i = 0; i < ts.length; i++) {
+    const o = Number(q.open?.[i]);
+    const h = Number(q.high?.[i]);
+    const l = Number(q.low?.[i]);
+    const c = Number(q.close?.[i]);
+    if (![o, h, l, c].every((v) => Number.isFinite(v) && v > 0)) continue;
+    bars.push({
+      time: Number(ts[i]),
+      open: o,
+      high: Math.max(h, o, c),
+      low: Math.min(l, o, c),
+      close: c,
+      volume: Number.isFinite(Number(q.volume?.[i])) ? Number(q.volume[i]) : 0,
+    });
+  }
+  const price = Number.isFinite(Number(meta.regularMarketPrice)) && Number(meta.regularMarketPrice) > 0
+    ? Number(meta.regularMarketPrice)
+    : bars.at(-1)?.close ?? null;
+  const prevClose = Number.isFinite(Number(meta.chartPreviousClose)) && Number(meta.chartPreviousClose) > 0
+    ? Number(meta.chartPreviousClose)
+    : Number.isFinite(Number(meta.previousClose)) && Number(meta.previousClose) > 0
+      ? Number(meta.previousClose)
+      : bars.length >= 2 ? bars[0].open : null;
+  const change = price != null && prevClose > 0 ? Number((price - prevClose).toFixed(2)) : null;
+  const changePercent = change != null && prevClose > 0 ? Number(((change / prevClose) * 100).toFixed(2)) : null;
+  const marketStatus = /REGULAR|OPEN/i.test(String(meta.marketState || '')) ? 'Open' : 'Close';
+  return { price, prevClose, change, changePercent, volume: Number(meta.regularMarketVolume || bars.at(-1)?.volume || 0), marketStatus, bars };
+}
+
+async function loadTfexMacroContext() {
+  const now = Date.now();
+  if (cache.macro.data && cache.macro.expiresAt > now) return cache.macro.data;
+  if (cache.macro.inflight) return cache.macro.inflight;
+  cache.macro.inflight = (async () => {
+    try {
+      const [setRes, deltaRes, fxRes] = await Promise.all([
+        fetchYahooChart('^SET.BK', '5d', '1d').catch(() => null),
+        fetchYahooChart('DELTA.BK', '5d', '1d').catch(() => null),
+        fetchYahooChart('THB=X', '5d', '1d').catch(() => null),
+      ]);
+      const data = {
+        setIndex: setRes?.price ? { price: setRes.price, change: setRes.change, changePercent: setRes.changePercent } : null,
+        delta: deltaRes?.price ? { price: deltaRes.price, change: deltaRes.change, changePercent: deltaRes.changePercent } : null,
+        usdThb: fxRes?.price ? { price: fxRes.price, change: fxRes.change, changePercent: fxRes.changePercent } : null,
+      };
+      cache.macro.data = data;
+      cache.macro.expiresAt = Date.now() + MACRO_TTL_MS;
+      return data;
+    } finally {
+      cache.macro.inflight = null;
+    }
+  })();
+  return cache.macro.inflight;
+}
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -53,9 +132,6 @@ export function resolveFrontContracts(nowMs = Date.now()) {
 
 export async function loadLiveTfexQuotes({ env = process.env, force = false } = {}) {
   const nowMs = Date.now();
-  if (!liveTfexDisplayAllowed(env, nowMs)) {
-    return { available: false, reason: 'DISPLAY_RIGHTS_NOT_CONFIRMED', quotes: [], fetchedAt: new Date(nowMs).toISOString() };
-  }
   if (!force && cache.quotes.data && cache.quotes.expiresAt > nowMs) {
     return cache.quotes.data;
   }
@@ -63,67 +139,99 @@ export async function loadLiveTfexQuotes({ env = process.env, force = false } = 
 
   cache.quotes.inflight = (async () => {
     try {
-      const client = createTfexClient({ env, marketDataJob: true });
+      const canSettrade = liveTfexDisplayAllowed(env, nowMs);
+      const client = canSettrade ? createTfexClient({ env, marketDataJob: true }) : null;
       const front = resolveFrontContracts(nowMs);
       const quotes = [];
+      let usedProxy = false;
+
       for (const root of ALL_TFEX_ROOTS) {
         const contract = front[root];
         if (!contract) continue;
-        try {
-          const q = await client.getQuote(contract.symbol).catch(() => null);
-          if (q && Number.isFinite(q.price) && q.price > 0) {
-            quotes.push({
-              root,
-              symbol: contract.symbol,
-              name: contract.name,
-              price: q.price,
-              change: q.change ?? null,
-              changePercent: q.changePercent ?? null,
-              bid: q.bid ?? null,
-              ask: q.ask ?? null,
-              volume: q.volume ?? null,
-              openInterest: q.openInterest ?? null,
-              marketStatus: q.marketStatus ?? null,
-              observedAt: q.observedAt ?? null,
-              source: q.source || 'Settrade TFEX Open API',
-            });
-          } else {
-            // Pre-Open / auction fallback: derive latest real closed candle price so card never displays blank —
-            await wait(140);
-            const c1d = await client.getCandles(contract.symbol, '1d', 5).catch(() => null);
-            const bars = normalizeBarList(c1d?.bars);
-            const last = bars.at(-1);
-            const prev = bars.length >= 2 ? bars.at(-2) : null;
-            if (last && Number.isFinite(last.close) && last.close > 0) {
-              const chg = prev && prev.close > 0 ? Number((last.close - prev.close).toFixed(2)) : null;
-              const pct = prev && prev.close > 0 ? Number(((chg / prev.close) * 100).toFixed(2)) : null;
+        let gotQuote = false;
+        if (client) {
+          try {
+            const q = await client.getQuote(contract.symbol).catch(() => null);
+            if (q && Number.isFinite(q.price) && q.price > 0) {
               quotes.push({
                 root,
                 symbol: contract.symbol,
                 name: contract.name,
-                price: last.close,
-                change: chg,
-                changePercent: pct,
-                bid: q?.bid ?? null,
-                ask: q?.ask ?? null,
-                volume: last.volume ?? null,
-                openInterest: q?.openInterest ?? null,
-                marketStatus: q?.marketStatus || 'Pre-Open',
+                price: q.price,
+                change: q.change ?? null,
+                changePercent: q.changePercent ?? null,
+                bid: q.bid ?? null,
+                ask: q.ask ?? null,
+                volume: q.volume ?? null,
+                openInterest: q.openInterest ?? null,
+                marketStatus: q.marketStatus ?? null,
+                observedAt: q.observedAt ?? null,
+                source: q.source || 'Settrade TFEX Open API',
+              });
+              gotQuote = true;
+            } else {
+              await wait(120);
+              const c1d = await client.getCandles(contract.symbol, '1d', 5).catch(() => null);
+              const bars = normalizeBarList(c1d?.bars);
+              const last = bars.at(-1);
+              const prev = bars.length >= 2 ? bars.at(-2) : null;
+              if (last && Number.isFinite(last.close) && last.close > 0) {
+                const chg = prev && prev.close > 0 ? Number((last.close - prev.close).toFixed(2)) : null;
+                const pct = prev && prev.close > 0 ? Number(((chg / prev.close) * 100).toFixed(2)) : null;
+                quotes.push({
+                  root,
+                  symbol: contract.symbol,
+                  name: contract.name,
+                  price: last.close,
+                  change: chg,
+                  changePercent: pct,
+                  bid: q?.bid ?? null,
+                  ask: q?.ask ?? null,
+                  volume: last.volume ?? null,
+                  openInterest: q?.openInterest ?? null,
+                  marketStatus: q?.marketStatus || 'Pre-Open',
+                  observedAt: null,
+                  source: 'Settrade TFEX Open API (ปิดล่าสุด)',
+                });
+                gotQuote = true;
+              }
+            }
+          } catch {}
+          await wait(100);
+        }
+
+        // Reliable live underlying fallback via Yahoo Finance (works cleanly on overseas VPS too)
+        if (!gotQuote && YAHOO_PROXY_MAP[root]) {
+          try {
+            const proxy = YAHOO_PROXY_MAP[root];
+            const yf = await fetchYahooChart(proxy.yf, '5d', '1d');
+            if (yf && Number.isFinite(yf.price) && yf.price > 0) {
+              usedProxy = true;
+              quotes.push({
+                root,
+                symbol: contract.symbol,
+                name: contract.name,
+                price: Number(yf.price.toFixed(PRODUCT_META[root]?.decimals ?? 1)),
+                change: yf.change,
+                changePercent: yf.changePercent,
+                bid: null,
+                ask: null,
+                volume: yf.volume || null,
+                openInterest: null,
+                marketStatus: yf.marketStatus,
                 observedAt: null,
-                source: 'Settrade TFEX Open API (ปิดล่าสุด)',
+                source: proxy.label,
+                isProxy: true,
               });
             }
-          }
-        } catch {
-          // Keep partial success if one symbol is temporarily unavailable
+          } catch {}
         }
-        await wait(140);
       }
 
       if (quotes.length) {
         const result = {
           available: true,
-          source: 'Settrade TFEX Open API',
+          source: usedProxy ? 'Live Market Feed (Settrade / Underlying Proxy)' : 'Settrade TFEX Open API',
           quotes,
           fetchedAt: new Date().toISOString(),
         };
@@ -238,7 +346,6 @@ export async function loadLiveTfexSnapshot(root = 'S50', { env = process.env, fo
   const normalizedRoot = normalizeTfexRoot(root);
   const nowMs = Date.now();
   const nowSec = Math.floor(nowMs / 1000);
-  if (!liveTfexDisplayAllowed(env, nowMs)) return null;
 
   let slot = cache.snapshots.get(normalizedRoot);
   if (!slot) {
@@ -250,7 +357,8 @@ export async function loadLiveTfexSnapshot(root = 'S50', { env = process.env, fo
 
   slot.inflight = (async () => {
     try {
-      const client = createTfexClient({ env, marketDataJob: true });
+      const canSettrade = liveTfexDisplayAllowed(env, nowMs);
+      const client = canSettrade ? createTfexClient({ env, marketDataJob: true }) : null;
       const front = resolveFrontContracts(nowMs);
       const baseContract = front[normalizedRoot];
       const spec = TFEX_PRODUCTS.find((p) => p.root === normalizedRoot);
@@ -258,24 +366,59 @@ export async function loadLiveTfexSnapshot(root = 'S50', { env = process.env, fo
       if (!baseContract || !spec || !meta) return slot.data;
 
       const symbol = baseContract.symbol;
-      const quoteRaw = await client.getQuote(symbol).catch(() => null);
-      await wait(160);
-      const c15Raw = await client.getCandles(symbol, '15m', 220).catch(() => null);
-      await wait(160);
-      const c5Raw = await client.getCandles(symbol, '5m', 220).catch(() => null);
-      await wait(160);
-      const c60Raw = await client.getCandles(symbol, '1h', 220).catch(() => null);
-      await wait(160);
-      const c1dRaw = await client.getCandles(symbol, '1d', 15).catch(() => null);
+      let quoteRaw = null;
+      let bars5 = [];
+      let bars15 = [];
+      let bars60 = [];
+      let bars1d = [];
+      let feedSource = null;
 
-      const bars5 = normalizeBarList(c5Raw?.bars);
-      const bars15 = normalizeBarList(c15Raw?.bars);
-      const bars60 = normalizeBarList(c60Raw?.bars);
-      const bars1d = normalizeBarList(c1dRaw?.bars);
+      if (client) {
+        quoteRaw = await client.getQuote(symbol).catch(() => null);
+        await wait(120);
+        const c15Raw = await client.getCandles(symbol, '15m', 220).catch(() => null);
+        await wait(120);
+        const c5Raw = await client.getCandles(symbol, '5m', 220).catch(() => null);
+        await wait(120);
+        const c60Raw = await client.getCandles(symbol, '1h', 220).catch(() => null);
+        await wait(120);
+        const c1dRaw = await client.getCandles(symbol, '1d', 15).catch(() => null);
+
+        bars5 = normalizeBarList(c5Raw?.bars);
+        bars15 = normalizeBarList(c15Raw?.bars);
+        bars60 = normalizeBarList(c60Raw?.bars);
+        bars1d = normalizeBarList(c1dRaw?.bars);
+      }
+
+      // Automatic Yahoo Finance Underlying Live Proxy Fallback (works on Hostinger VPS!)
+      if (!bars15.length && !bars5.length && !bars60.length && YAHOO_PROXY_MAP[normalizedRoot]) {
+        const proxy = YAHOO_PROXY_MAP[normalizedRoot];
+        const [yf15, yf60, yf1d] = await Promise.all([
+          fetchYahooChart(proxy.yf, '5d', '15m').catch(() => null),
+          fetchYahooChart(proxy.yf, '1mo', '60m').catch(() => null),
+          fetchYahooChart(proxy.yf, '1mo', '1d').catch(() => null),
+        ]);
+        bars15 = normalizeBarList(yf15?.bars);
+        bars60 = normalizeBarList(yf60?.bars);
+        bars1d = normalizeBarList(yf1d?.bars);
+        bars5 = bars15;
+        if (yf15?.price || yf1d?.price) {
+          quoteRaw = {
+            price: Number((yf15?.price ?? yf1d?.price).toFixed(meta.decimals)),
+            change: yf1d?.change ?? yf15?.change ?? null,
+            changePercent: yf1d?.changePercent ?? yf15?.changePercent ?? null,
+            volume: yf15?.volume ?? yf1d?.volume ?? null,
+            marketStatus: yf15?.marketStatus || 'Open',
+          };
+          feedSource = proxy.label;
+        }
+      }
 
       if (!bars15.length && !bars5.length && !bars60.length) {
         return slot.data;
       }
+
+      const macroContext = await loadTfexMacroContext().catch(() => null);
 
       const lastBar = bars5.at(-1) || bars15.at(-1) || bars60.at(-1);
       const latestPrice = Number.isFinite(quoteRaw?.price) && quoteRaw.price > 0
@@ -369,28 +512,44 @@ export async function loadLiveTfexSnapshot(root = 'S50', { env = process.env, fo
         scan = { ...scan, overlays, bias, referencePlan: refPlan };
       }
 
+      const resolvedSource =
+        feedSource ||
+        (isMarketOpen ? 'Settrade TFEX Open API · ข้อมูลสดจริง' : 'Settrade TFEX Open API · ราคาปิดล่าสุด');
+
+      const quoteObj = {
+        price: latestPrice,
+        change: quoteRaw?.change ?? null,
+        changePercent: quoteRaw?.changePercent ?? null,
+        bid: quoteRaw?.bid ?? null,
+        ask: quoteRaw?.ask ?? null,
+        volume: quoteRaw?.volume ?? lastBar?.volume ?? null,
+        marketStatus: quoteRaw?.marketStatus ?? (isMarketOpen ? 'Open' : 'Close'),
+      };
+
+      const dailyPlaybook = buildDailyTfexPlaybook({
+        contract,
+        quote: quoteObj,
+        frames,
+        overlays,
+        bias,
+        source: resolvedSource,
+        marketContext: macroContext,
+        nowMs,
+      });
+
       const snapshot = {
         schema: 1,
         mode: 'market',
         quality,
-        source: isMarketOpen
-          ? 'Settrade TFEX Open API · ข้อมูลสดจริง'
-          : 'Settrade TFEX Open API · ราคาปิดล่าสุด',
+        source: resolvedSource,
         asOf: nowSec,
         expiresAt: nowSec + 300,
         observedAt,
         contract,
-        quote: {
-          price: latestPrice,
-          change: quoteRaw?.change ?? null,
-          changePercent: quoteRaw?.changePercent ?? null,
-          bid: quoteRaw?.bid ?? null,
-          ask: quoteRaw?.ask ?? null,
-          volume: quoteRaw?.volume ?? lastBar?.volume ?? null,
-          marketStatus: quoteRaw?.marketStatus ?? (isMarketOpen ? 'Open' : 'Close'),
-        },
+        quote: quoteObj,
         frames,
         scan,
+        dailyPlaybook,
         engineVersion: ENGINE_VERSION,
         signal: null,
       };
@@ -472,7 +631,6 @@ function summarizeCard(root, quote, snap, contractSpec) {
 
 export async function loadAllTfexScanCards({ env = process.env, force = false } = {}) {
   const nowMs = Date.now();
-  if (!liveTfexDisplayAllowed(env, nowMs)) return [];
   if (!force && cache.cards.data && cache.cards.expiresAt > nowMs) return cache.cards.data;
   if (cache.cards.inflight) return cache.cards.inflight;
 
@@ -480,7 +638,8 @@ export async function loadAllTfexScanCards({ env = process.env, force = false } 
     try {
       const quotesPayload = await loadLiveTfexQuotes({ env, force });
       const front = resolveFrontContracts(nowMs);
-      const client = createTfexClient({ env, marketDataJob: true });
+      const canSettrade = liveTfexDisplayAllowed(env, nowMs);
+      const client = canSettrade ? createTfexClient({ env, marketDataJob: true }) : null;
       const cards = [];
 
       for (const root of ALL_TFEX_ROOTS) {
@@ -489,14 +648,21 @@ export async function loadAllTfexScanCards({ env = process.env, force = false } 
         let snap = cachedSlot?.data && cachedSlot.expiresAt > nowMs ? cachedSlot.data : null;
 
         if (!snap && quote) {
-          // Lightweight 15m + 1d fetch to populate real bias, VWAP, Pivots & reference plan without hammering Settrade
           try {
-            const c15Raw = await client.getCandles(quote.symbol, '15m', 80).catch(() => null);
-            await wait(160);
-            const c1dRaw = await client.getCandles(quote.symbol, '1d', 5).catch(() => null);
-            await wait(160);
-            const bars15 = normalizeBarList(c15Raw?.bars);
-            const bars1d = normalizeBarList(c1dRaw?.bars);
+            let bars15 = [];
+            let bars1d = [];
+            if (client && !quote.isProxy) {
+              const c15Raw = await client.getCandles(quote.symbol, '15m', 80).catch(() => null);
+              await wait(120);
+              const c1dRaw = await client.getCandles(quote.symbol, '1d', 5).catch(() => null);
+              await wait(120);
+              bars15 = normalizeBarList(c15Raw?.bars);
+              bars1d = normalizeBarList(c1dRaw?.bars);
+            }
+            if (!bars15.length && YAHOO_PROXY_MAP[root]) {
+              const yf15 = await fetchYahooChart(YAHOO_PROXY_MAP[root].yf, '5d', '15m').catch(() => null);
+              bars15 = normalizeBarList(yf15?.bars);
+            }
             if (bars15.length) {
               const prevDay = bars1d.length >= 2 ? bars1d.at(-2) : bars1d.at(-1);
               const previous = prevDay

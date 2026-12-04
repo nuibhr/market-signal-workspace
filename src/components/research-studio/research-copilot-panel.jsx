@@ -31,8 +31,11 @@ import {
   SOCIAL_CARD_PRESETS,
   TEMPLATE_TONES,
   TRAINABLE_SECTIONS,
+  paperToCleanText,
+  paperToCompactBrief,
   paperToHtml,
   paperToMarkdown,
+  stripMarkdownFormatting,
 } from '../../research-studio/paper-templates.mjs';
 import { SUGGESTED_QUESTIONS } from '../../research-studio/copilot-engine.mjs';
 import { getStudioCopy } from '../../research-studio/i18n.mjs';
@@ -104,19 +107,19 @@ function renderSocialCardPng(paper, preset) {
   ctx.font = `700 ${Math.round(canvas.width * 0.024)}px Inter, sans-serif`;
   ctx.fillText('INVESTMENT SUMMARY', pad, sumY);
 
-  const summaryText = paper.blocks?.[0]?.body || '';
+  const summaryText = stripMarkdownFormatting(paper.blocks?.[0]?.body || '').replace(/\s+/g, ' ');
   ctx.fillStyle = '#CBD5E1';
-  ctx.font = `400 ${Math.round(canvas.width * 0.022)}px Inter, sans-serif`;
-  const words = summaryText.split(' ');
+  ctx.font = `400 ${Math.round(canvas.width * 0.022)}px 'IBM Plex Sans Thai', Inter, sans-serif`;
   let line = '';
   let yCursor = sumY + 38;
   const maxWidth = canvas.width - pad * 2;
   let lineCount = 0;
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
+  // Character-safe wrap so Thai text without spaces never overflows the PNG edge
+  for (const ch of summaryText) {
+    const test = line + ch;
     if (ctx.measureText(test).width > maxWidth && line) {
-      ctx.fillText(line, pad, yCursor);
-      line = w;
+      ctx.fillText(line.trim(), pad, yCursor);
+      line = ch === ' ' ? '' : ch;
       yCursor += Math.round(canvas.width * 0.032);
       lineCount += 1;
       if (lineCount >= 5) break;
@@ -124,7 +127,7 @@ function renderSocialCardPng(paper, preset) {
       line = test;
     }
   }
-  if (line && lineCount < 5) ctx.fillText(line, pad, yCursor);
+  if (line.trim() && lineCount < 5) ctx.fillText(line.trim(), pad, yCursor);
 
   ctx.fillStyle = '#64748B';
   ctx.font = `500 ${Math.round(canvas.width * 0.017)}px Inter, sans-serif`;
@@ -181,6 +184,7 @@ export default function ResearchCopilotPanel({
   const [questionInput, setQuestionInput] = useState('');
   const [fullscreenPaper, setFullscreenPaper] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [exportCopyMode, setExportCopyMode] = useState('compact'); // 'compact' | 'full'
   const [showPublishModal, setShowPublishModal] = useState(false);
   const [showTrainerModal, setShowTrainerModal] = useState(false);
   const [publishConfirmed, setPublishConfirmed] = useState(false);
@@ -257,10 +261,24 @@ export default function ResearchCopilotPanel({
     onNotify?.(`${language === 'th' ? 'ดาวน์โหลด' : 'Downloaded'} ${filename}`);
   }
 
-  function handleCopyText() {
+  const exportPreviewText = useMemo(() => {
+    if (!paper) return '';
+    return exportCopyMode === 'compact' ? paperToCompactBrief(paper) : paperToCleanText(paper);
+  }, [paper, exportCopyMode]);
+
+  function handleCopyText(mode = exportCopyMode) {
     if (!paper) return;
-    navigator.clipboard?.writeText(paperToMarkdown(paper));
-    onNotify?.(language === 'th' ? 'คัดลอกเนื้อหาบทวิเคราะห์ (Markdown) แล้ว' : 'Copied Research Paper Markdown');
+    const text = mode === 'compact' ? paperToCompactBrief(paper) : paperToCleanText(paper);
+    navigator.clipboard?.writeText(text);
+    onNotify?.(
+      language === 'th'
+        ? mode === 'compact'
+          ? 'คัดลอกสรุปกระชับพร้อมโพสต์ LINE/FB แล้ว (ไม่มี ** / ##)'
+          : 'คัดลอกบทวิเคราะห์ฉบับเต็มแบบอ่านง่ายแล้ว (ไม่มี ** / ##)'
+        : mode === 'compact'
+          ? 'Copied clean concise brief (no Markdown symbols)'
+          : 'Copied clean full research text (no Markdown symbols)'
+    );
   }
 
   function handleSocialExport(preset) {
@@ -363,6 +381,14 @@ export default function ResearchCopilotPanel({
 
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button type="button" className={styles.btn} onClick={onSaveDraft}><Save size={13} /> {c.saveDraft}</button>
+              <button
+                type="button"
+                className={styles.btn}
+                onClick={() => handleCopyText('compact')}
+                title={language === 'th' ? 'คัดลอกสรุปกระชับไม่มี ** / ## พร้อมวาง LINE/FB ทันที' : 'Copy clean concise brief'}
+              >
+                <Copy size={13} /> {language === 'th' ? 'ก๊อปโพสต์' : 'Quick Copy'}
+              </button>
               <button type="button" className={styles.btn} onClick={() => setShowExportModal(true)}><Download size={13} /> {c.exportBtn}</button>
               <button type="button" className={styles.btnPrimary} onClick={() => { setPublishConfirmed(false); setShowPublishModal(true); }}>
                 <Share2 size={13} /> {c.publishBtn}
@@ -532,6 +558,22 @@ export default function ResearchCopilotPanel({
             )}
           </div>
 
+          {chatMessages.length > 0 && (
+            <div className={styles.quickPromptBar} aria-label={c.suggestedTitle}>
+              {SUGGESTED_QUESTIONS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  className={styles.quickPromptChip}
+                  disabled={isStreaming}
+                  onClick={() => onAskQuestion(q)}
+                >
+                  <Sparkles size={11} color="var(--rs-primary)" style={{ flexShrink: 0 }} /> {q}
+                </button>
+              ))}
+            </div>
+          )}
+
           <form className={styles.chatFooter} onSubmit={handleSend}>
             <input
               type="text"
@@ -693,19 +735,55 @@ export default function ResearchCopilotPanel({
       {/* Export Modal */}
       {showExportModal && paper && (
         <div className={styles.modalBackdrop} onClick={() => setShowExportModal(false)}>
-          <div className={styles.modalCard} style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+          <div className={styles.modalCard} style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
             <div className={styles.panelHeader}>
-              <span className={styles.panelTitle}>{language === 'th' ? 'ส่งออกบทวิเคราะห์และ Social Research Card' : 'Export Research Paper & Social Cards'}</span>
+              <span className={styles.panelTitle}>{language === 'th' ? 'ส่งออกบทวิเคราะห์ (ตัด ** / ## พร้อมโพสต์ทันที)' : 'Export Clean Research Paper & Social Cards'}</span>
               <button type="button" className={styles.btnIcon} onClick={() => setShowExportModal(false)}><X size={15} /></button>
             </div>
             <div className={styles.modalBody}>
+              {/* Clean Copy Mode Switcher + Live Preview */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div className={styles.segmented} role="tablist" aria-label="รูปแบบข้อความที่จะคัดลอก">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={exportCopyMode === 'compact'}
+                    className={`${styles.segItem} ${exportCopyMode === 'compact' ? styles.segItemActive : ''}`}
+                    onClick={() => setExportCopyMode('compact')}
+                  >
+                    📲 {language === 'th' ? 'สรุปกระชับ (LINE / FB)' : 'Compact Social Brief'}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={exportCopyMode === 'full'}
+                    className={`${styles.segItem} ${exportCopyMode === 'full' ? styles.segItemActive : ''}`}
+                    onClick={() => setExportCopyMode('full')}
+                  >
+                    📄 {language === 'th' ? 'ฉบับเต็ม (อ่านง่าย)' : 'Full Clean Report'}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className={styles.btnPrimary}
+                  onClick={() => handleCopyText(exportCopyMode)}
+                >
+                  <Copy size={14} /> {language === 'th' ? 'คัดลอกข้อความนี้' : 'Copy Clean Text'}
+                </button>
+              </div>
+
+              <pre className={styles.exportPreviewBox} aria-label="ตัวอย่างข้อความส่งออก">
+                {exportPreviewText}
+              </pre>
+
+              <div style={{ fontSize: 12, fontWeight: 700 }}>{language === 'th' ? 'ดาวน์โหลดไฟล์เอกสาร' : 'Download Document'}</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
                 <button type="button" className={styles.btnPrimary} onClick={handleExportPdfPrint}><FileText size={14} /> PDF (A4 Print)</button>
                 <button type="button" className={styles.btn} onClick={() => handleDownloadFile(paperToHtml(paper), `${paper.symbol}-research.html`, 'text/html')}><Download size={14} /> HTML</button>
-                <button type="button" className={styles.btn} onClick={() => handleDownloadFile(paperToMarkdown(paper), `${paper.symbol}-research.md`, 'text/markdown')}><Download size={14} /> Markdown</button>
-                <button type="button" className={styles.btn} onClick={handleCopyText}><Copy size={14} /> {language === 'th' ? 'คัดลอกข้อความ' : 'Copy Text'}</button>
+                <button type="button" className={styles.btn} onClick={() => handleDownloadFile(paperToCleanText(paper), `${paper.symbol}-research.txt`, 'text/plain;charset=utf-8')}><Download size={14} /> TXT ({language === 'th' ? 'ข้อความล้วน' : 'Plain Text'})</button>
+                <button type="button" className={styles.btn} onClick={() => handleDownloadFile(paperToMarkdown(paper), `${paper.symbol}-research.md`, 'text/markdown')}><Download size={14} /> Markdown (.md)</button>
               </div>
-              <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6 }}>Social Research Cards (PNG)</div>
+              <div style={{ fontSize: 12, fontWeight: 700, marginTop: 4 }}>Social Research Cards (PNG)</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
                 {SOCIAL_CARD_PRESETS.map((preset) => (
                   <button key={preset.id} type="button" className={styles.btn} onClick={() => handleSocialExport(preset)}><ImageIcon size={14} /> {preset.label}</button>
